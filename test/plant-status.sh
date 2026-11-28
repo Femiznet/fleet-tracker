@@ -1,17 +1,36 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
 
 BASE_URL="${BASE_URL:-http://localhost:3000/api/plant-status}"
 
-echo "=== 1. GET /api/plant-status (Fetch live snapshot & previous metrics) ==="
+check_status() {
+  local request="$1"
+  local code="$2"
+  local body="$3"
+
+  if [[ "$code" != "200" ]]; then
+    printf '%s failed with HTTP %s\n%s\n' "$request" "$code" "$body" >&2
+    exit 1
+  fi
+}
+
+echo "=== 1. GET /api/plant-status ==="
 GET_RES=$(curl -sS -w "\n%{http_code}" "$BASE_URL")
 GET_CODE=$(echo "$GET_RES" | tail -n1)
 GET_BODY=$(echo "$GET_RES" | sed '$d')
-echo "Status: $GET_CODE"
-echo "$GET_BODY" | head -c 300
-echo -e "\n"
+check_status "GET /api/plant-status" "$GET_CODE" "$GET_BODY"
+echo "$GET_BODY" | node -e '
+const fs = require("fs");
+const response = JSON.parse(fs.readFileSync(0, "utf8"));
+if (!response.success) {
+  console.error(response.error);
+  process.exit(1);
+}
+console.log("Current plant status:", response.data.plantStatus ? "available" : "not initialized");
+'
 
-echo "=== 2. POST /api/plant-status (Create hourly report) ==="
+echo
+echo "=== 2. POST /api/plant-status (Update current status) ==="
 POST_RES=$(curl -sS -w "\n%{http_code}" -X POST "$BASE_URL" \
   -H "Content-Type: application/json" \
   -d '{
@@ -34,46 +53,37 @@ POST_RES=$(curl -sS -w "\n%{http_code}" -X POST "$BASE_URL" \
     "skidUpdates": [],
     "notes": "API automated test"
   }')
-
 POST_CODE=$(echo "$POST_RES" | tail -n1)
 POST_BODY=$(echo "$POST_RES" | sed '$d')
-echo "Status: $POST_CODE"
+check_status "POST /api/plant-status" "$POST_CODE" "$POST_BODY"
+echo "$POST_BODY" | node -e '
+const fs = require("fs");
+const response = JSON.parse(fs.readFileSync(0, "utf8"));
+if (!response.success || !response.data?.plantStatus) {
+  console.error(response.error ?? "Response did not contain the updated plant status");
+  process.exit(1);
+}
+console.log("Updated plant status ID:", response.data.plantStatus.id);
+console.log("--- Formatted WhatsApp Preview ---");
+console.log(response.data.formattedMessage);
+'
 
-# Extract created report ID using node (built-in)
-REPORT_ID=$(node -e 'const data = JSON.parse(process.argv[1]); console.log(data.report?.id ?? "");' "$POST_BODY")
-echo "Created Report ID: $REPORT_ID"
+echo
+echo "=== 3. GET /api/plant-status (Verify update) ==="
+VERIFY_RES=$(curl -sS -w "\n%{http_code}" "$BASE_URL")
+VERIFY_CODE=$(echo "$VERIFY_RES" | tail -n1)
+VERIFY_BODY=$(echo "$VERIFY_RES" | sed '$d')
+check_status "GET /api/plant-status after update" "$VERIFY_CODE" "$VERIFY_BODY"
+echo "$VERIFY_BODY" | node -e '
+const fs = require("fs");
+const response = JSON.parse(fs.readFileSync(0, "utf8"));
+const inletPressureBar = response.data?.plantStatus?.metrics?.inletPressureBar;
+if (!response.success || inletPressureBar !== 13.1) {
+  console.error(response.error ?? `Expected inletPressureBar 13.1, got ${inletPressureBar}`);
+  process.exit(1);
+}
+console.log("Verified inlet pressure:", inletPressureBar);
+'
 
-if [ -z "$REPORT_ID" ]; then
-  echo "Failed to extract report ID. Response:"
-  echo "$POST_BODY"
-  exit 1
-fi
-
-echo "--- Formatted WhatsApp Preview ---"
-node -e 'const data = JSON.parse(process.argv[1]); console.log(data.formattedMessage);' "$POST_BODY"
-echo -e "----------------------------------\n"
-
-echo "=== 3. GET /api/plant-status/$REPORT_ID (Fetch single report) ==="
-curl -sS -o /dev/null -w "Status: %{http_code}\n\n" "$BASE_URL/$REPORT_ID"
-
-echo "=== 4. PATCH /api/plant-status/$REPORT_ID (Edit inletPressureBar) ==="
-PATCH_RES=$(curl -sS -w "\n%{http_code}" -X PATCH "$BASE_URL/$REPORT_ID" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "metrics": {
-      "inletPressureBar": 14.5
-    },
-    "notes": "Updated inlet pressure after check"
-  }')
-PATCH_CODE=$(echo "$PATCH_RES" | tail -n1)
-PATCH_BODY=$(echo "$PATCH_RES" | sed '$d')
-echo "Status: $PATCH_CODE"
-node -e 'const data = JSON.parse(process.argv[1]); console.log("Updated Inlet Pressure:", data.report?.metrics?.inletPressureBar);' "$PATCH_BODY"
-echo ""
-
-echo "=== 5. DELETE /api/plant-status/$REPORT_ID (Clean up test record) ==="
-DEL_RES=$(curl -sS -w "\n%{http_code}" -X DELETE "$BASE_URL/$REPORT_ID")
-DEL_CODE=$(echo "$DEL_RES" | tail -n1)
-DEL_BODY=$(echo "$DEL_RES" | sed '$d')
-echo "Status: $DEL_CODE"
-echo "Response: $DEL_BODY"
+echo
+echo "Plant status checks passed. POST updates the singleton record and leaves the update saved."

@@ -1,5 +1,5 @@
 {
-  "id": "b6b9495a-ba4a-4bad-887b-b71f137a74b2",
+  "id": "74cc7dfe-817c-4e84-91ca-9d9ccd4dbf14",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -92,13 +92,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'empty'"
-        },
-        "is_for_washing": {
-          "name": "is_for_washing",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         },
         "arrived_at": {
           "name": "arrived_at",
@@ -194,10 +187,6 @@
         "customer_skid_loading_dispatch_requires_loaded": {
           "name": "customer_skid_loading_dispatch_requires_loaded",
           "value": "\"customer_skid_loadings\".\"dispatched_at\" IS NULL OR \"customer_skid_loadings\".\"state\" = 'loaded'"
-        },
-        "customer_skid_loading_washing_requires_empty_or_loaded": {
-          "name": "customer_skid_loading_washing_requires_empty_or_loaded",
-          "value": "NOT \"customer_skid_loadings\".\"is_for_washing\" OR \"customer_skid_loadings\".\"state\" IN ('empty', 'loaded')"
         }
       },
       "isRLSEnabled": false
@@ -1002,6 +991,10 @@
         "skids_is_for_washing_state_check": {
           "name": "skids_is_for_washing_state_check",
           "value": "NOT \"skids\".\"is_for_washing\" OR \"skids\".\"state\" IN ('empty', 'loaded')"
+        },
+        "skids_customer_owned_not_for_washing_check": {
+          "name": "skids_customer_owned_not_for_washing_check",
+          "value": "\"skids\".\"customer_id\" IS NULL OR NOT \"skids\".\"is_for_washing\""
         }
       },
       "isRLSEnabled": false
