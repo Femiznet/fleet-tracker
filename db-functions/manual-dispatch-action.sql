@@ -11,7 +11,9 @@ AS $$
 DECLARE
   v_movement movements%ROWTYPE;
   v_customer_geofence VARCHAR;
+  v_truck_loc VARCHAR;
   v_trip_status trip_status;
+  v_skid_origin VARCHAR;
 BEGIN
   SELECT * INTO v_movement
   FROM movements
@@ -65,6 +67,9 @@ BEGIN
 
     UPDATE trucks
     SET current_loc = v_customer_geofence,
+        current_loc_source = 'manual',
+        gps_location_lat = lat,
+        gps_location_lon = lon,
         status = 'at_customer'
     WHERE id = v_movement.truck_id;
 
@@ -76,6 +81,12 @@ BEGIN
     WHERE id = v_movement.skid_id_out;
 
   ELSIF p_action = 'returning' THEN
+    SELECT current_loc
+    INTO v_truck_loc
+    FROM trucks
+    WHERE id = v_movement.truck_id
+    FOR UPDATE;
+
     SELECT status INTO v_trip_status
     FROM trips
     WHERE movement_id = p_movement_id
@@ -87,11 +98,23 @@ BEGIN
     END IF;
 
     IF EXISTS (
-      SELECT 1 FROM trips
+      SELECT 1
+      FROM trips
       WHERE movement_id = p_movement_id
         AND direction = 'inbound'
+        AND status != 'cancelled'
     ) THEN
-      RAISE EXCEPTION 'Return trip has already been started';
+      RAISE EXCEPTION 'An inbound trip is already active or has arrived';
+    END IF;
+
+    SELECT current_loc
+    INTO v_skid_origin
+    FROM skids
+    WHERE id = v_movement.skid_id_out
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Dispatch skid not found';
     END IF;
 
     INSERT INTO trips (
@@ -100,13 +123,15 @@ BEGIN
       direction,
       origin,
       destination,
+      skid_origin,
       arrived
     ) VALUES (
       p_movement_id,
       'in_transit',
       'inbound',
-      v_customer_geofence,
+      v_truck_loc,
       'GASTECH PLANT',
+      v_skid_origin,
       FALSE
     );
 

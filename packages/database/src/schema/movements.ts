@@ -1,9 +1,17 @@
 import { sql } from 'drizzle-orm';
-import { check, pgTable, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import {
+  check,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
 import { customers } from './customers';
 import {
   movementStatusEnum,
   movementTypeEnum,
+  skidStateEnum,
   trackingModeEnum,
 } from './enums';
 import { skids } from './skids';
@@ -13,6 +21,10 @@ export const movements = pgTable(
   'movements',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    closedAt: timestamp('closed_at', { withTimezone: true }),
     type: movementTypeEnum('type').notNull(),
     status: movementStatusEnum('status').notNull().default('in_progress'),
     trackingMode: trackingModeEnum('tracking_mode').notNull().default('live'),
@@ -22,7 +34,10 @@ export const movements = pgTable(
     customerId: uuid('customer_id').references(() => customers.id),
     skidIdOut: uuid('skid_id_out').references(() => skids.id),
     skidIdIn: uuid('skid_id_in').references(() => skids.id),
+    skidInState: skidStateEnum('skid_in_state'),
     note: text('note'),
+    completionNote: text('completion_note'),
+    cancellationReason: text('cancellation_reason'),
   },
   (table) => [
     uniqueIndex('unq_active_movement_per_truck')
@@ -38,7 +53,7 @@ export const movements = pgTable(
     ),
     check(
       'chk_completed_dispatch_requires_skid_in_or_note',
-      sql`${table.type} != 'dispatch' OR ${table.status} != 'completed' OR ${table.skidIdIn} IS NOT NULL OR (${table.note} IS NOT NULL AND TRIM(${table.note}) != '')`,
+      sql`${table.type} != 'dispatch' OR ${table.status} != 'completed' OR ${table.skidIdIn} IS NOT NULL OR (${table.note} IS NOT NULL AND TRIM(${table.note}) != '') OR (${table.completionNote} IS NOT NULL AND TRIM(${table.completionNote}) != '')`,
     ),
     check(
       'chk_others_or_service_requires_note',

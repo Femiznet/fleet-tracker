@@ -2,10 +2,11 @@ import {
   doublePrecision,
   integer,
   pgTable,
+  timestamp,
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
-import { truckStatusEnum } from './enums';
+import { truckLocationSourceEnum, truckStatusEnum } from './enums';
 
 export const trucks = pgTable('trucks', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -16,6 +17,13 @@ export const trucks = pgTable('trucks', {
   currentLoc: varchar('current_loc', { length: 255 })
     .notNull()
     .default('pending'),
+  currentLocSource: truckLocationSourceEnum('current_loc_source')
+    .notNull()
+    .default('gps'),
+  gpsCurrentLoc: varchar('gps_current_loc', { length: 255 }),
+  gpsLocationLat: doublePrecision('gps_location_lat'),
+  gpsLocationLon: doublePrecision('gps_location_lon'),
+  locationUpdatedAt: timestamp('location_updated_at', { withTimezone: true }),
   speed: integer('speed').notNull(),
   status: truckStatusEnum('status').notNull().default('available'),
 });

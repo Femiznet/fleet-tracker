@@ -1,7 +1,7 @@
 import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
-  transpilePackages: ['@fleet/database'],
+  transpilePackages: ['@fleet/database', '@fleet/movements'],
   /* config options here */
   experimental: {
     agentFeedback: true,

@@ -1,11 +1,13 @@
 import {
   boolean,
   pgTable,
+  text,
   timestamp,
-  unique,
+  uniqueIndex,
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 import { tripDirectionEnum, tripStatusEnum } from './enums';
 import { movements } from './movements';
 
@@ -20,11 +22,15 @@ export const trips = pgTable(
     direction: tripDirectionEnum('direction').notNull(),
     origin: varchar('origin', { length: 255 }).notNull(),
     destination: varchar('destination', { length: 255 }).notNull(),
+    skidOrigin: text('skid_origin'),
     arrived: boolean('arrived').notNull().default(false),
     arrivedAt: timestamp('arrived_at', { withTimezone: true }),
+    gpsArrivedAt: timestamp('gps_arrived_at', { withTimezone: true }),
   },
   (table) => [
-    unique('unq_movement_direction').on(table.movementId, table.direction),
+    uniqueIndex('unq_active_movement_direction')
+      .on(table.movementId, table.direction)
+      .where(sql`${table.status} != 'cancelled'`),
   ],
 );
 

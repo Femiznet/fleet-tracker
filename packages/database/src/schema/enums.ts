@@ -28,6 +28,10 @@ export const movementTypeEnum = pgEnum('movement_type', [
   'pickup',
 ]);
 export const trackingModeEnum = pgEnum('tracking_mode', ['live', 'manual']);
+export const truckLocationSourceEnum = pgEnum('truck_location_source', [
+  'gps',
+  'manual',
+]);
 export const movementStatusEnum = pgEnum('movement_status', [
   'in_progress',
   'completed',

@@ -22,6 +22,15 @@ export interface CreateDispatchInput {
   trackingMode?: DispatchTrackingMode;
 }
 
+export interface CreateServiceOrOthersInput {
+  type: 'service' | 'others';
+  truckId: string;
+  customerId: string;
+  skidIdOut?: string | null;
+  note: string;
+  trackingMode?: DispatchTrackingMode;
+}
+
 export type ManualDispatchAction = 'arrived_customer' | 'returning';
 
 export interface CreatePickupInput {
@@ -41,9 +50,73 @@ export interface CompleteMovementInput {
   skidInState: skidInState;
 }
 
+export interface CancelTripInput {
+  tripId: string;
+}
+
 export interface CancelMovementInput {
   movementId: string;
-  note?: string | null;
+  reason: string;
+}
+
+export interface RestartTripInput {
+  tripId: string;
+}
+
+export interface MovementListFilters {
+  limit: number;
+  offset: number;
+  search?: string;
+  type?: 'dispatch' | 'service' | 'others' | 'pickup';
+}
+
+export interface ActiveMovementListFilters extends MovementListFilters {
+  trackingMode?: DispatchTrackingMode;
+  progressStatus?: 'in_transit' | 'at_destination' | 'at_plant' | 'other';
+}
+
+export interface MovementHistoryListFilters extends MovementListFilters {
+  truckId?: string;
+  status?: 'completed' | 'cancelled';
+  from?: Date;
+  toExclusive?: Date;
+}
+
+export interface MovementTripSummary {
+  id: string;
+  direction: 'outbound' | 'inbound';
+  status: 'in_transit' | 'arrived' | 'cancelled';
+  origin: string;
+  destination: string;
+  arrived: boolean;
+  arrivedAt: Date | null;
+}
+
+export interface MovementListItem {
+  id: string;
+  type: 'dispatch' | 'service' | 'others' | 'pickup';
+  status: 'in_progress' | 'completed' | 'cancelled';
+  trackingMode: DispatchTrackingMode;
+  startedAt: Date;
+  closedAt: Date | null;
+  note: string | null;
+  completionNote: string | null;
+  cancellationReason: string | null;
+  truck: {
+    id: string;
+    truckNum: string;
+    status: 'available' | 'in_transit' | 'standby' | 'at_customer' | 'maintenance';
+    currentLoc: string;
+  };
+  customer: { id: string; name: string } | null;
+  skidOut: { id: string; skidNum: string } | null;
+  skidIn: { id: string; skidNum: string } | null;
+  trips: MovementTripSummary[];
+}
+
+export interface MovementListPage {
+  items: MovementListItem[];
+  nextOffset: number | null;
 }
 
 `;
@@ -53,18 +126,32 @@ const featureAvailable = isFeatureAvailable('movements');
 const featureExports = featureAvailable
   ? `export {
   cancelMovement,
+  cancelTrip,
   completeMovement,
   createDispatch,
+  createServiceOrOthers,
   createPickup,
+  listActiveMovements,
+  listMovementHistory,
   manualDispatchAction,
+  restartTrip,
   switchDispatchTrackingMode,
 } from '../../packages/features/movements/index';
 export type {
+  ActiveMovementListFilters,
   CancelMovementInput,
+  CancelTripInput,
+  RestartTripInput,
   CompleteMovementInput,
   CreateDispatchInput,
+  CreateServiceOrOthersInput,
   CreatePickupInput,
   DispatchTrackingMode,
+  MovementHistoryListFilters,
+  MovementListItem,
+  MovementListPage,
+  MovementListFilters,
+  MovementTripSummary,
   ManualDispatchAction,
   skidInState,
 } from '../../packages/features/movements/index';
@@ -79,6 +166,12 @@ ${movementTypes}function unavailable(): never {
 
 export async function createDispatch(
   _input: CreateDispatchInput
+): Promise<string> {
+  return unavailable();
+}
+
+export async function createServiceOrOthers(
+  _input: CreateServiceOrOthersInput
 ): Promise<string> {
   return unavailable();
 }
@@ -109,10 +202,34 @@ export async function completeMovement(
   unavailable();
 }
 
+export async function cancelTrip(
+  _input: CancelTripInput
+): Promise<void> {
+  unavailable();
+}
+
 export async function cancelMovement(
   _input: CancelMovementInput
 ): Promise<void> {
   unavailable();
+}
+
+export async function restartTrip(
+  _input: RestartTripInput
+): Promise<string> {
+  return unavailable();
+}
+
+export async function listActiveMovements(
+  _input: ActiveMovementListFilters
+): Promise<MovementListPage> {
+  return unavailable();
+}
+
+export async function listMovementHistory(
+  _input: MovementHistoryListFilters
+): Promise<MovementListPage> {
+  return unavailable();
 }
 `;
 

@@ -1,5 +1,6 @@
 'use server';
 
+import { sql } from 'drizzle-orm';
 import {
   actionError,
   failedAction,
@@ -19,7 +20,8 @@ import {
   updateCustomer,
   updateCustomerSchema,
 } from '@/generated/customers-feature';
-import type { Customer } from '@fleet/database/schema';
+import { db } from '@fleet/database';
+import { customers, geofenceZones, type Customer } from '@fleet/database/schema';
 import { revalidatePath } from 'next/cache';
 
 export async function listCustomersAction(): Promise<ActionResult<Customer[]>> {
@@ -150,6 +152,29 @@ export async function deleteCustomerAction(
     return {
       success: false,
       error: actionError(error, 'Failed to delete customer'),
+    };
+  }
+}
+
+export async function listCustomersByGeofenceTypeAction(
+  geofenceType: string,
+): Promise<ActionResult<Customer[]>> {
+  try {
+    const rows = await db
+      .select({ customer: customers })
+      .from(customers)
+      .innerJoin(
+        geofenceZones,
+        sql`UPPER(TRIM(${customers.geofenceName})) = UPPER(TRIM(${geofenceZones.geofenceName}))`,
+      )
+      .where(sql`${geofenceZones.type} = ${geofenceType}::geofence_zone_type`);
+
+    const data = rows.map((row) => row.customer);
+    return { success: true, data };
+  } catch (error) {
+    return {
+      success: false,
+      error: actionError(error, 'Failed to fetch customers'),
     };
   }
 }

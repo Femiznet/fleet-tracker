@@ -14,6 +14,7 @@ AS $$
 DECLARE
   v_truck_status truck_status;
   v_truck_loc VARCHAR;
+  v_truck_gps_loc VARCHAR;
   v_skid_status skid_status;
   v_skid_state skid_state;
   v_skid_loc VARCHAR;
@@ -22,8 +23,8 @@ DECLARE
   v_movement_id UUID;
 BEGIN
   -- 1. Lock and validate the truck
-  SELECT status, current_loc
-  INTO v_truck_status, v_truck_loc
+  SELECT status, current_loc, gps_current_loc
+  INTO v_truck_status, v_truck_loc, v_truck_gps_loc
   FROM trucks
   WHERE id = p_truck_id
   FOR UPDATE;
@@ -52,7 +53,6 @@ BEGIN
     SELECT 1
     FROM movements
     WHERE status = 'in_progress'
-      AND type = 'dispatch'
       AND (
         truck_id = p_truck_id
         OR skid_id_out = p_skid_id_out
@@ -66,13 +66,17 @@ BEGIN
     RAISE EXCEPTION 'Truck is in maintenance';
   END IF;
 
-  IF p_tracking_mode = 'live' AND NOT EXISTS (
-    SELECT 1
-    FROM geofence_zones
-    WHERE type = 'plant'
-      AND UPPER(TRIM(geofence_name)) = UPPER(TRIM(v_truck_loc))
-  ) THEN
-    RAISE EXCEPTION 'Truck must be at a geofence classified as a plant for live tracking (Current location: %)', v_truck_loc;
+  IF p_tracking_mode = 'live' THEN
+    IF v_truck_gps_loc IS NULL OR NOT EXISTS (
+      SELECT 1
+      FROM geofence_zones
+      WHERE type = 'plant'
+        AND UPPER(TRIM(geofence_name)) = UPPER(TRIM(v_truck_gps_loc))
+    ) THEN
+      RAISE EXCEPTION 'Truck GPS must be at a geofence classified as a plant for live tracking (Current GPS location: %)', v_truck_gps_loc;
+    END IF;
+
+    v_truck_loc := v_truck_gps_loc;
   END IF;
 
   IF v_skid_status = 'maintenance' THEN
@@ -83,13 +87,13 @@ BEGIN
     RAISE EXCEPTION 'Skid must be loaded before dispatch (Current state: %)', v_skid_state;
   END IF;
 
-  IF p_tracking_mode = 'live' AND NOT EXISTS (
+  IF NOT EXISTS (
     SELECT 1
     FROM geofence_zones
     WHERE type = 'plant'
       AND UPPER(TRIM(geofence_name)) = UPPER(TRIM(v_skid_loc))
   ) THEN
-    RAISE EXCEPTION 'Skid must be at a geofence classified as a plant for live tracking (Current location: %)', v_skid_loc;
+    RAISE EXCEPTION 'Skid must be at a geofence classified as a plant (Current location: %)', v_skid_loc;
   END IF;
 
   -- 4. Fetch and validate the customer geofence for the outbound destination
@@ -109,6 +113,25 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Customer geofence must be classified as a customer geofence';
   END IF;
+
+  UPDATE trucks
+  SET current_loc = CASE
+        WHEN p_tracking_mode = 'live' THEN v_truck_loc
+        ELSE current_loc
+      END,
+      current_loc_source = CASE
+        WHEN p_tracking_mode = 'live' THEN 'gps'::truck_location_source
+        ELSE 'manual'::truck_location_source
+      END,
+      gps_location_lat = CASE
+        WHEN p_tracking_mode = 'manual' THEN lat
+        ELSE gps_location_lat
+      END,
+      gps_location_lon = CASE
+        WHEN p_tracking_mode = 'manual' THEN lon
+        ELSE gps_location_lon
+      END
+  WHERE id = p_truck_id;
 
   -- 5. Create the parent movement record
   INSERT INTO movements (
@@ -137,13 +160,15 @@ BEGIN
     direction,
     origin,
     destination,
+    skid_origin,
     arrived
   ) VALUES (
     v_movement_id,
     'in_transit',
     'outbound',
-    'GASTECH PLANT',
+    v_truck_loc,
     COALESCE(v_customer_geofence, 'CUSTOMER SITE'),
+    v_skid_loc,
     FALSE
   );
 

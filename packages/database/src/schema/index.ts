@@ -11,6 +11,7 @@ export {
   trackingModeEnum,
   tripDirectionEnum,
   tripStatusEnum,
+  truckLocationSourceEnum,
   truckStatusEnum,
 } from './enums';
 export { aiConfigurations } from './ai-configuration';

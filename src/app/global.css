@@ -1,66 +1,100 @@
 @import 'tailwindcss';
 
 :root {
-  --bg: #f8fafc;
-  --card: #ffffff;
-  --fg: #0f172a;
-  --muted: #64748b;
-  --border: #e2e8f0;
-  --input-bg: #ffffff;
-  --input-border: #e2e8f0;
-  --ring: #3f83f8;
-  --destructive: #dc2626;
-  --brand: #047857;
+  --bg: #edf5ef;
+  --card: #fbfefc;
+  --surface: #f2f8f4;
+  --surface-strong: #e3f1e8;
+  --brand-soft: #dcefe3;
+  --accent: #a96014;
+  --accent-soft: #fff1d9;
+  --fg: #172a20;
+  --muted: #587064;
+  --border: #c9ded0;
+  --input-bg: #f7fbf8;
+  --input-border: #b9d1c1;
+  --ring: #16835d;
+  --destructive: #c24136;
+  --brand: #086345;
   --brand-foreground: #ffffff;
-  --critical: #dc2626;
-  --warning: #d97706;
-  --success: #059669;
-  --info: #2563eb;
-  --neutral: #64748b;
+  --critical: #c24136;
+  --warning: #a96014;
+  --success: #15805d;
+  --info: #256b9d;
+  --neutral: #587064;
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-lg: 14px;
 }
 
 .dark {
-  --bg: #0b1220;
-  --card: #111827;
-  --fg: #e2e8f0;
-  --muted: #94a3b8;
-  --border: #1e293b;
-  --input-bg: #111827;
-  --input-border: #1e293b;
-  --ring: #34d399;
-  --destructive: #f87171;
-  --brand: #34d399;
-  --brand-foreground: #082f49;
-  --critical: #f87171;
-  --warning: #fbbf24;
-  --success: #34d399;
-  --info: #60a5fa;
-  --neutral: #94a3b8;
+  --bg: #0c1812;
+  --card: #13231a;
+  --surface: #192d21;
+  --surface-strong: #213b2b;
+  --brand-soft: #173a28;
+  --accent: #f2b85b;
+  --accent-soft: #3b2b16;
+  --fg: #e7f2e9;
+  --muted: #a4b9aa;
+  --border: #2c4936;
+  --input-bg: #101e16;
+  --input-border: #355542;
+  --ring: #61d39b;
+  --destructive: #f2786c;
+  --brand: #61d39b;
+  --brand-foreground: #092416;
+  --critical: #f2786c;
+  --warning: #f2b85b;
+  --success: #61d39b;
+  --info: #72bce9;
+  --neutral: #a4b9aa;
 }
 
 * {
   box-sizing: border-box;
 }
+
+html {
+  min-height: 100%;
+}
+
 html,
 body {
   margin: 0;
   padding: 0;
 }
+
 body {
   font-family: var(--font-sans, ui-sans-serif, system-ui, sans-serif);
   background: var(--bg);
+  background-image:
+    radial-gradient(
+      circle at 8% 0%,
+      color-mix(in srgb, var(--brand) 13%, transparent),
+      transparent 30rem
+    ),
+    radial-gradient(
+      circle at 96% 12%,
+      color-mix(in srgb, var(--accent) 8%, transparent),
+      transparent 26rem
+    );
+  background-attachment: fixed;
   color: var(--fg);
   -webkit-font-smoothing: antialiased;
   font-feature-settings: 'tnum';
+  line-height: 1.5;
 }
+
 button,
 input,
 select,
 textarea {
   font: inherit;
+}
+
+label {
+  color: var(--brand);
 }
 button,
 a,
@@ -74,6 +108,7 @@ select,
 textarea {
   border-color: var(--input-border);
   border-radius: var(--radius-md);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--fg) 7%, transparent);
 }
 input:focus-visible,
 select:focus-visible,
@@ -87,6 +122,11 @@ summary:focus-visible {
 ::selection {
   background: color-mix(in srgb, var(--brand) 24%, transparent);
 }
+
+::placeholder {
+  opacity: 1;
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;

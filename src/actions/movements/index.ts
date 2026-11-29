@@ -7,22 +7,31 @@ import {
 } from '@/actions/action-result';
 import {
   cancelMovement,
+  cancelTrip,
   movementsFeatureAvailable,
   movementsFeatureUnavailableResponse,
   completeMovement,
   createDispatch,
+  createServiceOrOthers,
   createPickup,
+  listActiveMovements,
+  listMovementHistory,
   manualDispatchAction,
+  restartTrip,
   switchDispatchTrackingMode,
 } from '@/generated/movements-feature';
 import { getMovementActionError } from '@/lib/movement-api-errors';
 import {
-  cancelMovementRequestSchema,
   completeMovementRequestSchema,
+  cancelMovementRequestSchema,
   createDispatchRequestSchema,
+  createServiceOrOthersRequestSchema,
   createPickupRequestSchema,
+  activeMovementsQuerySchema,
+  movementHistoryQuerySchema,
   manualDispatchActionRequestSchema,
   movementIdSchema,
+  tripIdSchema,
   trackingModeRequestSchema,
 } from '@/lib/validation/movements';
 import { revalidatePath } from 'next/cache';
@@ -31,11 +40,15 @@ async function runMovement<T>(
   fallback: string,
   operation: () => Promise<T>,
   includeOverrideFlag = false,
+  revalidatedPaths: readonly Parameters<typeof revalidatePath>[0][] = [
+    '/plant-status',
+  ],
 ): Promise<ActionResult<T>> {
   try {
     const data = await operation();
-    revalidatePath('/movements');
-    revalidatePath('/plant-status');
+    for (const path of revalidatedPaths) {
+      revalidatePath(path);
+    }
     return { success: true, data };
   } catch (error) {
     return {
@@ -43,6 +56,63 @@ async function runMovement<T>(
       error: getMovementActionError(error, fallback, includeOverrideFlag),
     };
   }
+}
+
+async function runMovementQuery<T>(
+  fallback: string,
+  operation: () => Promise<T>,
+): Promise<ActionResult<T>> {
+  try {
+    return { success: true, data: await operation() };
+  } catch (error) {
+    return {
+      success: false,
+      error: getMovementActionError(error, fallback),
+    };
+  }
+}
+
+export async function listActiveMovementsAction(
+  input: unknown = {},
+): Promise<ActionResult<Awaited<ReturnType<typeof listActiveMovements>>>> {
+  if (!movementsFeatureAvailable) {
+    return unavailableAction(movementsFeatureUnavailableResponse);
+  }
+
+  const parsed = activeMovementsQuerySchema.safeParse(input);
+  if (!parsed.success) {
+    return invalidActionInput(parsed.error, 'Invalid active movement query');
+  }
+
+  return runMovementQuery('Failed to fetch active movements', () =>
+    listActiveMovements(parsed.data),
+  );
+}
+
+export async function listMovementHistoryAction(
+  input: unknown = {},
+): Promise<ActionResult<Awaited<ReturnType<typeof listMovementHistory>>>> {
+  if (!movementsFeatureAvailable) {
+    return unavailableAction(movementsFeatureUnavailableResponse);
+  }
+
+  const parsed = movementHistoryQuerySchema.safeParse(input);
+  if (!parsed.success) {
+    return invalidActionInput(parsed.error, 'Invalid movement history query');
+  }
+
+  const { fromDate, toDate, ...filters } = parsed.data;
+  const from = fromDate ? new Date(`${fromDate}T00:00:00.000Z`) : undefined;
+  const toExclusive = toDate ? new Date(`${toDate}T00:00:00.000Z`) : undefined;
+  toExclusive?.setUTCDate(toExclusive.getUTCDate() + 1);
+
+  return runMovementQuery('Failed to fetch movement history', () =>
+    listMovementHistory({
+      ...filters,
+      ...(from ? { from } : {}),
+      ...(toExclusive ? { toExclusive } : {}),
+    }),
+  );
 }
 
 export async function createDispatchAction(
@@ -62,6 +132,23 @@ export async function createDispatchAction(
   }));
 }
 
+export async function createServiceOrOthersAction(
+  input: unknown,
+): Promise<ActionResult<{ movementId: string }>> {
+  if (!movementsFeatureAvailable) {
+    return unavailableAction(movementsFeatureUnavailableResponse);
+  }
+
+  const parsed = createServiceOrOthersRequestSchema.safeParse(input);
+  if (!parsed.success) {
+    return invalidActionInput(parsed.error, 'Invalid service movement request');
+  }
+
+  return runMovement('Failed to create service movement', async () => ({
+    movementId: await createServiceOrOthers(parsed.data),
+  }));
+}
+
 export async function createPickupAction(
   input: unknown,
 ): Promise<ActionResult<{ movementId: string }>> {
@@ -71,11 +158,11 @@ export async function createPickupAction(
 
   const parsed = createPickupRequestSchema.safeParse(input);
   if (!parsed.success) {
-    return invalidActionInput(parsed.error, 'Invalid pickup request');
+    return invalidActionInput(parsed.error, 'Invalid return trip request');
   }
 
   return runMovement(
-    'Failed to create pickup',
+    'Failed to start return trip',
     async () => ({ movementId: await createPickup(parsed.data) }),
     true,
   );
@@ -99,15 +186,38 @@ export async function completeMovementAction(
     return invalidActionInput(parsed.error, 'Invalid completion request');
   }
 
-  return runMovement('Failed to complete movement', async () => {
-    await completeMovement({ movementId: parsedId.data, ...parsed.data });
-    return { movementId: parsedId.data, status: 'completed' };
+  return runMovement(
+    'Failed to complete movement',
+    async () => {
+      await completeMovement({ movementId: parsedId.data, ...parsed.data });
+      return { movementId: parsedId.data, status: 'completed' };
+    },
+    false,
+    ['/plant-status'],
+  );
+}
+
+export async function cancelTripAction(
+  id: unknown,
+): Promise<ActionResult<{ tripId: string }>> {
+  if (!movementsFeatureAvailable) {
+    return unavailableAction(movementsFeatureUnavailableResponse);
+  }
+
+  const parsedId = tripIdSchema.safeParse(id);
+  if (!parsedId.success) {
+    return invalidActionInput(parsedId.error, 'Invalid trip ID');
+  }
+
+  return runMovement('Failed to cancel trip', async () => {
+    await cancelTrip({ tripId: parsedId.data });
+    return { tripId: parsedId.data };
   });
 }
 
 export async function cancelMovementAction(
   id: unknown,
-  input: unknown = {},
+  input: unknown,
 ): Promise<ActionResult<{ movementId: string; status: 'cancelled' }>> {
   if (!movementsFeatureAvailable) {
     return unavailableAction(movementsFeatureUnavailableResponse);
@@ -123,10 +233,32 @@ export async function cancelMovementAction(
     return invalidActionInput(parsed.error, 'Invalid cancellation request');
   }
 
-  return runMovement('Failed to cancel movement', async () => {
-    await cancelMovement({ movementId: parsedId.data, ...parsed.data });
-    return { movementId: parsedId.data, status: 'cancelled' };
-  });
+  return runMovement(
+    'Failed to cancel movement',
+    async () => {
+      await cancelMovement({ movementId: parsedId.data, ...parsed.data });
+      return { movementId: parsedId.data, status: 'cancelled' };
+    },
+    false,
+    ['/plant-status', '/movements'],
+  );
+}
+
+export async function restartTripAction(
+  id: unknown,
+): Promise<ActionResult<{ tripId: string }>> {
+  if (!movementsFeatureAvailable) {
+    return unavailableAction(movementsFeatureUnavailableResponse);
+  }
+
+  const parsedId = tripIdSchema.safeParse(id);
+  if (!parsedId.success) {
+    return invalidActionInput(parsedId.error, 'Invalid trip ID');
+  }
+
+  return runMovement('Failed to restart trip', async () => ({
+    tripId: await restartTrip({ tripId: parsedId.data }),
+  }));
 }
 
 export async function performManualDispatchAction(
@@ -149,10 +281,15 @@ export async function performManualDispatchAction(
     return invalidActionInput(parsed.error, 'Invalid manual dispatch action');
   }
 
-  return runMovement('Failed to update manual dispatch', async () => {
-    await manualDispatchAction({ movementId: parsedId.data, ...parsed.data });
-    return { movementId: parsedId.data, action: parsed.data.action };
-  });
+  return runMovement(
+    'Failed to update manual dispatch',
+    async () => {
+      await manualDispatchAction({ movementId: parsedId.data, ...parsed.data });
+      return { movementId: parsedId.data, action: parsed.data.action };
+    },
+    false,
+    ['/plant-status'],
+  );
 }
 
 export async function switchDispatchTrackingModeAction(
@@ -175,14 +312,19 @@ export async function switchDispatchTrackingModeAction(
     return invalidActionInput(parsed.error, 'Invalid tracking mode');
   }
 
-  return runMovement('Failed to switch dispatch tracking mode', async () => {
-    await switchDispatchTrackingMode({
-      movementId: parsedId.data,
-      trackingMode: parsed.data.trackingMode,
-    });
-    return {
-      movementId: parsedId.data,
-      trackingMode: parsed.data.trackingMode,
-    };
-  });
+  return runMovement(
+    'Failed to switch tracking mode',
+    async () => {
+      await switchDispatchTrackingMode({
+        movementId: parsedId.data,
+        trackingMode: parsed.data.trackingMode,
+      });
+      return {
+        movementId: parsedId.data,
+        trackingMode: parsed.data.trackingMode,
+      };
+    },
+    false,
+    [],
+  );
 }

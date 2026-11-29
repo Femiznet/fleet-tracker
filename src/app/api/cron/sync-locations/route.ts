@@ -8,7 +8,32 @@ import {
   trucksFeatureUnavailableResponse,
 } from '@/generated/trucks-feature';
 import { getCleanAddress } from '@/lib/hcltracker/address';
-import { getCleanVehicles } from '@/lib/hcltracker/vehicles';
+import {
+  getCleanVehicles,
+  type CleanVehicle,
+} from '@/lib/hcltracker/vehicles';
+
+const VEHICLE_PAGE_SIZE = 100;
+const LOCATION_BATCH_SIZE = 100;
+
+async function getAllCleanVehicles() {
+  const vehicles: CleanVehicle[] = [];
+  let page = 1;
+
+  while (true) {
+    const pageVehicles = await getCleanVehicles(
+      String(page),
+      String(VEHICLE_PAGE_SIZE),
+    );
+    vehicles.push(...pageVehicles);
+
+    if (pageVehicles.length < VEHICLE_PAGE_SIZE) {
+      return vehicles;
+    }
+
+    page += 1;
+  }
+}
 
 export async function GET(request: Request) {
   const authorizationError = cronAuthorizationError(request);
@@ -21,7 +46,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    const newTrucks = await getCleanVehicles('1', '100');
+    const newTrucks = await getAllCleanVehicles();
 
     const data = newTrucks
       .filter(
@@ -38,7 +63,12 @@ export async function GET(request: Request) {
         speed: parseInt(String(truck.speed), 10) || 0,
       }));
 
-    await processBatchTruckLocations(data, getCleanAddress);
+    for (let offset = 0; offset < data.length; offset += LOCATION_BATCH_SIZE) {
+      await processBatchTruckLocations(
+        data.slice(offset, offset + LOCATION_BATCH_SIZE),
+        getCleanAddress,
+      );
+    }
 
     return NextResponse.json({ processed: data.length });
   } catch (error) {

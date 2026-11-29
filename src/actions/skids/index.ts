@@ -1,0 +1,170 @@
+'use server';
+
+import { and, asc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import {
+  actionError,
+  invalidActionInput,
+  type ActionResult,
+} from '@/actions/action-result';
+import { db } from '@fleet/database';
+import {
+  geofenceZones,
+  movements,
+  skids,
+  trips,
+  type Skid,
+} from '@fleet/database/schema';
+import { alias } from 'drizzle-orm/pg-core';
+import { z } from 'zod';
+
+const activeSkidMovements = alias(movements, 'active_skid_movements');
+const inboundTrips = alias(trips, 'returnable_skid_inbound_trips');
+
+export async function listSkidsAction(): Promise<ActionResult<Skid[]>> {
+  try {
+    const data = await db.select().from(skids).orderBy(asc(skids.skidNum));
+    return { success: true, data };
+  } catch (error) {
+    return {
+      success: false,
+      error: actionError(error, 'Failed to fetch skids'),
+    };
+  }
+}
+
+export async function listDispatchSkidsAction(): Promise<ActionResult<Skid[]>> {
+  try {
+    const rows = await db
+      .select({ skid: skids })
+      .from(skids)
+      .innerJoin(
+        geofenceZones,
+        sql`UPPER(TRIM(${skids.currentLoc})) = UPPER(TRIM(${geofenceZones.geofenceName}))`,
+      )
+      .leftJoin(
+        movements,
+        and(
+          or(
+            eq(movements.skidIdOut, skids.id),
+            eq(movements.skidIdIn, skids.id),
+          ),
+          eq(movements.status, 'in_progress'),
+        ),
+      )
+      .where(
+        and(
+          ne(skids.status, 'maintenance'),
+          eq(skids.state, 'loaded'),
+          isNull(skids.customerId),
+          eq(geofenceZones.type, 'plant'),
+          isNull(movements.id),
+        ),
+      )
+      .orderBy(asc(skids.skidNum));
+
+    return { success: true, data: rows.map((row) => row.skid) };
+  } catch (error) {
+    return {
+      success: false,
+      error: actionError(error, 'Failed to fetch dispatch skids'),
+    };
+  }
+}
+
+export async function listMaintenanceSkidsAction(): Promise<
+  ActionResult<Skid[]>
+> {
+  try {
+    const rows = await db
+      .select({ skid: skids })
+      .from(skids)
+      .leftJoin(
+        movements,
+        and(
+          eq(movements.skidIdOut, skids.id),
+          eq(movements.status, 'in_progress'),
+        ),
+      )
+      .where(
+        and(
+          eq(skids.status, 'maintenance'),
+          isNull(skids.customerId),
+          isNull(movements.id),
+        ),
+      )
+      .orderBy(asc(skids.skidNum));
+
+    return { success: true, data: rows.map((row) => row.skid) };
+  } catch (error) {
+    return {
+      success: false,
+      error: actionError(error, 'Failed to fetch maintenance skids'),
+    };
+  }
+}
+
+export async function listReturnableSkidsAction(
+  movementId: unknown,
+): Promise<ActionResult<{ id: string; skidNum: string }[]>> {
+  const parsedId = z.string().uuid().safeParse(movementId);
+  if (!parsedId.success) {
+    return invalidActionInput(parsedId.error, 'Invalid movement ID');
+  }
+
+  try {
+    const data = await db
+      .select({ id: skids.id, skidNum: skids.skidNum })
+      .from(movements)
+      .innerJoin(
+        inboundTrips,
+        and(
+          eq(inboundTrips.movementId, movements.id),
+          eq(inboundTrips.direction, 'inbound'),
+        ),
+      )
+      .innerJoin(
+        skids,
+        or(
+          and(
+            eq(skids.status, 'at_customer'),
+            sql`UPPER(TRIM(${skids.currentLoc})) = UPPER(TRIM(${inboundTrips.origin}))`,
+          ),
+          and(
+            eq(movements.type, 'dispatch'),
+            eq(skids.id, movements.skidIdOut),
+            eq(skids.status, 'in_transit'),
+            sql`UPPER(TRIM(${skids.currentLoc})) = UPPER(TRIM(${inboundTrips.origin}))`,
+          ),
+          and(
+            eq(movements.type, 'pickup'),
+            eq(skids.id, movements.skidIdIn),
+            eq(skids.status, 'in_transit'),
+          ),
+        ),
+      )
+      .leftJoin(
+        activeSkidMovements,
+        and(
+          eq(activeSkidMovements.status, 'in_progress'),
+          ne(activeSkidMovements.id, movements.id),
+          eq(activeSkidMovements.skidIdIn, skids.id),
+        ),
+      )
+      .where(
+        and(
+          eq(movements.id, parsedId.data),
+          eq(movements.status, 'in_progress'),
+          inArray(movements.type, ['dispatch', 'pickup']),
+          isNull(activeSkidMovements.id),
+        ),
+      )
+      .orderBy(asc(skids.skidNum));
+
+    return { success: true, data };
+  } catch (error) {
+    return {
+      success: false,
+      error: actionError(error, 'Failed to fetch returnable skids'),
+    };
+  }
+}

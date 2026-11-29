@@ -9,7 +9,10 @@ RETURNS UUID
 LANGUAGE plpgsql
 AS $$
 DECLARE
+  v_customer_id UUID;
   v_truck_status truck_status;
+  v_truck_location_source truck_location_source;
+  v_tracking_mode tracking_mode;
   v_truck_loc VARCHAR;
   v_customer_geofence VARCHAR;
   v_skid_status skid_status;
@@ -18,8 +21,8 @@ DECLARE
   v_movement_id UUID;
 BEGIN
   -- 1. Lock and validate the truck
-  SELECT status, current_loc
-  INTO v_truck_status, v_truck_loc
+  SELECT status, current_loc, current_loc_source
+  INTO v_truck_status, v_truck_loc, v_truck_location_source
   FROM trucks
   WHERE id = p_truck_id
   FOR UPDATE;
@@ -28,21 +31,61 @@ BEGIN
     RAISE EXCEPTION 'Truck not found';
   END IF;
 
-  IF v_truck_status != 'available' THEN
-    RAISE EXCEPTION 'Truck is not available for pickup (Current status: %)', v_truck_status;
+  IF v_truck_status = 'maintenance' THEN
+    RAISE EXCEPTION 'Truck is in maintenance';
   END IF;
 
-  -- 2. Fetch customer geofence
-  SELECT geofence_name INTO v_customer_geofence
-  FROM customers
-  WHERE id = p_customer_id;
-
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'Customer not found';
+  IF v_truck_loc IS NULL OR TRIM(v_truck_loc) = ''
+    OR UPPER(TRIM(v_truck_loc)) = 'PENDING'
+  THEN
+    RAISE EXCEPTION 'Truck does not have a known location for its return trip';
   END IF;
 
-  IF NOT p_force_override AND TRIM(v_truck_loc) != TRIM(v_customer_geofence) THEN
-    RAISE EXCEPTION 'Truck sensor location (%) does not match customer site (%). Use manual override if sensor is inaccurate.', v_truck_loc, v_customer_geofence;
+  v_tracking_mode := CASE
+    WHEN v_truck_location_source = 'manual' THEN 'manual'::tracking_mode
+    ELSE 'live'::tracking_mode
+  END;
+
+  IF EXISTS (
+    SELECT 1
+    FROM movements
+    WHERE truck_id = p_truck_id
+      AND status = 'in_progress'
+  ) THEN
+    RAISE EXCEPTION 'Truck already has an active movement';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM geofence_zones
+    WHERE type = 'plant'
+      AND UPPER(TRIM(geofence_name)) = UPPER(TRIM(v_truck_loc))
+  ) THEN
+    RAISE EXCEPTION 'Truck is already at a plant';
+  END IF;
+
+  -- Associate the return with its customer when the truck is at one.
+  IF p_customer_id IS NULL THEN
+    SELECT id, geofence_name
+    INTO v_customer_id, v_customer_geofence
+    FROM customers
+    WHERE UPPER(TRIM(geofence_name)) = UPPER(TRIM(v_truck_loc))
+    LIMIT 1;
+  ELSE
+    SELECT id, geofence_name
+    INTO v_customer_id, v_customer_geofence
+    FROM customers
+    WHERE id = p_customer_id;
+
+    IF NOT FOUND OR v_customer_geofence IS NULL THEN
+      RAISE EXCEPTION 'Customer not found or has no geofence';
+    END IF;
+
+    IF NOT p_force_override
+      AND UPPER(TRIM(v_truck_loc)) IS DISTINCT FROM UPPER(TRIM(v_customer_geofence))
+    THEN
+      RAISE EXCEPTION 'Truck location (%) does not match customer site (%)', v_truck_loc, v_customer_geofence;
+    END IF;
   END IF;
 
   -- 3. Validate skid_id_in if already known at pickup time
@@ -61,14 +104,19 @@ BEGIN
       RAISE EXCEPTION 'Skid must be at a customer site for pickup (Current status: %)', v_skid_status;
     END IF;
 
-    IF NOT p_force_override AND TRIM(v_skid_loc) != TRIM(v_customer_geofence) THEN
-      RAISE EXCEPTION 'Skid is recorded at %, not at this customer (%)', v_skid_loc, v_customer_geofence;
+    IF NOT p_force_override
+      AND UPPER(TRIM(v_skid_loc)) IS DISTINCT FROM UPPER(TRIM(v_truck_loc))
+    THEN
+      RAISE EXCEPTION 'Skid is recorded at %, not at the truck location (%)', v_skid_loc, v_truck_loc;
     END IF;
   END IF;
 
   -- 4. Tag note if sensor override was used
   v_final_note := p_note;
-  IF p_force_override AND TRIM(v_truck_loc) != TRIM(v_customer_geofence) THEN
+  IF p_force_override
+    AND v_customer_id IS NOT NULL
+    AND UPPER(TRIM(v_truck_loc)) IS DISTINCT FROM UPPER(TRIM(v_customer_geofence))
+  THEN
     v_final_note := TRIM(COALESCE(p_note, '') || ' [Manual Pickup Sensor Override]');
   END IF;
 
@@ -76,6 +124,7 @@ BEGIN
   INSERT INTO movements (
     type,
     status,
+    tracking_mode,
     truck_id,
     customer_id,
     skid_id_in,
@@ -83,8 +132,9 @@ BEGIN
   ) VALUES (
     'pickup',
     'in_progress',
+    v_tracking_mode,
     p_truck_id,
-    p_customer_id,
+    v_customer_id,
     p_skid_id_in,
     NULLIF(v_final_note, '')
   )
@@ -97,13 +147,15 @@ BEGIN
     direction,
     origin,
     destination,
+    skid_origin,
     arrived
   ) VALUES (
     v_movement_id,
     'in_transit',
     'inbound',
-    COALESCE(v_customer_geofence, 'CUSTOMER SITE'),
+    v_truck_loc,
     'GASTECH PLANT',
+    v_skid_loc,
     FALSE
   );
 

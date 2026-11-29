@@ -6,8 +6,12 @@ import {
   getDistanceMeters,
   learnGeofencePointsBatch,
 } from './geofence';
+import {
+  isConfirmedGpsLocationChange,
+  MOVEMENT_THRESHOLD_METERS,
+  resolveCurrentLocation,
+} from './location-policy';
 
-const MOVEMENT_THRESHOLD_METERS = 150;
 const ADDRESS_LOOKUP_CONCURRENCY = 3;
 
 export interface TruckLocationInput {
@@ -28,6 +32,7 @@ export async function processBatchTruckLocations(
 ): Promise<void> {
   if (inputs.length === 0) return;
 
+  const locationUpdatedAt = new Date();
   const truckNums = inputs.map((truck) => truck.truckNum);
   const [existingTrucks, allZones] = await Promise.all([
     db.select().from(trucks).where(inArray(trucks.truckNum, truckNums)),
@@ -43,35 +48,57 @@ export async function processBatchTruckLocations(
       const existing = truckMap.get(input.truckNum);
       if (!existing) return null;
 
-      const distanceMoved = getDistanceMeters(
-        existing.lat,
-        existing.lon,
-        input.newLat,
-        input.newLon,
-      );
-
-      if (
-        distanceMoved < MOVEMENT_THRESHOLD_METERS &&
-        existing.currentLoc !== 'pending'
-      ) {
-        return {
-          input,
-          existing,
-          resolvedLocation: existing.currentLoc,
-          bucketKey: null,
-        };
-      }
+      const locationAnchor =
+        existing.gpsLocationLat !== null && existing.gpsLocationLon !== null
+          ? {
+              lat: existing.gpsLocationLat,
+              lon: existing.gpsLocationLon,
+            }
+          : null;
+      const hasLocationAnchor = locationAnchor !== null;
+      const distanceMoved = locationAnchor
+        ? getDistanceMeters(
+            locationAnchor.lat,
+            locationAnchor.lon,
+            input.newLat,
+            input.newLon,
+          )
+        : Number.POSITIVE_INFINITY;
 
       const localMatch = findMatchingGeofence(
         allZones,
         input.newLat,
         input.newLon,
       );
+
       if (localMatch) {
         return {
           input,
           existing,
           resolvedLocation: localMatch,
+          resolvedLat: input.newLat,
+          resolvedLon: input.newLon,
+          hasLocationAnchor,
+          distanceMoved,
+          matchedGeofence: localMatch,
+          bucketKey: null,
+        };
+      }
+
+      if (
+        distanceMoved < MOVEMENT_THRESHOLD_METERS &&
+        existing.gpsCurrentLoc !== null &&
+        existing.gpsCurrentLoc !== 'pending'
+      ) {
+        return {
+          input,
+          existing,
+          resolvedLocation: existing.gpsCurrentLoc,
+          resolvedLat: existing.gpsLocationLat,
+          resolvedLon: existing.gpsLocationLon,
+          hasLocationAnchor,
+          distanceMoved,
+          matchedGeofence: null,
           bucketKey: null,
         };
       }
@@ -84,7 +111,17 @@ export async function processBatchTruckLocations(
         });
       }
 
-      return { input, existing, resolvedLocation: null, bucketKey };
+      return {
+        input,
+        existing,
+        resolvedLocation: null,
+        resolvedLat: existing.gpsLocationLat,
+        resolvedLon: existing.gpsLocationLon,
+        hasLocationAnchor,
+        distanceMoved,
+        matchedGeofence: null,
+        bucketKey,
+      };
     })
     .filter((item): item is NonNullable<typeof item> => item !== null);
 
@@ -117,13 +154,27 @@ export async function processBatchTruckLocations(
   }> = [];
 
   const valueRows = plan.map(
-    ({ input, existing, resolvedLocation, bucketKey }) => {
+    ({
+      input,
+      existing,
+      resolvedLocation,
+      resolvedLat,
+      resolvedLon,
+      hasLocationAnchor,
+      distanceMoved,
+      matchedGeofence,
+      bucketKey,
+    }) => {
       let finalLocation = resolvedLocation;
+      let finalLat = resolvedLat;
+      let finalLon = resolvedLon;
 
       if (bucketKey !== null) {
         const address = addressResults.get(bucketKey) ?? null;
-        finalLocation = address ?? existing.currentLoc;
+        finalLocation = address ?? existing.gpsCurrentLoc;
         if (address) {
+          finalLat = input.newLat;
+          finalLon = input.newLon;
           observations.push({
             geofenceName: address,
             lat: input.newLat,
@@ -132,7 +183,20 @@ export async function processBatchTruckLocations(
         }
       }
 
-      return sql`(${input.truckNum}, ${input.newLat}::double precision, ${input.newLon}::double precision, ${input.speed}::integer, ${finalLocation})`;
+      const gpsLocationConfirmed = isConfirmedGpsLocationChange({
+        hasLocationAnchor,
+        distanceMovedMeters: distanceMoved,
+        matchedGeofence,
+        previousGpsLocation: existing.gpsCurrentLoc,
+      });
+      const operationalLocation = resolveCurrentLocation({
+        currentLocation: existing.currentLoc,
+        currentLocationSource: existing.currentLocSource,
+        gpsLocation: finalLocation,
+        gpsLocationConfirmed,
+      });
+
+      return sql`(${input.truckNum}, ${input.newLat}::double precision, ${input.newLon}::double precision, ${input.speed}::integer, ${operationalLocation.location}, ${operationalLocation.source}::truck_location_source, ${finalLocation}, ${finalLat}::double precision, ${finalLon}::double precision, ${locationUpdatedAt}::timestamptz)`;
     },
   );
 
@@ -142,8 +206,13 @@ export async function processBatchTruckLocations(
       lat = v.lat,
       lon = v.lon,
       speed = v.speed,
-      current_loc = v.current_loc
-    FROM (VALUES ${sql.join(valueRows, sql`, `)}) AS v(truck_num, lat, lon, speed, current_loc)
+      current_loc = v.current_loc,
+      current_loc_source = v.current_loc_source,
+      gps_current_loc = v.gps_current_loc,
+      gps_location_lat = v.gps_location_lat,
+      gps_location_lon = v.gps_location_lon,
+      location_updated_at = v.location_updated_at
+    FROM (VALUES ${sql.join(valueRows, sql`, `)}) AS v(truck_num, lat, lon, speed, current_loc, current_loc_source, gps_current_loc, gps_location_lat, gps_location_lon, location_updated_at)
     WHERE t.truck_num = v.truck_num
   `);
 
