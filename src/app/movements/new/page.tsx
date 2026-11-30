@@ -16,6 +16,7 @@ import {
   type NewMovementType,
 } from '@/stores/movement-form-drafts';
 import { subscribeToFleetDataChanges } from '@/lib/fleet-data-events';
+import { MovementWorkspaceNavigation } from '../MovementWorkspaceNavigation';
 
 const MOVEMENT_TYPES = [
   { value: 'dispatch', label: 'Dispatch' },
@@ -212,7 +213,7 @@ function NewMovementPageContent() {
         <header className="mb-7 flex flex-col gap-5 sm:flex-row sm:items-center sm:gap-6">
           <div className="min-w-0 flex-1">
             <p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--brand)]">
-              Operations
+              Movement workspace
             </p>
             <h1 className="mt-1 text-3xl font-bold tracking-tight sm:text-4xl">
               New movement
@@ -230,6 +231,8 @@ function NewMovementPageContent() {
             Cancel
           </Button>
         </header>
+
+        <MovementWorkspaceNavigation activeSection="new" />
 
         <div className="max-w-4xl">
           <section className="mb-4 rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-sm sm:p-5">

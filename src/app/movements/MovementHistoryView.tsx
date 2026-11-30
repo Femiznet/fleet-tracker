@@ -366,7 +366,7 @@ export function MovementHistoryView() {
             </p>
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-7">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-9">
           <div className="col-span-2 grid gap-1.5 text-sm font-medium sm:col-span-3 lg:col-span-2 xl:col-span-2">
             <label htmlFor="movement-history-search">Truck or customer</label>
             <div className="relative">
@@ -568,7 +568,7 @@ export function MovementHistoryView() {
             </div>
           </div>
 
-          <div className="grid gap-1.5 text-sm font-medium">
+          <div className="col-span-2 grid gap-1.5 text-sm font-medium sm:col-span-2 lg:col-span-1 xl:col-span-2">
             <label htmlFor="movement-history-from-date">From date</label>
             <div className="relative">
               <input
@@ -595,7 +595,7 @@ export function MovementHistoryView() {
             </div>
           </div>
 
-          <div className="grid gap-1.5 text-sm font-medium">
+          <div className="col-span-2 grid gap-1.5 text-sm font-medium sm:col-span-2 lg:col-span-1 xl:col-span-2">
             <label htmlFor="movement-history-to-date">To date</label>
             <div className="relative">
               <input
