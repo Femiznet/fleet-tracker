@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Autocomplete } from '@base-ui/react/autocomplete';
 import { Button } from '@base-ui/react/button';
 import { Switch } from '@base-ui/react/switch';
 import { createDispatchAction, createPickupAction } from '@/actions/movements';
 import { ClearFieldButton } from '@/components/ClearFieldButton';
+import { announceFleetDataChanged } from '@/lib/fleet-data-events';
 import {
   emptyDispatchFormDraft,
   useMovementFormDraftHydration,
@@ -13,6 +14,7 @@ import {
   type DispatchFormDraft,
   type ReturnLocationFilter,
 } from '@/stores/movement-form-drafts';
+import { useToastStore, type ToastKind } from '@/stores/toasts';
 
 export type MovementType = { value: string; label: string };
 
@@ -27,6 +29,7 @@ export interface MovementFormProps {
   }[];
   customers: { id: string; name: string }[];
   skids: { id: string; skidNum: string }[];
+  initialSkidId?: string;
 }
 
 type MovementField =
@@ -38,7 +41,8 @@ type MovementField =
   | 'skidQuery'
   | 'note';
 type MovementFieldErrors = Partial<Record<MovementField, string>>;
-type MovementToast = { kind: 'success' | 'error'; message: string };
+const unavailableSkidPrefillError =
+  'This skid is no longer eligible for dispatch. Choose another.';
 const returnLocationFilters: {
   value: ReturnLocationFilter;
   label: string;
@@ -237,7 +241,7 @@ function ReturnToPlantForm({
   const { selectedTruckId, truckQuery, note, locationFilter } = returnForm;
   const [submitting, setSubmitting] = useState(false);
   const [submittedTruckIds, setSubmittedTruckIds] = useState<string[]>([]);
-  const [feedback, setFeedback] = useState<MovementToast | null>(null);
+  const notify = useToastStore((state) => state.showToast);
 
   const eligibleTrucks = trucks.filter((truck) => {
     const location = truck.currentLoc.trim();
@@ -259,21 +263,14 @@ function ReturnToPlantForm({
     label: `${truck.truckNum} · ${truck.currentLoc}`,
   }));
 
-  useEffect(() => {
-    if (!feedback) return;
-    const timeout = window.setTimeout(() => setFeedback(null), 4200);
-    return () => window.clearTimeout(timeout);
-  }, [feedback]);
-
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (!selectedTruck) {
-      setFeedback({ kind: 'error', message: 'Choose a truck to return.' });
+      notify('error', 'Choose a truck to return.');
       return;
     }
 
     setSubmitting(true);
-    setFeedback(null);
 
     try {
       const result = await createPickupAction({
@@ -283,28 +280,30 @@ function ReturnToPlantForm({
       });
 
       if (!result.success) {
-        setFeedback({ kind: 'error', message: result.error.error });
+        notify('error', result.error.error);
         return;
       }
 
+      announceFleetDataChanged();
       setSubmittedTruckIds((previous) => [...previous, selectedTruck.id]);
-      updateReturnForm({
-        selectedTruckId: '',
-        truckQuery: '',
-        note: '',
-      });
-      setFeedback({
-        kind: 'success',
-        message: 'Return trip started. The truck is heading to the plant.',
-      });
+      if (useMovementFormDraftStore.getState().returnForm === returnForm) {
+        updateReturnForm({
+          selectedTruckId: '',
+          truckQuery: '',
+          note: '',
+        });
+      }
+      notify(
+        'success',
+        'Return trip started. The truck is heading to the plant.',
+      );
     } catch (caught) {
-      setFeedback({
-        kind: 'error',
-        message:
-          caught instanceof Error
-            ? caught.message
-            : 'Could not start the return trip.',
-      });
+      notify(
+        'error',
+        caught instanceof Error
+          ? caught.message
+          : 'Could not start the return trip.',
+      );
     } finally {
       setSubmitting(false);
     }
@@ -331,7 +330,6 @@ function ReturnToPlantForm({
             <select
               id="returnLocationFilter"
               value={locationFilter}
-              disabled={submitting}
               onChange={(event) => {
                 const nextFilter = returnLocationFilters.find(
                   (filter) => filter.value === event.target.value,
@@ -364,7 +362,6 @@ function ReturnToPlantForm({
               <ClearFieldButton
                 label="Clear location filter"
                 className="right-1 top-[1.875rem]"
-                disabled={submitting}
                 onClick={() => updateReturnForm({ locationFilter: 'all' })}
               />
             )}
@@ -378,13 +375,11 @@ function ReturnToPlantForm({
             query={truckQuery}
             onChange={(id) => {
               updateReturnForm({ selectedTruckId: id });
-              setFeedback(null);
             }}
             onQueryChange={(query) => updateReturnForm({ truckQuery: query })}
             placeholder="Choose a truck"
             emptyMessage={null}
             required
-            disabled={submitting}
           />
 
           {selectedTruck && (
@@ -421,7 +416,6 @@ function ReturnToPlantForm({
                 onChange={(event) =>
                   updateReturnForm({ note: event.target.value })
                 }
-                disabled={submitting}
                 rows={3}
                 placeholder="Add a note (optional)"
                 className="w-full rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] px-3 py-2 pr-10 text-sm font-normal text-[var(--fg)] placeholder:text-[var(--muted)]"
@@ -430,7 +424,6 @@ function ReturnToPlantForm({
                 <ClearFieldButton
                   label="Clear note"
                   className="right-1 top-1"
-                  disabled={submitting}
                   onClick={() => updateReturnForm({ note: '' })}
                 />
               )}
@@ -446,19 +439,6 @@ function ReturnToPlantForm({
           </Button>
         </form>
       )}
-
-      {feedback && (
-        <p
-          role={feedback.kind === 'error' ? 'alert' : 'status'}
-          className={`mx-4 mb-4 rounded-lg border px-3 py-2 text-sm sm:mx-5 ${
-            feedback.kind === 'error'
-              ? 'border-[var(--critical)] text-[var(--critical)]'
-              : 'border-[var(--success)] text-[var(--success)]'
-          }`}
-        >
-          {feedback.message}
-        </p>
-      )}
     </section>
   );
 }
@@ -468,6 +448,7 @@ export function MovementForm({
   trucks,
   customers,
   skids,
+  initialSkidId,
 }: MovementFormProps) {
   const hasHydrated = useMovementFormDraftHydration();
   const form = useMovementFormDraftStore((state) => state.dispatchForm);
@@ -479,15 +460,49 @@ export function MovementForm({
   );
   const [fieldErrors, setFieldErrors] = useState<MovementFieldErrors>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [toast, setToast] = useState<MovementToast | null>(null);
+  const notify = useToastStore((state) => state.showToast);
+  const appliedSkidPrefill = useRef<string | null>(null);
 
   const isDispatch = type.value === 'dispatch';
 
   useEffect(() => {
-    if (!toast) return;
-    const timeout = window.setTimeout(() => setToast(null), 4200);
-    return () => window.clearTimeout(timeout);
-  }, [toast]);
+    if (!hasHydrated) return;
+
+    if (!initialSkidId) {
+      appliedSkidPrefill.current = null;
+      return;
+    }
+
+    if (skids.length === 0 || appliedSkidPrefill.current === initialSkidId) {
+      return;
+    }
+
+    const timeoutId = window.setTimeout(() => {
+      appliedSkidPrefill.current = initialSkidId;
+      const selectedSkid = skids.find((skid) => skid.id === initialSkidId);
+      if (!selectedSkid) {
+        updateDispatchForm((previous) => ({
+          ...previous,
+          skidId: '',
+          skidQuery: '',
+        }));
+        setFieldErrors((previous) => ({
+          ...previous,
+          skidId: unavailableSkidPrefillError,
+        }));
+        return;
+      }
+
+      updateDispatchForm((previous) => ({
+        ...previous,
+        skidId: selectedSkid.id,
+        skidQuery: selectedSkid.skidNum,
+      }));
+      setFieldErrors((previous) => ({ ...previous, skidId: undefined }));
+    }, 0);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [hasHydrated, initialSkidId, skids, updateDispatchForm]);
 
   if (!hasHydrated) {
     return (
@@ -525,6 +540,11 @@ export function MovementForm({
   }));
   const customerOptions = customers.map((c) => ({ id: c.id, label: c.name }));
   const skidOptions = skids.map((s) => ({ id: s.id, label: s.skidNum }));
+  const skidFieldError =
+    fieldErrors.skidId === unavailableSkidPrefillError &&
+    (!initialSkidId || skids.length === 0)
+      ? undefined
+      : fieldErrors.skidId;
 
   function updateForm(
     updater: (previous: DispatchFormDraft) => DispatchFormDraft,
@@ -537,8 +557,8 @@ export function MovementForm({
     setFieldErrors((previous) => ({ ...previous, [field]: undefined }));
   }
 
-  function showToast(kind: MovementToast['kind'], message: string) {
-    setToast({ kind, message });
+  function showToast(kind: ToastKind, message: string) {
+    notify(kind, message);
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -578,14 +598,23 @@ export function MovementForm({
         note: form.note || null,
         trackingMode: form.trackingLive ? 'live' : 'manual',
       });
+
       if (result.success) {
-        updateDispatchForm(() => emptyDispatchFormDraft);
+        if (useMovementFormDraftStore.getState().dispatchForm === form) {
+          updateDispatchForm(() => emptyDispatchFormDraft);
+        }
+        announceFleetDataChanged();
         showToast('success', 'Dispatch created.');
       } else {
         showToast('error', result.error?.error ?? 'Could not create dispatch.');
       }
-    } catch {
-      showToast('error', 'Could not create movement. Try again.');
+    } catch (caught) {
+      showToast(
+        'error',
+        caught instanceof Error
+          ? caught.message
+          : 'Could not create movement. Try again.',
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -654,7 +683,7 @@ export function MovementForm({
             placeholder="Choose skid out"
             emptyMessage="No skids found."
             required
-            error={fieldErrors.skidId}
+            error={skidFieldError}
           />
           <div className="flex min-h-11 items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5">
             <div>
@@ -733,37 +762,6 @@ export function MovementForm({
           </Button>
         </div>
       </form>
-      {toast ? (
-        <div
-          role={toast.kind === 'error' ? 'alert' : 'status'}
-          aria-live={toast.kind === 'error' ? 'assertive' : 'polite'}
-          className={`fixed bottom-4 right-4 z-[100] flex w-[calc(100vw-2rem)] max-w-sm items-start gap-3 rounded-xl border bg-[var(--card)] p-4 text-sm text-[var(--fg)] shadow-lg ${
-            toast.kind === 'error'
-              ? 'border-[var(--critical)]'
-              : 'border-[var(--success)]'
-          }`}
-        >
-          <span
-            aria-hidden="true"
-            className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white ${
-              toast.kind === 'error'
-                ? 'bg-[var(--critical)]'
-                : 'bg-[var(--success)]'
-            }`}
-          >
-            {toast.kind === 'error' ? '!' : '✓'}
-          </span>
-          <p className="flex-1">{toast.message}</p>
-          <button
-            type="button"
-            aria-label="Dismiss notification"
-            onClick={() => setToast(null)}
-            className="cursor-pointer rounded px-1 text-[var(--muted)] transition-opacity hover:opacity-70"
-          >
-            ×
-          </button>
-        </div>
-      ) : null}
     </section>
   );
 }

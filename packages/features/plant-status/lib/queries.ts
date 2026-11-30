@@ -17,8 +17,10 @@ import {
   plantStatus,
   skids,
   trips,
+  trucks,
   type PlantStatus as PlantStatusRecord,
 } from '@fleet/database/schema';
+import { formatPlantStatusMessage } from './format-message';
 import { getLivePlantFleetSnapshot } from './snapshot';
 
 export async function getCurrentPlantStatus(): Promise<PlantStatusRecord | null> {
@@ -40,9 +42,12 @@ export async function getDailyDispatchSummary(date?: string) {
     db
       .select({
         skidsDispatched: count(),
-        customersServed: countDistinct(customerSkidLoadings.customerId),
+        customersServed: countDistinct(
+          sql`COALESCE(NULLIF(lower(btrim(${customerSkidLoadings.customerName})), ''), lower(btrim(${customers.name})))`,
+        ),
       })
       .from(customerSkidLoadings)
+      .leftJoin(customers, eq(customerSkidLoadings.customerId, customers.id))
       .where(
         and(
           gte(customerSkidLoadings.dispatchedAt, dayStart),
@@ -86,6 +91,8 @@ export async function getPlantStatusDashboard(date?: string) {
   const [
     fleetSnapshot,
     plantSkids,
+    maintenanceSkids,
+    plantTrucks,
     currentCustomerLoadings,
     currentStatus,
     dailyDispatchSummary,
@@ -96,13 +103,14 @@ export async function getPlantStatusDashboard(date?: string) {
       .select({
         id: skids.id,
         skidNum: skids.skidNum,
+        status: skids.status,
         state: skids.state,
         isForWashing: skids.isForWashing,
+        maintenanceNote: skids.maintenanceNote,
+        plantStatusPriority: skids.plantStatusPriority,
         isNew: skids.isNew,
-        customerName: customers.name,
       })
       .from(skids)
-      .leftJoin(customers, eq(skids.customerId, customers.id))
       .where(
         and(
           eq(skids.status, 'available'),
@@ -113,16 +121,42 @@ export async function getPlantStatusDashboard(date?: string) {
 
     db
       .select({
+        id: skids.id,
+        skidNum: skids.skidNum,
+        status: skids.status,
+        state: skids.state,
+        isForWashing: skids.isForWashing,
+        maintenanceNote: skids.maintenanceNote,
+        plantStatusPriority: skids.plantStatusPriority,
+        isNew: skids.isNew,
+      })
+      .from(skids)
+      .where(and(eq(skids.status, 'maintenance'), isNull(skids.customerId))),
+
+    db
+      .select({
+        id: trucks.id,
+        truckNum: trucks.truckNum,
+        status: trucks.status,
+        maintenanceNote: trucks.maintenanceNote,
+      })
+      .from(trucks)
+      .where(
+        sql`${trucks.status} IN ('available', 'standby', 'maintenance') AND (${trucks.status} <> 'available' OR TRIM(${trucks.currentLoc}) = 'GASTECH PLANT')`,
+      ),
+
+    db
+      .select({
         id: customerSkidLoadings.id,
         customerId: customerSkidLoadings.customerId,
-        customerName: customers.name,
+        customerName: sql<string>`COALESCE(${customerSkidLoadings.customerName}, ${customers.name}, '')`,
         skidNum: customerSkidLoadings.skidNum,
         state: customerSkidLoadings.state,
         arrivedAt: customerSkidLoadings.arrivedAt,
         loadedAt: customerSkidLoadings.loadedAt,
       })
       .from(customerSkidLoadings)
-      .innerJoin(customers, eq(customerSkidLoadings.customerId, customers.id))
+      .leftJoin(customers, eq(customerSkidLoadings.customerId, customers.id))
       .where(isNull(customerSkidLoadings.dispatchedAt))
       .orderBy(desc(customerSkidLoadings.arrivedAt)),
 
@@ -133,10 +167,18 @@ export async function getPlantStatusDashboard(date?: string) {
   return {
     fleetSnapshot,
     plantSkids,
+    maintenanceSkids,
+    plantTrucks,
     customerSkidLoadings: currentCustomerLoadings,
     plantStatus: currentStatus,
     dailyDispatchSummary,
     previousMetrics: currentStatus?.metrics ?? null,
     previousOfficers: currentStatus?.officersOnDuty ?? '',
+    formattedMessage: formatPlantStatusMessage(
+      currentStatus?.officersOnDuty ?? '',
+      currentStatus?.metrics ?? {},
+      fleetSnapshot,
+      currentStatus?.notes,
+    ),
   };
 }

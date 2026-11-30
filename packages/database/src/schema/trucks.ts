@@ -2,6 +2,7 @@ import {
   doublePrecision,
   integer,
   pgTable,
+  text,
   timestamp,
   uuid,
   varchar,
@@ -26,6 +27,7 @@ export const trucks = pgTable('trucks', {
   locationUpdatedAt: timestamp('location_updated_at', { withTimezone: true }),
   speed: integer('speed').notNull(),
   status: truckStatusEnum('status').notNull().default('available'),
+  maintenanceNote: text('maintenance_note'),
 });
 
 export type Truck = typeof trucks.$inferSelect;

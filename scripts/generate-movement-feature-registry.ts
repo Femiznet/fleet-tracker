@@ -179,7 +179,7 @@ export async function createServiceOrOthers(
 export async function manualDispatchAction(_input: {
   movementId: string;
   action: ManualDispatchAction;
-}): Promise<void> {
+}): Promise<string | null> {
   unavailable();
 }
 

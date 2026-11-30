@@ -2,6 +2,7 @@ export {
   batchUpdateSkidYardStates,
   updateCurrentPlantStatus,
   updatePlantStatusReport,
+  updateSkidYardStatus,
 } from './lib/updates';
 export { formatPlantStatusMessage } from './lib/format-message';
 export {
@@ -12,6 +13,7 @@ export {
 export { getLivePlantFleetSnapshot } from './lib/snapshot';
 export {
   plantStatusDateQuerySchema,
+  skidYardUpdateSchema,
   updatePlantStatusSchema,
 } from './lib/validator';
 export type { SkidYardUpdate, UpdatePlantStatusInput } from './lib/validator';

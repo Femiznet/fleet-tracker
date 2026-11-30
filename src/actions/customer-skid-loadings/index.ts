@@ -10,9 +10,12 @@ import {
   createCustomerSkidLoading,
   createCustomerSkidLoadingSchema,
   customerSkidLoadingIdSchema,
+  customerSkidNumberSchema,
   customerSkidLoadingsFeatureAvailable,
   customerSkidLoadingsFeatureUnavailableResponse,
+  deleteCustomerSkidLoading,
   dispatchCustomerSkidLoading,
+  getLastDispatchedCustomerName,
   getCustomerSkidLoadings,
   updateCustomerSkidLoading,
   updateCustomerSkidLoadingSchema,
@@ -83,6 +86,31 @@ export async function createCustomerSkidLoadingAction(
   }
 }
 
+export async function getLastCustomerNameForSkidAction(
+  skidNum: unknown,
+): Promise<ActionResult<string | null>> {
+  if (!customerSkidLoadingsFeatureAvailable) {
+    return unavailableAction(customerSkidLoadingsFeatureUnavailableResponse);
+  }
+
+  const parsed = customerSkidNumberSchema.safeParse(skidNum);
+  if (!parsed.success) {
+    return invalidActionInput(parsed.error, 'Invalid customer skid number');
+  }
+
+  try {
+    return {
+      success: true,
+      data: await getLastDispatchedCustomerName(parsed.data),
+    };
+  } catch (error) {
+    return {
+      success: false,
+      error: actionError(error, 'Failed to look up the previous customer name'),
+    };
+  }
+}
+
 export async function updateCustomerSkidLoadingAction(
   id: unknown,
   input: unknown,
@@ -117,6 +145,35 @@ export async function updateCustomerSkidLoadingAction(
     return {
       success: false,
       error: actionError(error, 'Failed to update customer skid loading'),
+    };
+  }
+}
+
+export async function deleteCustomerSkidLoadingAction(
+  id: unknown,
+): Promise<
+  ActionResult<Awaited<ReturnType<typeof deleteCustomerSkidLoading>>>
+> {
+  if (!customerSkidLoadingsFeatureAvailable) {
+    return unavailableAction(customerSkidLoadingsFeatureUnavailableResponse);
+  }
+
+  const parsedId = customerSkidLoadingIdSchema.safeParse(id);
+  if (!parsedId.success) {
+    return invalidActionInput(
+      parsedId.error,
+      'Invalid customer skid loading ID',
+    );
+  }
+
+  try {
+    const data = await deleteCustomerSkidLoading(parsedId.data);
+    revalidateLoadingViews();
+    return { success: true, data };
+  } catch (error) {
+    return {
+      success: false,
+      error: actionError(error, 'Failed to remove customer skid loading'),
     };
   }
 }

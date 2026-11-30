@@ -84,6 +84,7 @@ export type MovementProgressStatus =
 export interface ActiveMovementListFilters extends MovementListFilters {
   trackingMode?: DispatchTrackingMode;
   progressStatus?: MovementProgressStatus;
+  movementId?: string;
 }
 
 export interface MovementHistoryListFilters extends MovementListFilters {
@@ -336,6 +337,9 @@ export function listActiveMovements(
 ): Promise<MovementListPage> {
   const conditions: SQL[] = [eq(movements.status, 'in_progress')];
   const search = movementSearchCondition(filters.search);
+  if (filters.movementId) {
+    conditions.push(eq(movements.id, filters.movementId));
+  }
   if (filters.type) conditions.push(eq(movements.type, filters.type));
   if (filters.trackingMode) {
     conditions.push(eq(movements.trackingMode, filters.trackingMode));
@@ -434,14 +438,21 @@ export async function createServiceOrOthers(
 export async function manualDispatchAction(input: {
   movementId: string;
   action: ManualDispatchAction;
-}): Promise<void> {
+}): Promise<string | null> {
   try {
-    await db.execute(sql`
+    const result = await db.execute<{ trip_id: string | null }>(sql`
       SELECT manual_dispatch_action(
         ${input.movementId}::uuid,
         ${input.action}::text
-      )
+      ) AS trip_id
     `);
+    const rows = Array.isArray(result) ? result : result.rows;
+    const tripId = rows[0]?.trip_id;
+    if (tripId === undefined) {
+      throw new Error('Failed to retrieve manual dispatch action result');
+    }
+
+    return tripId;
   } catch (error) {
     throw formatDbError(error);
   }

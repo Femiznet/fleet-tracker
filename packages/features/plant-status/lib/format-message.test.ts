@@ -1,0 +1,140 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type {
+  PlantFleetSnapshot,
+  PlantStatusMetrics,
+} from '@fleet/database/schema';
+import { plantStatusMetricsSchema } from '@fleet/database/schema';
+import { formatPlantStatusMessage } from './format-message';
+
+const emptySnapshot: PlantFleetSnapshot = {
+  skidsLoading: { customer: [], gastech: [] },
+  skidsOnHold: [],
+  skidsLoaded: { customer: [], gastech: [] },
+  skidsEmpty: { customer: [], gastech: [] },
+  newLoadedSkids: [],
+  skidsForWashing: [],
+  trucksOnGround: [],
+  standbyTrucks: [],
+  trucksInTransit: [],
+  returningTrucks: [],
+  maintenance: { skids: [], trucks: [] },
+};
+
+function format(metrics: PlantStatusMetrics, snapshot = emptySnapshot) {
+  return formatPlantStatusMessage('Emmanuel', metrics, snapshot);
+}
+
+test('sorts and wraps lists and formats aligned compressor labels with notes', () => {
+  const snapshot = {
+    ...emptySnapshot,
+    skidsLoaded: {
+      customer: [],
+      gastech: ['0004', '0002', '0003', '0001'],
+    },
+    trucksOnGround: [
+      'TRUCK-00000001',
+      'TRUCK-00000002',
+      'TRUCK-00000003',
+      'TRUCK-00000004',
+    ],
+  };
+  const message = format(
+    { compressors: { 'COMPRESSOR 1': 'ON (NGV)' } },
+    snapshot,
+  );
+
+  assert.ok(message.includes('  0001, 0002, 0003\n  0004'));
+  assert.ok(
+    message.includes(
+      '  TRUCK-00000001, TRUCK-00000002, TRUCK-00000003\n  TRUCK-00000004',
+    ),
+  );
+  assert.ok(message.includes('*COMPRESSOR  1:* ON (NGV)'));
+  assert.ok(message.includes('*COMPRESSOR 10:* OFF'));
+  assert.ok(!message.includes('"COMPRESSOR 1"'));
+});
+
+test('groups custom report rows under optional headers without calculating totals', () => {
+  const message = format({
+    extraFields: [
+      { header: 'LANDING GEAR BOX', name: 'Loading Bay', value: 3 },
+      { header: 'LANDING GEAR BOX', name: 'Washing Bay', value: 5 },
+      {
+        header: 'LANDING GEAR BOX',
+        name: 'Total landing gearbox',
+        value: '8 + (1 C)',
+      },
+      { name: 'Total new chassis in plant', value: 12 },
+    ],
+  });
+
+  assert.ok(
+    message.includes(
+      '`LANDING GEAR BOX`\n*LOADING BAY*: 3\n*WASHING BAY*: 5\n*TOTAL LANDING GEARBOX*: 8 + (1 C)',
+    ),
+  );
+  assert.ok(message.includes('*TOTAL NEW CHASSIS IN PLANT*: 12'));
+  assert.ok(
+    message.indexOf('*LOGISTICS OFFICER ON DUTY*:') <
+      message.indexOf('`LANDING GEAR BOX`'),
+  );
+  assert.ok(
+    message.indexOf('`LANDING GEAR BOX`') <
+      message.indexOf('*TOTAL NEW CHASSIS IN PLANT*:'),
+  );
+  assert.ok(!message.includes('Grand total ='));
+});
+
+test('rejects removed fixed gearbox and chassis metrics from the Zod schema', () => {
+  const result = plantStatusMetricsSchema.safeParse({
+    landingGearBox: {
+      loadingAndWashingBay: 21,
+      workshop: 51,
+      wooden: 2,
+    },
+    newChassisInPlant: 12,
+  });
+
+  assert.equal(result.success, false);
+  assert.equal(
+    plantStatusMetricsSchema.safeParse({
+      extraFields: [
+        { header: 'Plant additions', name: 'New chassis', value: 12 },
+      ],
+    }).success,
+    true,
+  );
+});
+
+test('keeps the fixed report headings in the requested order', () => {
+  const message = format({});
+  const headings = [
+    '`PLANT STATUS`',
+    '*INLET PRESSURE*:',
+    '`SKIDS LOADING AT`',
+    '*[Customer Skid]*:',
+    '*[Gastech Skid]*:',
+    '*[On Hold]*:',
+    '`SKIDS LOADED`',
+    '`SKIDS EMPTY`',
+    '`NEW LOADED SKIDS`',
+    '`TRUCKS ON GROUND`',
+    '`STANDBY TRUCKS (NO DRIVERS)`',
+    '`TRUCKS IN TRANSIT`',
+    '`RETURNING TRUCKS`',
+    '`MAINTENANCE`',
+    '*[SKIDS]*:',
+    '*[TRUCKS]*:',
+    '`SKIDS FOR WASHING`',
+    '*WORKING COMPRESSORS*',
+    '*LOGISTICS OFFICER ON DUTY*:',
+  ];
+
+  let previousIndex = -1;
+  for (const heading of headings) {
+    const index = message.indexOf(heading);
+    assert.ok(index > previousIndex, `${heading} should be in report order`);
+    previousIndex = index;
+  }
+});

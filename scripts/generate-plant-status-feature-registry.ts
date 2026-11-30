@@ -15,6 +15,7 @@ const sharedExports = `export const plantStatusFeatureUnavailableResponse = {
 const fallbackImports = `import { z } from 'zod';
 import {
   plantStatusMetricsSchema,
+  plantStatusPriorityEnum,
   skidStateEnum,
 } from '@fleet/database/schema';
 
@@ -36,18 +37,36 @@ const fallbackExports = `export const plantStatusDateQuerySchema = z
   })
   .strict();
 
-const skidYardUpdateSchema = z
+export const skidYardUpdateSchema = z
   .object({
     id: z.string().uuid(),
     state: z.enum(skidStateEnum.enumValues).optional(),
     isForWashing: z.boolean().optional(),
+    isInMaintenance: z.boolean().optional(),
+    maintenanceNote: z.string().trim().max(2000).nullable().optional(),
+    plantStatusPriority: z.enum(plantStatusPriorityEnum.enumValues).optional(),
   })
   .strict()
   .refine(
     (update) =>
-      update.state !== undefined || update.isForWashing !== undefined,
-    'Provide state or isForWashing to update'
-  );
+      update.state !== undefined ||
+      update.isForWashing !== undefined ||
+      update.isInMaintenance !== undefined ||
+      update.maintenanceNote !== undefined,
+    'Provide a skid yard field to update'
+  )
+  .superRefine((update, context) => {
+    if (
+      update.isForWashing === true &&
+      (update.state === 'loading' || update.state === 'on_hold')
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['isForWashing'],
+        message: 'A skid that is Loading or On hold cannot be set for Washing',
+      });
+    }
+  });
 
 export const updatePlantStatusSchema = z
   .object({
@@ -76,6 +95,12 @@ export async function updatePlantStatusReport(
 ): Promise<never> {
   return unavailable();
 }
+
+export async function updateSkidYardStatus(
+  _update: SkidYardUpdate
+): Promise<never> {
+  return unavailable();
+}
 `;
 
 const featureAvailable = isFeatureAvailable('plant-status');
@@ -84,7 +109,9 @@ const featureExports = featureAvailable
   ? `export {
   getPlantStatusDashboard,
   plantStatusDateQuerySchema,
+  skidYardUpdateSchema,
   updatePlantStatusReport,
+  updateSkidYardStatus,
   updatePlantStatusSchema,
 } from '../../packages/features/plant-status/index';
 

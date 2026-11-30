@@ -5,7 +5,7 @@ CREATE OR REPLACE FUNCTION manual_dispatch_action(
   p_movement_id UUID,
   p_action TEXT
 )
-RETURNS VOID
+RETURNS UUID
 LANGUAGE plpgsql
 AS $$
 DECLARE
@@ -14,6 +14,7 @@ DECLARE
   v_truck_loc VARCHAR;
   v_trip_status trip_status;
   v_skid_origin VARCHAR;
+  v_inbound_trip_id UUID;
 BEGIN
   SELECT * INTO v_movement
   FROM movements
@@ -80,6 +81,7 @@ BEGIN
         status = 'at_customer'
     WHERE id = v_movement.skid_id_out;
 
+    RETURN NULL;
   ELSIF p_action = 'returning' THEN
     SELECT current_loc
     INTO v_truck_loc
@@ -133,12 +135,14 @@ BEGIN
       'GASTECH PLANT',
       v_skid_origin,
       FALSE
-    );
+    )
+    RETURNING id INTO v_inbound_trip_id;
 
     UPDATE trucks
     SET status = 'in_transit'
     WHERE id = v_movement.truck_id;
 
+    RETURN v_inbound_trip_id;
   ELSE
     RAISE EXCEPTION 'Unsupported manual dispatch action: %', p_action;
   END IF;

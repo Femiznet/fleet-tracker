@@ -80,6 +80,7 @@ export const trackingModeRequestSchema = z
 
 export const activeMovementsQuerySchema = movementListFiltersSchema
   .extend({
+    movementId: uuidSchema.optional(),
     trackingMode: z.enum(['live', 'manual']).optional(),
     progressStatus: z
       .enum(['in_transit', 'at_destination', 'at_plant', 'other'])

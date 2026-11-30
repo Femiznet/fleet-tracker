@@ -7,10 +7,17 @@ export const customerSkidLoadingStateSchema = z.enum(
   customerSkidLoadingStateEnum.enumValues,
 );
 
+export const customerSkidNumberSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(100)
+  .regex(/^\d+$/, 'Skid number must contain digits only');
+
 export const createCustomerSkidLoadingSchema = z
   .object({
-    customerId: z.string().uuid(),
-    skidNum: z.string().trim().min(1).max(100),
+    customerName: z.string().trim().min(1).max(255),
+    skidNum: customerSkidNumberSchema,
   })
   .strict();
 

@@ -53,13 +53,9 @@ BEGIN
     SELECT 1
     FROM movements
     WHERE status = 'in_progress'
-      AND (
-        truck_id = p_truck_id
-        OR skid_id_out = p_skid_id_out
-        OR skid_id_in = p_skid_id_out
-      )
+      AND truck_id = p_truck_id
   ) THEN
-    RAISE EXCEPTION 'Truck or skid is already assigned to an active dispatch';
+    RAISE EXCEPTION 'Truck is already assigned to an active dispatch';
   END IF;
 
   IF v_truck_status = 'maintenance' THEN
@@ -81,6 +77,10 @@ BEGIN
 
   IF v_skid_status = 'maintenance' THEN
     RAISE EXCEPTION 'Skid is in maintenance';
+  END IF;
+
+  IF v_skid_status = 'in_transit' THEN
+    RAISE EXCEPTION 'Skid is already in transit';
   END IF;
 
   IF v_skid_state != 'loaded' THEN

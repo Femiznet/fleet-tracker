@@ -16,8 +16,8 @@ export const customerSkidLoadings = pgTable(
   {
     id: uuid('id').primaryKey().defaultRandom(),
     customerId: uuid('customer_id')
-      .notNull()
       .references(() => customers.id),
+    customerName: varchar('customer_name', { length: 255 }),
     skidNum: varchar('skid_num', { length: 100 }).notNull(),
     state: customerSkidLoadingStateEnum('state').notNull().default('empty'),
     arrivedAt: timestamp('arrived_at', { withTimezone: true })
@@ -30,6 +30,10 @@ export const customerSkidLoadings = pgTable(
     check(
       'customer_skid_loading_number_not_empty',
       sql`btrim(${table.skidNum}) <> ''`,
+    ),
+    check(
+      'customer_skid_loading_customer_name_not_empty',
+      sql`${table.customerName} IS NULL OR btrim(${table.customerName}) <> ''`,
     ),
     check(
       'customer_skid_loading_dispatch_requires_loaded',

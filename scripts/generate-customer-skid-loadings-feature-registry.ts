@@ -26,10 +26,17 @@ export const customerSkidLoadingStateSchema = z.enum(
   customerSkidLoadingStateEnum.enumValues
 );
 
+export const customerSkidNumberSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(100)
+  .regex(/^\\d+$/, 'Skid number must contain digits only');
+
 export const createCustomerSkidLoadingSchema = z
   .object({
-    customerId: z.string().uuid(),
-    skidNum: z.string().trim().min(1).max(100),
+    customerName: z.string().trim().min(1).max(255),
+    skidNum: customerSkidNumberSchema,
   })
   .strict();
 
@@ -88,9 +95,21 @@ export async function createCustomerSkidLoading(
   return unavailable();
 }
 
+export async function getLastDispatchedCustomerName(
+  _skidNum: string
+): Promise<string | null> {
+  return unavailable();
+}
+
 export async function updateCustomerSkidLoading(
   _id: string,
   _input: UpdateCustomerSkidLoadingInput
+): Promise<never> {
+  return unavailable();
+}
+
+export async function deleteCustomerSkidLoading(
+  _id: string
 ): Promise<never> {
   return unavailable();
 }
@@ -108,7 +127,9 @@ const featureExports = featureAvailable
   ? `export {
   createCustomerSkidLoading,
   CustomerSkidLoadingError,
+  deleteCustomerSkidLoading,
   dispatchCustomerSkidLoading,
+  getLastDispatchedCustomerName,
   getCustomerSkidLoadings,
   updateCustomerSkidLoading,
 } from '../../packages/features/customer-skid-loadings/index';
@@ -116,6 +137,7 @@ export {
   createCustomerSkidLoadingSchema,
   customerSkidLoadingIdSchema,
   customerSkidLoadingListQuerySchema,
+  customerSkidNumberSchema,
   customerSkidLoadingStateSchema,
   updateCustomerSkidLoadingSchema,
 } from '../../packages/features/customer-skid-loadings/index';

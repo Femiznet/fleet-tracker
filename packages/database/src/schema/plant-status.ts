@@ -11,22 +11,29 @@ import {
 } from 'drizzle-orm/pg-core';
 import { skidStateEnum } from './enums';
 
+const reportFieldValueSchema = z.union([z.string(), z.number().finite()]);
+const compressorValueSchema = z
+  .string()
+  .trim()
+  .regex(/^(ON|OFF)(?:\s+\(.+\))?$/i);
+const customReportFieldSchema = z
+  .object({
+    header: z.string().trim().min(1).optional(),
+    name: z.string().trim().min(1),
+    value: reportFieldValueSchema,
+  })
+  .strict();
+
 export const plantStatusMetricsSchema = z
   .object({
     inletPressureBar: z.number().finite().optional(),
     loadingPressureBar: z.number().finite().optional(),
-    landingGearBox: z
-      .object({
-        loadingAndWashingBay: z.number().finite().optional(),
-        workshop: z.number().finite().optional(),
-        wooden: z.number().finite().optional(),
-      })
-      .strict()
-      .optional(),
-    newChassisInPlant: z.number().finite().optional(),
-    compressors: z.record(z.string(), z.string()).optional(),
+    compressors: z.record(z.string(), compressorValueSchema).optional(),
     extraFields: z
-      .record(z.string(), z.union([z.string(), z.number().finite()]))
+      .union([
+        z.record(z.string(), reportFieldValueSchema),
+        z.array(customReportFieldSchema),
+      ])
       .optional(),
   })
   .strict();
@@ -40,12 +47,34 @@ export interface PlantFleetSnapshot {
   skidsLoaded: { customer: string[]; gastech: string[] };
   skidsEmpty: { customer: string[]; gastech: string[] };
   newLoadedSkids: string[];
-  skidsForWashing: { skidNum: string; state: SkidState }[];
+  skidsForWashing: {
+    skidNum: string;
+    state: SkidState;
+    isInMaintenance: boolean;
+    maintenanceNote: string | null;
+  }[];
   trucksOnGround: string[];
   standbyTrucks: string[];
-  trucksInTransit: { truckNum: string; customer: string }[];
-  returningTrucks: { truckNum: string; customer: string }[];
-  maintenance: { skids: string[]; trucks: string[] };
+  trucksInTransit: {
+    movementId: string;
+    truckNum: string;
+    customer: string;
+  }[];
+  returningTrucks: {
+    movementId: string;
+    truckNum: string;
+    customer: string;
+  }[];
+  maintenance: {
+    skids: {
+      skidNum: string;
+      state: SkidState;
+      isForWashing: boolean;
+      isNew: boolean;
+      maintenanceNote: string | null;
+    }[];
+    trucks: { truckNum: string; maintenanceNote: string | null }[];
+  };
 }
 
 export const plantStatus = pgTable(

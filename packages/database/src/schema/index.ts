@@ -5,6 +5,7 @@ export {
   messageTypeEnum,
   movementStatusEnum,
   movementTypeEnum,
+  plantStatusPriorityEnum,
   processingStatus,
   skidStateEnum,
   skidStatusEnum,

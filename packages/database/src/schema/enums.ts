@@ -62,6 +62,11 @@ export const customerSkidLoadingStateEnum = pgEnum(
   ['empty', 'loading', 'loaded', 'on_hold'],
 );
 
+export const plantStatusPriorityEnum = pgEnum('plant_status_priority', [
+  'washing',
+  'maintenance',
+]);
+
 export const truckStatusEnum = pgEnum('truck_status', [
   'available',
   'in_transit',

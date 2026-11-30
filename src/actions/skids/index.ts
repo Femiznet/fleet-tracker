@@ -1,6 +1,6 @@
 'use server';
 
-import { and, asc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, asc, eq, ilike, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import {
   actionError,
   invalidActionInput,
@@ -19,6 +19,18 @@ import { z } from 'zod';
 
 const activeSkidMovements = alias(movements, 'active_skid_movements');
 const inboundTrips = alias(trips, 'returnable_skid_inbound_trips');
+const plantSkidSearchSchema = z.string().trim().min(1).max(100);
+
+export type PlantStatusSkidOption = {
+  id: string;
+  skidNum: string;
+  status: Skid['status'];
+  state: Skid['state'];
+  isForWashing: boolean;
+  isNew: boolean;
+  maintenanceNote: string | null;
+  plantStatusPriority: Skid['plantStatusPriority'];
+};
 
 export async function listSkidsAction(): Promise<ActionResult<Skid[]>> {
   try {
@@ -32,41 +44,80 @@ export async function listSkidsAction(): Promise<ActionResult<Skid[]>> {
   }
 }
 
-export async function listDispatchSkidsAction(): Promise<ActionResult<Skid[]>> {
+export async function listDispatchSkidsAction(): Promise<
+  ActionResult<{ id: string; skidNum: string }[]>
+> {
   try {
     const rows = await db
-      .select({ skid: skids })
+      .select({ id: skids.id, skidNum: skids.skidNum })
       .from(skids)
       .innerJoin(
         geofenceZones,
         sql`UPPER(TRIM(${skids.currentLoc})) = UPPER(TRIM(${geofenceZones.geofenceName}))`,
       )
-      .leftJoin(
-        movements,
-        and(
-          or(
-            eq(movements.skidIdOut, skids.id),
-            eq(movements.skidIdIn, skids.id),
-          ),
-          eq(movements.status, 'in_progress'),
-        ),
-      )
       .where(
         and(
           ne(skids.status, 'maintenance'),
+          ne(skids.status, 'in_transit'),
           eq(skids.state, 'loaded'),
           isNull(skids.customerId),
           eq(geofenceZones.type, 'plant'),
-          isNull(movements.id),
         ),
       )
       .orderBy(asc(skids.skidNum));
 
-    return { success: true, data: rows.map((row) => row.skid) };
+    return { success: true, data: rows };
   } catch (error) {
     return {
       success: false,
       error: actionError(error, 'Failed to fetch dispatch skids'),
+    };
+  }
+}
+
+export async function searchPlantStatusSkidsAction(
+  query: unknown,
+): Promise<ActionResult<PlantStatusSkidOption[]>> {
+  const parsed = plantSkidSearchSchema.safeParse(query);
+  if (!parsed.success) {
+    return invalidActionInput(parsed.error, 'Invalid skid search');
+  }
+
+  try {
+    const data = await db
+      .select({
+        id: skids.id,
+        skidNum: skids.skidNum,
+        status: skids.status,
+        state: skids.state,
+        isForWashing: skids.isForWashing,
+        isNew: skids.isNew,
+        maintenanceNote: skids.maintenanceNote,
+        plantStatusPriority: skids.plantStatusPriority,
+      })
+      .from(skids)
+      .leftJoin(
+        geofenceZones,
+        sql`UPPER(TRIM(${skids.currentLoc})) = UPPER(TRIM(${geofenceZones.geofenceName})) AND ${geofenceZones.type} = 'plant'`,
+      )
+      .where(
+        and(
+          isNull(skids.customerId),
+          ilike(skids.skidNum, `%${parsed.data}%`),
+          or(
+            eq(skids.status, 'maintenance'),
+            and(eq(skids.status, 'available'), eq(geofenceZones.type, 'plant')),
+          ),
+        ),
+      )
+      .orderBy(asc(skids.skidNum))
+      .limit(10);
+
+    return { success: true, data };
+  } catch (error) {
+    return {
+      success: false,
+      error: actionError(error, 'Failed to search company skids'),
     };
   }
 }

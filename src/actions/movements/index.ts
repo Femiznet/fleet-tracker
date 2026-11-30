@@ -240,7 +240,7 @@ export async function cancelMovementAction(
       return { movementId: parsedId.data, status: 'cancelled' };
     },
     false,
-    ['/plant-status', '/movements'],
+    ['/plant-status'],
   );
 }
 
@@ -265,7 +265,11 @@ export async function performManualDispatchAction(
   id: unknown,
   input: unknown,
 ): Promise<
-  ActionResult<{ movementId: string; action: 'arrived_customer' | 'returning' }>
+  ActionResult<{
+    movementId: string;
+    action: 'arrived_customer' | 'returning';
+    tripId: string | null;
+  }>
 > {
   if (!movementsFeatureAvailable) {
     return unavailableAction(movementsFeatureUnavailableResponse);
@@ -284,8 +288,11 @@ export async function performManualDispatchAction(
   return runMovement(
     'Failed to update manual dispatch',
     async () => {
-      await manualDispatchAction({ movementId: parsedId.data, ...parsed.data });
-      return { movementId: parsedId.data, action: parsed.data.action };
+      const tripId = await manualDispatchAction({
+        movementId: parsedId.data,
+        ...parsed.data,
+      });
+      return { movementId: parsedId.data, action: parsed.data.action, tripId };
     },
     false,
     ['/plant-status'],

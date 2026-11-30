@@ -34,20 +34,21 @@ echo "=== 2. POST /api/plant-status (Update current status) ==="
 POST_RES=$(curl -sS -w "\n%{http_code}" -X POST "$BASE_URL" \
   -H "Content-Type: application/json" \
   -d '{
-    "officersOnDuty": "ADEYEMI/MAYOWA/EMMANUEL",
+    "officersOnDuty": "EMMANUEL",
     "metrics": {
       "inletPressureBar": 13.1,
       "loadingPressureBar": 190,
-      "landingGearBox": {
-        "loadingAndWashingBay": 52,
-        "workshop": 29,
-        "wooden": 2
-      },
-      "newChassisInPlant": 12,
+      "extraFields": [
+        {
+          "header": "API TEST",
+          "name": "Test count",
+          "value": 12
+        }
+      ],
       "compressors": {
-        "COMP 1": "On",
-        "COMP 2": "On",
-        "COMP 3": "On (NGV)"
+        "COMPRESSOR 1": "ON",
+        "COMPRESSOR 2": "ON",
+        "COMPRESSOR 3": "ON (NGV)"
       }
     },
     "skidUpdates": [],

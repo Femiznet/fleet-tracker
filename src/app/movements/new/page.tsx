@@ -16,6 +16,7 @@ import {
   useMovementFormDraftStore,
   type NewMovementType,
 } from '@/stores/movement-form-drafts';
+import { subscribeToFleetDataChanges } from '@/lib/fleet-data-events';
 
 const MOVEMENT_TYPES = [
   { value: 'dispatch', label: 'Dispatch' },
@@ -53,6 +54,10 @@ function NewMovementPageContent() {
   const requestedType = MOVEMENT_TYPES.find(
     (movementType) => movementType.value === searchParams.get('type'),
   );
+  const preselectedSkidId =
+    requestedType?.value === 'dispatch'
+      ? (searchParams.get('skidId') ?? undefined)
+      : undefined;
   const typeInitialized = useRef(false);
   const [type, setType] = useState<MovementType>(
     requestedType ?? MOVEMENT_TYPES[0],
@@ -104,7 +109,6 @@ function NewMovementPageContent() {
 
     let mounted = true;
     async function load() {
-      setLoading(true);
       setLoadError(null);
 
       if (type.value === 'pickup') {
@@ -195,6 +199,14 @@ function NewMovementPageContent() {
     };
   }, [hasHydrated, type.value, loadRetryCount]);
 
+  useEffect(
+    () =>
+      subscribeToFleetDataChanges(() => {
+        setLoadRetryCount((count) => count + 1);
+      }),
+    [],
+  );
+
   return (
     <main className="min-h-screen px-4 py-6 text-[var(--fg)] sm:px-6 sm:py-10">
       <div className="mx-auto max-w-6xl">
@@ -273,6 +285,7 @@ function NewMovementPageContent() {
               trucks={trucks}
               customers={customers}
               skids={skids}
+              initialSkidId={preselectedSkidId}
             />
           )}
         </div>

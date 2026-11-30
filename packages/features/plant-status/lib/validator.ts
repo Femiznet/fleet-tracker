@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   plantStatusMetricsSchema,
+  plantStatusPriorityEnum,
   skidStateEnum,
   type PlantStatusMetrics,
 } from '@fleet/database/schema';
@@ -15,17 +16,36 @@ const dateSchema = z
     );
   }, 'date must be a valid YYYY-MM-DD date');
 
-const skidYardUpdateSchema = z
+export const skidYardUpdateSchema = z
   .object({
     id: z.string().uuid(),
     state: z.enum(skidStateEnum.enumValues).optional(),
     isForWashing: z.boolean().optional(),
+    isInMaintenance: z.boolean().optional(),
+    maintenanceNote: z.string().trim().max(2000).nullable().optional(),
+    plantStatusPriority: z.enum(plantStatusPriorityEnum.enumValues).optional(),
   })
   .strict()
   .refine(
-    (update) => update.state !== undefined || update.isForWashing !== undefined,
-    'Provide state or isForWashing to update',
-  );
+    (update) =>
+      update.state !== undefined ||
+      update.isForWashing !== undefined ||
+      update.isInMaintenance !== undefined ||
+      update.maintenanceNote !== undefined,
+    'Provide a skid yard field to update',
+  )
+  .superRefine((update, context) => {
+    if (
+      update.isForWashing === true &&
+      (update.state === 'loading' || update.state === 'on_hold')
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['isForWashing'],
+        message: 'A skid that is Loading or On hold cannot be set for Washing',
+      });
+    }
+  });
 
 export const plantStatusDateQuerySchema = z
   .object({

@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { db } from '@fleet/database';
 import { customers } from '@fleet/database/schema';
 import { customerSkidLoadings } from '@fleet/database/schema';
@@ -47,7 +47,7 @@ export async function getCustomerSkidLoadings(includeHistory = false) {
     .select({
       id: customerSkidLoadings.id,
       customerId: customerSkidLoadings.customerId,
-      customerName: customers.name,
+      customerName: sql<string | null>`COALESCE(${customerSkidLoadings.customerName}, ${customers.name})`,
       skidNum: customerSkidLoadings.skidNum,
       state: customerSkidLoadings.state,
       arrivedAt: customerSkidLoadings.arrivedAt,
@@ -55,7 +55,7 @@ export async function getCustomerSkidLoadings(includeHistory = false) {
       dispatchedAt: customerSkidLoadings.dispatchedAt,
     })
     .from(customerSkidLoadings)
-    .innerJoin(customers, eq(customerSkidLoadings.customerId, customers.id));
+    .leftJoin(customers, eq(customerSkidLoadings.customerId, customers.id));
 
   if (includeHistory) {
     return query.orderBy(desc(customerSkidLoadings.arrivedAt));
@@ -69,16 +69,6 @@ export async function getCustomerSkidLoadings(includeHistory = false) {
 export async function createCustomerSkidLoading(
   input: CreateCustomerSkidLoadingInput,
 ) {
-  const [customer] = await db
-    .select({ id: customers.id })
-    .from(customers)
-    .where(eq(customers.id, input.customerId))
-    .limit(1);
-
-  if (!customer) {
-    throw new CustomerSkidLoadingError('Customer not found', 404);
-  }
-
   const [existingLoading] = await db
     .select({ id: customerSkidLoadings.id })
     .from(customerSkidLoadings)
@@ -101,7 +91,8 @@ export async function createCustomerSkidLoading(
     const [loading] = await db
       .insert(customerSkidLoadings)
       .values({
-        customerId: input.customerId,
+        customerId: null,
+        customerName: input.customerName.trim(),
         skidNum: input.skidNum.trim(),
       })
       .returning();
@@ -116,6 +107,25 @@ export async function createCustomerSkidLoading(
     }
     throw error;
   }
+}
+
+export async function getLastDispatchedCustomerName(skidNum: string) {
+  const [loading] = await db
+    .select({
+      customerName: sql<string | null>`COALESCE(${customerSkidLoadings.customerName}, ${customers.name})`,
+    })
+    .from(customerSkidLoadings)
+    .leftJoin(customers, eq(customerSkidLoadings.customerId, customers.id))
+    .where(
+      and(
+        sql`lower(btrim(${customerSkidLoadings.skidNum})) = lower(btrim(${skidNum}))`,
+        isNotNull(customerSkidLoadings.dispatchedAt),
+      ),
+    )
+    .orderBy(desc(customerSkidLoadings.dispatchedAt))
+    .limit(1);
+
+  return loading?.customerName ?? null;
 }
 
 export async function updateCustomerSkidLoading(
@@ -162,6 +172,56 @@ export async function updateCustomerSkidLoading(
       .returning();
 
     return updated;
+  });
+}
+
+export async function deleteCustomerSkidLoading(id: string) {
+  return db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select()
+      .from(customerSkidLoadings)
+      .where(eq(customerSkidLoadings.id, id))
+      .for('update');
+
+    if (!existing) {
+      throw new CustomerSkidLoadingError(
+        'Customer skid loading not found',
+        404,
+      );
+    }
+
+    if (existing.dispatchedAt) {
+      throw new CustomerSkidLoadingError(
+        'A dispatched customer skid loading cannot be deleted',
+        409,
+      );
+    }
+
+    if (existing.state === 'loaded') {
+      throw new CustomerSkidLoadingError(
+        'A loaded customer skid must be dispatched, not deleted',
+        409,
+      );
+    }
+
+    const [deleted] = await tx
+      .delete(customerSkidLoadings)
+      .where(
+        and(
+          eq(customerSkidLoadings.id, id),
+          isNull(customerSkidLoadings.dispatchedAt),
+        ),
+      )
+      .returning();
+
+    if (!deleted) {
+      throw new CustomerSkidLoadingError(
+        'Customer skid loading could not be deleted',
+        409,
+      );
+    }
+
+    return deleted;
   });
 }
 

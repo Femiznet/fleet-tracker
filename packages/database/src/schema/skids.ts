@@ -1,7 +1,18 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, pgTable, uuid, varchar } from 'drizzle-orm/pg-core';
+import {
+  boolean,
+  check,
+  pgTable,
+  text,
+  uuid,
+  varchar,
+} from 'drizzle-orm/pg-core';
 import { customers } from './customers';
-import { skidStateEnum, skidStatusEnum } from './enums';
+import {
+  plantStatusPriorityEnum,
+  skidStateEnum,
+  skidStatusEnum,
+} from './enums';
 
 export const skids = pgTable(
   'skids',
@@ -16,6 +27,8 @@ export const skids = pgTable(
     status: skidStatusEnum('status').notNull().default('available'),
     state: skidStateEnum('state').notNull().default('empty'),
     isForWashing: boolean('is_for_washing').notNull().default(false),
+    maintenanceNote: text('maintenance_note'),
+    plantStatusPriority: plantStatusPriorityEnum('plant_status_priority'),
     isNew: boolean('is_new').default(false).notNull(),
   },
   (table) => [
@@ -26,6 +39,10 @@ export const skids = pgTable(
     check(
       'skids_customer_owned_not_for_washing_check',
       sql`${table.customerId} IS NULL OR NOT ${table.isForWashing}`,
+    ),
+    check(
+      'skids_plant_status_priority_check',
+      sql`${table.plantStatusPriority} IS NULL OR (${table.plantStatusPriority} = 'washing' AND ${table.isForWashing}) OR (${table.plantStatusPriority} = 'maintenance' AND ${table.status} = 'maintenance')`,
     ),
   ],
 );

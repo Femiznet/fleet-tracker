@@ -20,6 +20,7 @@ import {
   getMovementTypeLabel,
   getStatusBadgeClasses,
 } from './movement-ui';
+import { subscribeToFleetDataChanges } from '@/lib/fleet-data-events';
 
 const PAGE_SIZE = 25;
 
@@ -176,6 +177,16 @@ export function MovementHistoryView() {
   const invalidDateRange = Boolean(fromDate && toDate && fromDate > toDate);
 
   useEffect(() => {
+    if (!hasHydrated || invalidDateRange) return;
+
+    return subscribeToFleetDataChanges(() => {
+      setLoading(true);
+      setError(null);
+      setRetryCount((count) => count + 1);
+    });
+  }, [hasHydrated, invalidDateRange]);
+
+  useEffect(() => {
     let active = true;
 
     void listTrucksAction()
@@ -283,7 +294,7 @@ export function MovementHistoryView() {
   useEffect(() => {
     if (!expandedMovementId) return;
 
-    function handleOutsidePointerDown(event: PointerEvent) {
+    function handleOutsideClick(event: MouseEvent) {
       const card = expandedCardRef.current;
       if (
         card &&
@@ -294,9 +305,8 @@ export function MovementHistoryView() {
       }
     }
 
-    document.addEventListener('pointerdown', handleOutsidePointerDown);
-    return () =>
-      document.removeEventListener('pointerdown', handleOutsidePointerDown);
+    document.addEventListener('click', handleOutsideClick);
+    return () => document.removeEventListener('click', handleOutsideClick);
   }, [expandedMovementId]);
 
   if (!hasHydrated) {

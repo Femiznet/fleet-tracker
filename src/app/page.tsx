@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Button } from '@base-ui/react/button';
-import { ArrowRight, ClipboardList, Plus, Truck } from 'lucide-react';
+import { ArrowRight, ClipboardList, Factory, Plus, Truck } from 'lucide-react';
 import { FleetBrand } from '@/components/FleetBrand';
 
 export default function HomePage() {
@@ -48,6 +48,30 @@ export default function HomePage() {
           </section>
 
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
+            <Link
+              href="/plant-status"
+              className="group flex min-h-36 items-center justify-between gap-4 rounded-3xl border border-[var(--border)] bg-[var(--card)] p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:border-[var(--brand)]/50 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] sm:p-6"
+            >
+              <span className="flex items-center gap-4">
+                <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-[var(--brand-soft)] text-[var(--brand)]">
+                  <Factory aria-hidden="true" size={22} />
+                </span>
+                <span>
+                  <span className="block text-lg font-bold tracking-tight">
+                    Plant status
+                  </span>
+                  <span className="mt-1 block text-sm text-[var(--muted)]">
+                    Update assets and prepare the daily report
+                  </span>
+                </span>
+              </span>
+              <ArrowRight
+                aria-hidden="true"
+                size={19}
+                className="shrink-0 text-[var(--muted)] transition-transform group-hover:translate-x-1 group-hover:text-[var(--brand)]"
+              />
+            </Link>
+
             <Link
               href="/movements?view=active"
               className="group flex min-h-36 items-center justify-between gap-4 rounded-3xl border border-[var(--border)] bg-[var(--card)] p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:border-[var(--brand)]/50 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] sm:p-6"

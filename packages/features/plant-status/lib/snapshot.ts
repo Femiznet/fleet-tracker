@@ -11,6 +11,19 @@ import {
   type PlantFleetSnapshot,
 } from '@fleet/database/schema';
 
+function skidStateLabel(state: string) {
+  if (state === 'on_hold') return 'On hold';
+  return state.charAt(0).toUpperCase() + state.slice(1);
+}
+
+function customerSkidLabel(
+  skidNum: string,
+  customerName: string,
+  state: string,
+) {
+  return `${skidNum} (${customerName}) - ${skidStateLabel(state)}`;
+}
+
 export async function getLivePlantFleetSnapshot(
   tx?: DbTransaction,
 ): Promise<PlantFleetSnapshot> {
@@ -20,11 +33,14 @@ export async function getLivePlantFleetSnapshot(
     await Promise.all([
       conn
         .select({
+          id: skids.id,
           skidNum: skids.skidNum,
           status: skids.status,
           state: skids.state,
           isForWashing: skids.isForWashing,
           isNew: skids.isNew,
+          maintenanceNote: skids.maintenanceNote,
+          plantStatusPriority: skids.plantStatusPriority,
         })
         .from(skids)
         .where(
@@ -44,23 +60,27 @@ export async function getLivePlantFleetSnapshot(
         .select({
           skidNum: customerSkidLoadings.skidNum,
           state: customerSkidLoadings.state,
-          customerName: customers.name,
+          customerName: sql<string>`COALESCE(${customerSkidLoadings.customerName}, ${customers.name}, '')`,
         })
         .from(customerSkidLoadings)
-        .innerJoin(customers, eq(customerSkidLoadings.customerId, customers.id))
+        .leftJoin(customers, eq(customerSkidLoadings.customerId, customers.id))
         .where(isNull(customerSkidLoadings.dispatchedAt)),
 
       conn
         .select({
+          id: trucks.id,
           truckNum: trucks.truckNum,
           status: trucks.status,
           currentLoc: trucks.currentLoc,
+          maintenanceNote: trucks.maintenanceNote,
         })
         .from(trucks)
         .where(inArray(trucks.status, ['available', 'standby', 'maintenance'])),
 
       conn
         .select({
+          id: movements.id,
+          truckId: trucks.id,
           truckNum: trucks.truckNum,
           customerName: customers.name,
           tripDirection: trips.direction,
@@ -93,7 +113,11 @@ export async function getLivePlantFleetSnapshot(
   };
 
   for (const loading of customerLoadings) {
-    const label = `${loading.skidNum}(${loading.customerName})`;
+    const label = customerSkidLabel(
+      loading.skidNum,
+      loading.customerName,
+      loading.state,
+    );
     if (loading.state === 'on_hold') {
       snapshot.skidsOnHold.push(label);
     } else if (loading.state === 'loading') {
@@ -106,22 +130,37 @@ export async function getLivePlantFleetSnapshot(
   }
 
   for (const skid of allSkids) {
-    const label = skid.skidNum;
+    const isInMaintenance = skid.status === 'maintenance';
+    const hasWashing = skid.isForWashing;
+    const washingHasPriority =
+      hasWashing &&
+      (!isInMaintenance || skid.plantStatusPriority === 'washing');
 
-    if (skid.status === 'maintenance') {
-      snapshot.maintenance.skids.push(label);
+    if (washingHasPriority) {
+      snapshot.skidsForWashing.push({
+        skidNum: skid.skidNum,
+        state: skid.state,
+        isInMaintenance,
+        maintenanceNote: skid.maintenanceNote,
+      });
+      continue;
+    }
+
+    if (isInMaintenance) {
+      snapshot.maintenance.skids.push({
+        skidNum: skid.skidNum,
+        state: skid.state,
+        isForWashing: hasWashing,
+        isNew: skid.isNew,
+        maintenanceNote: skid.maintenanceNote,
+      });
       continue;
     }
 
     if (skid.state === 'on_hold') {
-      snapshot.skidsOnHold.push(label);
-    } else if (skid.isForWashing) {
-      snapshot.skidsForWashing.push({
-        skidNum: label,
-        state: skid.state,
-      });
+      snapshot.skidsOnHold.push(`${skid.skidNum} (On hold)`);
     } else if (skid.isNew && skid.state === 'loaded') {
-      snapshot.newLoadedSkids.push(label);
+      snapshot.newLoadedSkids.push(`${skid.skidNum} (Loaded; New)`);
     } else if (skid.state === 'loading') {
       snapshot.skidsLoading.gastech.push(skid.skidNum);
     } else if (skid.state === 'loaded') {
@@ -131,9 +170,21 @@ export async function getLivePlantFleetSnapshot(
     }
   }
 
+  const maintenanceTruckIds = new Set<string>();
+  const activeTruckIds = new Set(
+    activeMovements.map((movement) => movement.truckId),
+  );
   for (const truck of allTrucks) {
+    if (truck.status !== 'maintenance' && activeTruckIds.has(truck.id)) {
+      continue;
+    }
+
     if (truck.status === 'maintenance') {
-      snapshot.maintenance.trucks.push(truck.truckNum);
+      maintenanceTruckIds.add(truck.id);
+      snapshot.maintenance.trucks.push({
+        truckNum: truck.truckNum,
+        maintenanceNote: truck.maintenanceNote,
+      });
     } else if (truck.status === 'standby') {
       snapshot.standbyTrucks.push(truck.truckNum);
     } else if (
@@ -144,14 +195,25 @@ export async function getLivePlantFleetSnapshot(
     }
   }
 
+  const movementByTruck = new Map<string, (typeof activeMovements)[number]>();
   for (const movement of activeMovements) {
+    if (maintenanceTruckIds.has(movement.truckId)) continue;
+    const current = movementByTruck.get(movement.truckId);
+    if (!current || movement.tripDirection === 'inbound') {
+      movementByTruck.set(movement.truckId, movement);
+    }
+  }
+
+  for (const movement of movementByTruck.values()) {
     if (movement.tripDirection === 'inbound') {
       snapshot.returningTrucks.push({
+        movementId: movement.id,
         truckNum: movement.truckNum,
         customer: movement.customerName ?? 'Unknown',
       });
     } else if (movement.tripDirection === 'outbound') {
       snapshot.trucksInTransit.push({
+        movementId: movement.id,
         truckNum: movement.truckNum,
         customer: movement.customerName ?? 'Unknown',
       });

@@ -3,28 +3,82 @@ import type {
   PlantStatusMetrics,
 } from '@fleet/database/schema';
 
+function formatSkidStatus(skidNum: string, state: string, details: string[]) {
+  const stateLabel =
+    state === 'on_hold'
+      ? 'On hold'
+      : state.charAt(0).toUpperCase() + state.slice(1);
+  const statuses = [stateLabel, ...details].filter(Boolean);
+  return `${skidNum} (${statuses.join('; ')})`;
+}
+
+function formatWrappedList(values: readonly string[]) {
+  const sorted = [...values].sort((first, second) =>
+    first.localeCompare(second, undefined, { numeric: true }),
+  );
+  const lines: string[] = [];
+  for (let index = 0; index < sorted.length; index += 3) {
+    lines.push(`  ${sorted.slice(index, index + 3).join(', ')}`);
+  }
+  return lines.join('\n');
+}
+
+type ReportField = {
+  header?: string;
+  name: string;
+  value: string | number;
+};
+
+function reportFields(metrics: PlantStatusMetrics): ReportField[] {
+  const storedFields = metrics.extraFields;
+  return Array.isArray(storedFields)
+    ? [...storedFields]
+    : Object.entries(storedFields ?? {})
+        .sort(([first], [second]) => first.localeCompare(second))
+        .map(([name, value]) => ({ name, value }));
+}
+
+function formatReportFields(fields: ReportField[]) {
+  const lines: string[] = [];
+  let previousHeader: string | undefined;
+
+  for (const field of fields) {
+    const header = field.header?.trim().toUpperCase() || undefined;
+    if (header !== previousHeader) {
+      if (lines.length) lines.push('');
+      if (header) lines.push(`\`${header}\``);
+      previousHeader = header;
+    }
+
+    lines.push(`*${field.name.toUpperCase()}*: ${field.value}`);
+  }
+
+  return lines;
+}
+
 export function formatPlantStatusMessage(
   officersOnDuty: string,
   metrics: PlantStatusMetrics,
   snapshot: PlantFleetSnapshot,
+  notes?: string | null,
 ): string {
-  const bay = metrics.landingGearBox?.loadingAndWashingBay ?? 0;
-  const workshop = metrics.landingGearBox?.workshop ?? 0;
-  const wooden = metrics.landingGearBox?.wooden ?? 0;
-  const baseTotal = bay + workshop;
-  const grandTotal = baseTotal + wooden;
+  const compressorLines = Array.from({ length: 10 }, (_, index) => {
+    const name = `COMPRESSOR ${index + 1}`;
+    const storedState =
+      metrics.compressors?.[name] ??
+      metrics.compressors?.[`COMP ${index + 1}`] ??
+      'OFF';
+    const match =
+      /^(ON|OFF)(?:\s*(?:\((.*)\)|(.+)))?$/i.exec(storedState.trim());
+    const state = match?.[1]?.toUpperCase() ?? storedState.trim().toUpperCase();
+    const note = (match?.[2] ?? match?.[3] ?? '')
+      .trim()
+      .replace(/^\(|\)$/g, '');
+    const number = String(index + 1).padStart(2, ' ');
+    return `*COMPRESSOR ${number}:* ${state}${note ? ` (${note})` : ''}`;
+  }).join('\n');
 
-  const compressorLines = metrics.compressors
-    ? Object.entries(metrics.compressors)
-        .map(([name, state]) => `*[${name}]*: ${state}`)
-        .join('\n')
-    : '';
-
-  const extraLines = metrics.extraFields
-    ? Object.entries(metrics.extraFields)
-        .map(([key, val]) => `*${key.toUpperCase()}*: ${val}`)
-        .join('\n')
-    : '';
+  const extraLines = formatReportFields(reportFields(metrics));
 
   return [
     '`PLANT STATUS`',
@@ -34,76 +88,96 @@ export function formatPlantStatusMessage(
     `\`SKIDS LOADING AT\` ${metrics.loadingPressureBar ?? 190} BAR`,
     '',
     '*[Customer Skid]*:',
-    snapshot.skidsLoading.customer.join(', '),
+    formatWrappedList(snapshot.skidsLoading.customer),
     '',
     '*[Gastech Skid]*:',
-    snapshot.skidsLoading.gastech.join(', '),
+    formatWrappedList(snapshot.skidsLoading.gastech),
     '',
     '*[On Hold]*:',
-    snapshot.skidsOnHold.join(', '),
+    formatWrappedList(snapshot.skidsOnHold),
     '',
     '`SKIDS LOADED`',
     '',
     '*[Customer Skid]*:',
-    snapshot.skidsLoaded.customer.join(', '),
+    formatWrappedList(snapshot.skidsLoaded.customer),
     '',
     '*[Gastech Skid]*:',
-    snapshot.skidsLoaded.gastech.join(', '),
+    formatWrappedList(snapshot.skidsLoaded.gastech),
     '',
     '`SKIDS EMPTY`',
     '',
     '*[Customer Skid]*:',
-    snapshot.skidsEmpty.customer.join(', '),
+    formatWrappedList(snapshot.skidsEmpty.customer),
     '',
     '*[Gastech skid]*:',
-    snapshot.skidsEmpty.gastech.join(', '),
+    formatWrappedList(snapshot.skidsEmpty.gastech),
     '',
     '`NEW LOADED SKIDS`',
-    snapshot.newLoadedSkids.join(', '),
+    formatWrappedList(snapshot.newLoadedSkids),
     '',
     '`TRUCKS ON GROUND`',
-    snapshot.trucksOnGround.join(', '),
+    formatWrappedList(snapshot.trucksOnGround),
     '',
     '`STANDBY TRUCKS (NO DRIVERS)`',
-    snapshot.standbyTrucks.join(', '),
+    formatWrappedList(snapshot.standbyTrucks),
     '',
     '`TRUCKS IN TRANSIT`',
-    snapshot.trucksInTransit
-      .map((truck) => `${truck.truckNum}(${truck.customer})`)
-      .join('\n'),
+    formatWrappedList(
+      snapshot.trucksInTransit.map(
+        (truck) => `${truck.truckNum} (${truck.customer})`,
+      ),
+    ),
     '',
     '`RETURNING TRUCKS`',
-    snapshot.returningTrucks
-      .map((truck) => `${truck.truckNum}(${truck.customer})`)
-      .join('\n'),
+    formatWrappedList(
+      snapshot.returningTrucks.map(
+        (truck) => `${truck.truckNum} (${truck.customer})`,
+      ),
+    ),
     '',
     '`MAINTENANCE`',
     '',
     '*[SKIDS]*:',
-    snapshot.maintenance.skids.join(', '),
+    formatWrappedList(
+      snapshot.maintenance.skids.map((skid) =>
+        formatSkidStatus(skid.skidNum, skid.state, [
+          ...(skid.isForWashing ? ['Washing'] : []),
+          ...(skid.isNew ? ['New'] : []),
+          `Maintenance${skid.maintenanceNote ? `: ${skid.maintenanceNote}` : ''}`,
+        ]),
+      ),
+    ),
     '',
     '*[TRUCKS]*:',
-    snapshot.maintenance.trucks.join(', '),
+    formatWrappedList(
+      snapshot.maintenance.trucks.map(
+        (truck) =>
+          `${truck.truckNum} (Maintenance${truck.maintenanceNote ? `: ${truck.maintenanceNote}` : ''})`,
+      ),
+    ),
     '',
     '`SKIDS FOR WASHING`',
-    snapshot.skidsForWashing
-      .map((skid, index) => `${index + 1}. ${skid.skidNum}(${skid.state})`)
-      .join('\n'),
+    formatWrappedList(
+      snapshot.skidsForWashing.map((skid) =>
+        formatSkidStatus(skid.skidNum, skid.state, [
+          'Washing',
+          ...(skid.isInMaintenance
+            ? [
+                `Maintenance${skid.maintenanceNote ? `: ${skid.maintenanceNote}` : ''}`,
+              ]
+            : []),
+        ]),
+      ),
+    ),
+
+    ...(notes?.trim() ? ['', '`NOTES`', notes.trim()] : []),
+    ...(extraLines.length ? ['', ...extraLines] : []),
+
     '',
-    '`LANDING GEAR BOX`',
-    '',
-    `*[LANDING GEARBOX AT LOADING BAY & WASHING BAY]*: ${bay}`,
-    '',
-    `*[LANDING GEARBOX AT WORKSHOP]*: ${workshop}pcs`,
-    '',
-    `*[Total landing gearbox]*: ${baseTotal} + (${wooden}) wooden. Grand total = ${grandTotal}`,
-    '',
-    `*Total new chassis in plant*: ${metrics.newChassisInPlant ?? 0}`,
-    '',
-    '`WORKING COMPRESSORS`',
+
+    '*WORKING COMPRESSORS*',
     '',
     compressorLines,
-    extraLines ? `\n${extraLines}` : '',
     '',
     '*LOGISTICS OFFICER ON DUTY*:',
     `\`${officersOnDuty.toUpperCase()}\``,

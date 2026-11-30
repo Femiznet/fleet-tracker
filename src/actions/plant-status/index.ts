@@ -11,8 +11,10 @@ import {
   plantStatusDateQuerySchema,
   plantStatusFeatureAvailable,
   plantStatusFeatureUnavailableResponse,
+  skidYardUpdateSchema,
   updatePlantStatusReport,
   updatePlantStatusSchema,
+  updateSkidYardStatus,
 } from '@/generated/plant-status-feature';
 import { revalidatePath } from 'next/cache';
 
@@ -61,6 +63,31 @@ export async function updatePlantStatusAction(
     return {
       success: false,
       error: actionError(error, 'Failed to update plant status'),
+    };
+  }
+}
+
+export async function updatePlantSkidAction(
+  input: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof updateSkidYardStatus>>>> {
+  if (!plantStatusFeatureAvailable) {
+    return unavailableAction(plantStatusFeatureUnavailableResponse);
+  }
+
+  const parsed = skidYardUpdateSchema.safeParse(input);
+  if (!parsed.success) {
+    return invalidActionInput(parsed.error, 'Invalid skid yard update');
+  }
+
+  try {
+    const data = await updateSkidYardStatus(parsed.data);
+    revalidatePath('/plant-status');
+    revalidatePath('/movements/new');
+    return { success: true, data };
+  } catch (error) {
+    return {
+      success: false,
+      error: actionError(error, 'Failed to update skid yard status'),
     };
   }
 }

@@ -18,10 +18,15 @@ import { listReturnableSkidsAction } from '@/actions/skids';
 import { listDispatchTrucksAction } from '@/actions/trucks';
 import type { MovementListItem } from '@/generated/movements-feature';
 import {
+  announceFleetDataChanged,
+  subscribeToFleetDataChanges,
+} from '@/lib/fleet-data-events';
+import {
   useMovementFormDraftHydration,
   useMovementFormDraftStore,
   type ActiveMovementFilters,
 } from '@/stores/movement-form-drafts';
+import { useToastStore } from '@/stores/toasts';
 import {
   formatMovementTimestamp,
   getMovementStatusLabel,
@@ -35,7 +40,6 @@ const PAGE_SIZE = 25;
 type MovementTypeFilter = ActiveMovementFilters['type'];
 type TrackingModeFilter = ActiveMovementFilters['trackingMode'];
 type ProgressStatusFilter = ActiveMovementFilters['progressStatus'];
-type ActionToast = { type: 'success' | 'error'; message: string };
 type ReturnTripTruck = {
   id: string;
   truckNum: string;
@@ -149,7 +153,11 @@ function getErrorMessage(
   return error instanceof Error ? error.message : fallback;
 }
 
-export function ActiveMovementsView() {
+export function ActiveMovementsView({
+  initialMovementId,
+}: {
+  initialMovementId?: string;
+}) {
   const hasHydrated = useMovementFormDraftHydration();
   const activeFilters = useMovementFormDraftStore(
     (state) => state.activeFilters,
@@ -175,7 +183,7 @@ export function ActiveMovementsView() {
   const [error, setError] = useState<string | null>(null);
   const [retryCount, setRetryCount] = useState(0);
   const [expandedMovementId, setExpandedMovementId] = useState<string | null>(
-    null,
+    initialMovementId ?? null,
   );
   const completionForm = useMovementFormDraftStore(
     (state) => state.completionForm,
@@ -213,15 +221,22 @@ export function ActiveMovementsView() {
   >(null);
   const [cancelMovementReason, setCancelMovementReason] = useState('');
   const [pendingAction, setPendingAction] = useState(false);
-  const [actionFeedback, setActionFeedback] = useState<ActionToast | null>(
-    null,
-  );
+  const notify = useToastStore((state) => state.showToast);
   const [returnTripTrucks, setReturnTripTrucks] = useState<ReturnTripTruck[]>(
     [],
   );
   const [returnTripError, setReturnTripError] = useState<string | null>(null);
   const requestVersion = useRef(0);
-  const expandedCardRef = useRef<HTMLElement | null>(null);
+  const isMountedRef = useRef(false);
+  const movementListPageRef = useRef({ offset, pageNumber });
+  const initialMovementIdRef = useRef(initialMovementId);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const fetchDispatchTrucks = useCallback(() => listDispatchTrucksAction(), []);
 
@@ -272,6 +287,7 @@ export function ActiveMovementsView() {
 
   function beginFilterChange() {
     requestVersion.current += 1;
+    movementListPageRef.current = { offset: 0, pageNumber: 1 };
     setLoading(true);
     setError(null);
     setItems([]);
@@ -283,7 +299,6 @@ export function ActiveMovementsView() {
     setConfirmCancelTripId(null);
     setConfirmCancelMovementId(null);
     setCancelMovementReason('');
-    setActionFeedback(null);
   }
 
   function matchesCurrentFilters(movement: MovementListItem) {
@@ -306,6 +321,8 @@ export function ActiveMovementsView() {
     movement: MovementListItem,
     updatedMovement: MovementListItem | null,
   ) {
+    requestVersion.current += 1;
+    const requestVersionAtStart = requestVersion.current;
     const previousItems = items;
     const updatedItems = previousItems.flatMap((item) => {
       if (item.id !== movement.id) return [item];
@@ -317,8 +334,21 @@ export function ActiveMovementsView() {
     setItems(updatedItems);
 
     return {
-      rollback: () => setItems(previousItems),
+      rollback: () => {
+        if (
+          isMountedRef.current &&
+          requestVersion.current === requestVersionAtStart
+        ) {
+          setItems(previousItems);
+        }
+      },
       onSuccess: () => {
+        if (
+          !isMountedRef.current ||
+          requestVersion.current !== requestVersionAtStart
+        ) {
+          return;
+        }
         if (!removedFromList) return;
         if (updatedItems.length === 0 && offset > 0) {
           changePage(
@@ -332,69 +362,125 @@ export function ActiveMovementsView() {
     };
   }
 
-  async function runMovementAction(
-    operation: () => Promise<ActionResult<unknown>>,
+  function replaceOptimisticTripId(
+    movementId: string,
+    optimisticTripId: string,
+    tripId: string,
+  ) {
+    setItems((currentItems) =>
+      currentItems.map((item) =>
+        item.id === movementId
+          ? {
+              ...item,
+              trips: item.trips.map((trip) =>
+                trip.id === optimisticTripId ? { ...trip, id: tripId } : trip,
+              ),
+            }
+          : item,
+      ),
+    );
+  }
+
+  async function runMovementAction<T>(
+    operation: () => Promise<ActionResult<T>>,
     successMessage: string,
     rollback: () => void,
-    onSuccess: () => void | Promise<void>,
+    onSuccess: (data: T) => void | Promise<void>,
   ) {
     setPendingAction(true);
-    setActionFeedback(null);
 
     try {
-      let result: ActionResult<unknown>;
+      let result: ActionResult<T>;
       try {
         result = await operation();
       } catch (caught) {
         rollback();
-        setActionFeedback({
-          type: 'error',
-          message: getErrorMessage(caught, 'Could not update movement.'),
-        });
+        notify('error', getErrorMessage(caught, 'Could not update movement.'));
         return;
       }
 
       if (!result.success) {
         rollback();
-        setActionFeedback({
-          type: 'error',
-          message: result.error.error,
-        });
+        notify('error', result.error.error);
         return;
       }
 
+      announceFleetDataChanged();
+      notify('success', successMessage);
       try {
-        await onSuccess();
-        setActionFeedback({ type: 'success', message: successMessage });
+        await onSuccess(result.data);
       } catch (caught) {
-        setActionFeedback({
-          type: 'error',
-          message: `Movement saved, but the view could not refresh: ${getErrorMessage(caught)}`,
-        });
+        notify(
+          'error',
+          `Movement saved, but the view could not update: ${getErrorMessage(caught)}`,
+        );
       }
     } finally {
       setPendingAction(false);
     }
   }
 
-  async function refreshVisibleMovements() {
-    const requestVersionAtStart = requestVersion.current;
-    const result = await listActiveMovementsAction({
-      limit: PAGE_SIZE,
-      offset,
-      ...(search.trim() ? { search: search.trim() } : {}),
-      ...(type !== 'all' ? { type } : {}),
-      ...(trackingMode !== 'all' ? { trackingMode } : {}),
-      ...(progressStatus !== 'all' ? { progressStatus } : {}),
+  const refreshVisibleMovements = useCallback(
+    async (refreshReturnTrips = true) => {
+      const requestVersionAtStart = ++requestVersion.current;
+      const movementId = initialMovementIdRef.current;
+      const { offset: currentOffset } = movementListPageRef.current;
+      const filters = useMovementFormDraftStore.getState().activeFilters;
+      if (isMountedRef.current) {
+        setError(null);
+      }
+
+      try {
+        const result = await listActiveMovementsAction(
+          movementId
+            ? { limit: PAGE_SIZE, offset: 0, movementId }
+            : {
+                limit: PAGE_SIZE,
+                offset: currentOffset,
+                ...(filters.search.trim()
+                  ? { search: filters.search.trim() }
+                  : {}),
+                ...(filters.type !== 'all' ? { type: filters.type } : {}),
+                ...(filters.trackingMode !== 'all'
+                  ? { trackingMode: filters.trackingMode }
+                  : {}),
+                ...(filters.progressStatus !== 'all'
+                  ? { progressStatus: filters.progressStatus }
+                  : {}),
+              },
+        );
+
+        if (!result.success) throw new Error(result.error.error);
+        if (requestVersion.current !== requestVersionAtStart) return;
+
+        setItems(result.data.items);
+        setNextOffset(result.data.nextOffset);
+        if (movementId) initialMovementIdRef.current = undefined;
+        if (refreshReturnTrips) await refreshReturnTripTrucks();
+      } finally {
+        if (
+          isMountedRef.current &&
+          requestVersion.current === requestVersionAtStart
+        ) {
+          setLoading(false);
+        }
+      }
+    },
+    [refreshReturnTripTrucks],
+  );
+
+  useEffect(() => {
+    if (!hasHydrated) return;
+
+    return subscribeToFleetDataChanges(() => {
+      if (pendingAction) return;
+      void refreshVisibleMovements().catch((caught: unknown) => {
+        if (isMountedRef.current) {
+          setError(getErrorMessage(caught, 'Could not refresh movements.'));
+        }
+      });
     });
-
-    if (!result.success) throw new Error(result.error.error);
-    if (requestVersion.current !== requestVersionAtStart) return;
-
-    setItems(result.data.items);
-    setNextOffset(result.data.nextOffset);
-    await refreshReturnTripTrucks();
-  }
+  }, [hasHydrated, pendingAction, refreshVisibleMovements]);
 
   function runManualDispatch(
     movement: MovementListItem,
@@ -403,6 +489,7 @@ export function ActiveMovementsView() {
     const outboundTrip = getActiveTrip(movement, 'outbound');
     if (!outboundTrip) return;
 
+    const optimisticInboundTripId = `optimistic-inbound-${movement.id}`;
     const updatedMovement: MovementListItem =
       action === 'arrived_customer'
         ? {
@@ -429,7 +516,7 @@ export function ActiveMovementsView() {
             trips: [
               ...movement.trips,
               {
-                id: `optimistic-inbound-${movement.id}`,
+                id: optimisticInboundTripId,
                 direction: 'inbound',
                 status: 'in_transit',
                 origin: movement.truck.currentLoc,
@@ -447,7 +534,19 @@ export function ActiveMovementsView() {
         ? 'Marked as arrived at the customer.'
         : 'Trip back to the plant started.',
       optimistic.rollback,
-      action === 'returning' ? refreshVisibleMovements : optimistic.onSuccess,
+      (result) => {
+        if (action === 'returning') {
+          if (!result.tripId) {
+            throw new Error('The return trip ID was not returned.');
+          }
+          replaceOptimisticTripId(
+            movement.id,
+            optimisticInboundTripId,
+            result.tripId,
+          );
+        }
+        optimistic.onSuccess();
+      },
     );
   }
 
@@ -496,9 +595,14 @@ export function ActiveMovementsView() {
       async () => {
         setConfirmCancelMovementId(null);
         setCancelMovementReason('');
-        resetCompletionForm();
-        await optimistic.onSuccess();
-        await refreshReturnTripTrucks();
+        if (
+          useMovementFormDraftStore.getState().completionForm.movementId ===
+          movement.id
+        ) {
+          resetCompletionForm();
+        }
+        optimistic.onSuccess();
+        if (isMountedRef.current) await refreshReturnTripTrucks();
       },
     );
   }
@@ -527,11 +631,13 @@ export function ActiveMovementsView() {
       () => restartTripAction(previousTrip.id),
       'Trip restarted.',
       optimistic.rollback,
-      refreshVisibleMovements,
+      optimistic.onSuccess,
     );
   }
 
   function openCompletionForm(movement: MovementListItem) {
+    setConfirmCancelMovementId(null);
+    setCancelMovementReason('');
     updateCompletionForm({
       movementId: movement.id,
       skidId: movement.skidIn?.id ?? '',
@@ -542,7 +648,6 @@ export function ActiveMovementsView() {
     setReturnableSkids([]);
     setReturnableSkidsError(null);
     setReturnableSkidsLoading(true);
-    setActionFeedback(null);
   }
 
   useEffect(() => {
@@ -555,14 +660,19 @@ export function ActiveMovementsView() {
     const timeout = window.setTimeout(
       async () => {
         try {
-          const result = await listActiveMovementsAction({
-            limit: PAGE_SIZE,
-            offset,
-            ...(normalizedSearch ? { search: normalizedSearch } : {}),
-            ...(type !== 'all' ? { type } : {}),
-            ...(trackingMode !== 'all' ? { trackingMode } : {}),
-            ...(progressStatus !== 'all' ? { progressStatus } : {}),
-          });
+          const movementId = initialMovementIdRef.current;
+          const result = await listActiveMovementsAction(
+            movementId
+              ? { limit: PAGE_SIZE, offset: 0, movementId }
+              : {
+                  limit: PAGE_SIZE,
+                  offset,
+                  ...(normalizedSearch ? { search: normalizedSearch } : {}),
+                  ...(type !== 'all' ? { type } : {}),
+                  ...(trackingMode !== 'all' ? { trackingMode } : {}),
+                  ...(progressStatus !== 'all' ? { progressStatus } : {}),
+                },
+          );
 
           if (!active || version !== requestVersion.current) return;
 
@@ -573,6 +683,7 @@ export function ActiveMovementsView() {
 
           setItems(result.data.items);
           setNextOffset(result.data.nextOffset);
+          if (movementId) initialMovementIdRef.current = undefined;
         } catch (caught) {
           if (active && version === requestVersion.current) {
             setError(getErrorMessage(caught));
@@ -601,33 +712,33 @@ export function ActiveMovementsView() {
   ]);
 
   useEffect(() => {
-    if (!expandedMovementId) return;
+    if (!expandedMovementId && !completionMovementId) return;
 
     function handleOutsidePointerDown(event: PointerEvent) {
-      const card = expandedCardRef.current;
+      const card =
+        event.target instanceof Element
+          ? event.target.closest<HTMLElement>('[data-movement-card-id]')
+          : null;
+      const cardMovementId = card?.dataset.movementCardId;
+
       if (
-        card &&
-        event.target instanceof Node &&
-        !card.contains(event.target)
+        cardMovementId === expandedMovementId ||
+        cardMovementId === completionMovementId
       ) {
-        setExpandedMovementId(null);
-        resetCompletionForm();
-        setConfirmCancelTripId(null);
-        setConfirmCancelMovementId(null);
-        setCancelMovementReason('');
+        return;
       }
+
+      setExpandedMovementId(null);
+      resetCompletionForm();
+      setConfirmCancelTripId(null);
+      setConfirmCancelMovementId(null);
+      setCancelMovementReason('');
     }
 
     document.addEventListener('pointerdown', handleOutsidePointerDown);
     return () =>
       document.removeEventListener('pointerdown', handleOutsidePointerDown);
-  }, [expandedMovementId, resetCompletionForm]);
-
-  useEffect(() => {
-    if (!actionFeedback) return;
-    const timeout = window.setTimeout(() => setActionFeedback(null), 4200);
-    return () => window.clearTimeout(timeout);
-  }, [actionFeedback]);
+  }, [completionMovementId, expandedMovementId, resetCompletionForm]);
 
   useEffect(() => {
     if (!completionMovementId) return;
@@ -661,6 +772,10 @@ export function ActiveMovementsView() {
 
   function changePage(nextPageOffset: number, nextPageNumber: number) {
     requestVersion.current += 1;
+    movementListPageRef.current = {
+      offset: nextPageOffset,
+      pageNumber: nextPageNumber,
+    };
     setLoading(true);
     setError(null);
     setItems([]);
@@ -680,9 +795,6 @@ export function ActiveMovementsView() {
     trackingMode !== 'all' ||
     progressStatus !== 'all';
   const normalizedSkidSearch = completionSkidSearch.trim().toLowerCase();
-  const filteredReturnableSkids = returnableSkids.filter((skid) =>
-    skid.skidNum.toLowerCase().includes(normalizedSkidSearch),
-  );
 
   if (!hasHydrated) {
     return (
@@ -743,7 +855,6 @@ export function ActiveMovementsView() {
                 id="active-movement-search"
                 type="search"
                 value={search}
-                disabled={pendingAction}
                 onChange={(event) => {
                   beginFilterChange();
                   setSearch(event.target.value);
@@ -755,7 +866,6 @@ export function ActiveMovementsView() {
                 <ClearFieldButton
                   label="Clear search"
                   className="right-1 top-1/2 -translate-y-1/2"
-                  disabled={pendingAction}
                   onClick={() => {
                     beginFilterChange();
                     setSearch('');
@@ -771,7 +881,6 @@ export function ActiveMovementsView() {
               <select
                 id="active-movement-type"
                 value={type}
-                disabled={pendingAction}
                 onChange={(event) => {
                   const selected = movementTypeOptions.find(
                     (option) => option.value === event.target.value,
@@ -793,7 +902,6 @@ export function ActiveMovementsView() {
                 <ClearFieldButton
                   label="Clear type filter"
                   className="right-1 top-1/2 -translate-y-1/2"
-                  disabled={pendingAction}
                   onClick={() => {
                     beginFilterChange();
                     setType('all');
@@ -809,7 +917,6 @@ export function ActiveMovementsView() {
               <select
                 id="active-movement-tracking"
                 value={trackingMode}
-                disabled={pendingAction}
                 onChange={(event) => {
                   const value = event.target.value;
                   if (
@@ -832,7 +939,6 @@ export function ActiveMovementsView() {
                 <ClearFieldButton
                   label="Clear tracking filter"
                   className="right-1 top-1/2 -translate-y-1/2"
-                  disabled={pendingAction}
                   onClick={() => {
                     beginFilterChange();
                     setTrackingMode('all');
@@ -848,7 +954,6 @@ export function ActiveMovementsView() {
               <select
                 id="active-movement-status"
                 value={progressStatus}
-                disabled={pendingAction}
                 onChange={(event) => {
                   const selected = progressStatusOptions.find(
                     (option) => option.value === event.target.value,
@@ -870,7 +975,6 @@ export function ActiveMovementsView() {
                 <ClearFieldButton
                   label="Clear status filter"
                   className="right-1 top-1/2 -translate-y-1/2"
-                  disabled={pendingAction}
                   onClick={() => {
                     beginFilterChange();
                     setProgressStatus('all');
@@ -884,7 +988,6 @@ export function ActiveMovementsView() {
         {hasFilters && (
           <button
             type="button"
-            disabled={pendingAction}
             onClick={() => {
               beginFilterChange();
               setSearch('');
@@ -942,39 +1045,6 @@ export function ActiveMovementsView() {
         )
       )}
 
-      {actionFeedback && (
-        <div
-          role={actionFeedback.type === 'error' ? 'alert' : 'status'}
-          aria-live={actionFeedback.type === 'error' ? 'assertive' : 'polite'}
-          aria-atomic="true"
-          className={`fixed bottom-4 right-4 z-[100] flex w-[calc(100vw-2rem)] max-w-sm items-start gap-3 rounded-xl border bg-[var(--card)] p-4 text-sm text-[var(--fg)] shadow-lg ${
-            actionFeedback.type === 'error'
-              ? 'border-[var(--critical)]'
-              : 'border-[var(--success)]'
-          }`}
-        >
-          <span
-            aria-hidden="true"
-            className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white ${
-              actionFeedback.type === 'error'
-                ? 'bg-[var(--critical)]'
-                : 'bg-[var(--success)]'
-            }`}
-          >
-            {actionFeedback.type === 'error' ? '!' : '✓'}
-          </span>
-          <p className="flex-1">{actionFeedback.message}</p>
-          <button
-            type="button"
-            aria-label="Dismiss notification"
-            onClick={() => setActionFeedback(null)}
-            className="cursor-pointer rounded px-1 text-[var(--muted)] transition-opacity hover:opacity-70"
-          >
-            ×
-          </button>
-        </div>
-      )}
-
       <div className="mt-4 grid gap-2">
         {loading ? (
           <p
@@ -1022,6 +1092,23 @@ export function ActiveMovementsView() {
               : items.map((movement) => {
                   const progress = getProgress(movement);
                   const progressTrip = getProgressTrip(movement);
+                  const completionSkids =
+                    movement.skidIn &&
+                    !returnableSkids.some(
+                      (skid) => skid.id === movement.skidIn?.id,
+                    )
+                      ? [
+                          ...returnableSkids,
+                          {
+                            id: movement.skidIn.id,
+                            skidNum: movement.skidIn.skidNum,
+                          },
+                        ]
+                      : returnableSkids;
+                  const filteredCompletionSkids = completionSkids.filter(
+                    (skid) =>
+                      skid.skidNum.toLowerCase().includes(normalizedSkidSearch),
+                  );
                   const isExpanded =
                     expandedMovementId === movement.id ||
                     completionMovementId === movement.id;
@@ -1071,7 +1158,7 @@ export function ActiveMovementsView() {
                   return (
                     <article
                       key={movement.id}
-                      ref={isExpanded ? expandedCardRef : undefined}
+                      data-movement-card-id={movement.id}
                       className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 shadow-sm sm:p-4"
                     >
                       <div className="flex items-center gap-3">
@@ -1197,11 +1284,20 @@ export function ActiveMovementsView() {
                                   ),
                                 `Truck ${movement.truck.truckNum}: Tracking is now ${nextMode}.`,
                                 optimistic.rollback,
-                                () => {
-                                  if (completionMovementId === movement.id) {
+                                async () => {
+                                  if (
+                                    useMovementFormDraftStore.getState()
+                                      .completionForm.movementId === movement.id
+                                  ) {
                                     resetCompletionForm();
                                   }
-                                  return refreshVisibleMovements();
+                                  optimistic.onSuccess();
+                                  if (
+                                    isMountedRef.current &&
+                                    nextMode === 'live'
+                                  ) {
+                                    await refreshVisibleMovements(false);
+                                  }
                                 },
                               );
                             }}
@@ -1370,13 +1466,14 @@ export function ActiveMovementsView() {
                                           </button>
                                           <button
                                             type="button"
-                                            disabled={pendingAction}
                                             onClick={() =>
                                               setConfirmCancelTripId(null)
                                             }
                                             className="min-h-9 cursor-pointer rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 py-1.5 text-xs font-medium transition-all hover:bg-[var(--bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed disabled:opacity-60"
                                           >
-                                            Keep trip
+                                            {pendingAction
+                                              ? 'Close'
+                                              : 'Keep trip'}
                                           </button>
                                         </div>
                                       ) : (
@@ -1487,9 +1584,9 @@ export function ActiveMovementsView() {
                                 type="button"
                                 disabled={pendingAction}
                                 onClick={() => {
+                                  resetCompletionForm();
                                   setConfirmCancelMovementId(movement.id);
                                   setCancelMovementReason('');
-                                  setActionFeedback(null);
                                 }}
                                 className="min-h-10 cursor-pointer rounded-lg border border-[var(--destructive)]/40 px-4 py-2 text-sm font-medium text-[var(--destructive)] transition-all hover:bg-[var(--destructive)]/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
                               >
@@ -1554,14 +1651,13 @@ export function ActiveMovementsView() {
                                 </button>
                                 <button
                                   type="button"
-                                  disabled={pendingAction}
                                   onClick={() => {
                                     setConfirmCancelMovementId(null);
                                     setCancelMovementReason('');
                                   }}
                                   className="min-h-9 cursor-pointer rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 py-1.5 text-sm font-medium transition-all hover:bg-[var(--bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed disabled:opacity-60"
                                 >
-                                  Keep movement
+                                  {pendingAction ? 'Close' : 'Keep movement'}
                                 </button>
                               </div>
                             </div>
@@ -1605,11 +1701,10 @@ export function ActiveMovementsView() {
                               onSubmit={(event) => {
                                 event.preventDefault();
                                 if (completionSkidId && !completionSkidState) {
-                                  setActionFeedback({
-                                    type: 'error',
-                                    message:
-                                      'Choose whether the skid is empty or loaded.',
-                                  });
+                                  notify(
+                                    'error',
+                                    'Choose whether the skid is empty or loaded.',
+                                  );
                                   return;
                                 }
                                 if (
@@ -1621,13 +1716,12 @@ export function ActiveMovementsView() {
                                   (movement.type === 'pickup' ||
                                     !hasExistingNote)
                                 ) {
-                                  setActionFeedback({
-                                    type: 'error',
-                                    message:
-                                      movement.type === 'pickup'
-                                        ? 'Add a reason when no skid is recorded for the return.'
-                                        : 'Choose a skid coming back, or add a note.',
-                                  });
+                                  notify(
+                                    'error',
+                                    movement.type === 'pickup'
+                                      ? 'Add a reason when no skid is recorded for the return.'
+                                      : 'Choose a skid coming back, or add a note.',
+                                  );
                                   return;
                                 }
 
@@ -1646,7 +1740,13 @@ export function ActiveMovementsView() {
                                   'Movement finished.',
                                   optimistic.rollback,
                                   async () => {
-                                    resetCompletionForm();
+                                    if (
+                                      useMovementFormDraftStore.getState()
+                                        .completionForm.movementId ===
+                                      movement.id
+                                    ) {
+                                      resetCompletionForm();
+                                    }
                                     await optimistic.onSuccess();
                                   },
                                 );
@@ -1682,6 +1782,50 @@ export function ActiveMovementsView() {
                                     />
                                   )}
                                 </div>
+                                {normalizedSkidSearch && (
+                                  <div
+                                    aria-live="polite"
+                                    className="max-h-40 overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--input-bg)] p-1"
+                                  >
+                                    {filteredCompletionSkids.length > 0 ? (
+                                      <ul className="grid gap-1">
+                                        {filteredCompletionSkids.map((skid) => {
+                                          const isAlreadyRecordedSkid =
+                                            movement.skidIn?.id === skid.id &&
+                                            !returnableSkids.some(
+                                              (returnableSkid) =>
+                                                returnableSkid.id === skid.id,
+                                            );
+
+                                          return (
+                                            <li key={skid.id}>
+                                              <button
+                                                type="button"
+                                                aria-pressed={
+                                                  completionSkidId === skid.id
+                                                }
+                                                onClick={() => {
+                                                  setCompletionSkidId(skid.id);
+                                                  setCompletionSkidState('');
+                                                  setCompletionSkidSearch('');
+                                                }}
+                                                className="min-h-9 w-full cursor-pointer rounded-md px-3 py-1.5 text-left text-sm font-normal text-[var(--fg)] hover:bg-[var(--bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                                              >
+                                                {isAlreadyRecordedSkid
+                                                  ? `Already recorded skid: ${skid.skidNum}`
+                                                  : skid.skidNum}
+                                              </button>
+                                            </li>
+                                          );
+                                        })}
+                                      </ul>
+                                    ) : (
+                                      <p className="px-3 py-2 text-sm font-normal text-[var(--muted)]">
+                                        No skids match your search.
+                                      </p>
+                                    )}
+                                  </div>
+                                )}
                                 <label
                                   htmlFor={`completion-skid-${movement.id}`}
                                 >
@@ -1703,19 +1847,15 @@ export function ActiveMovementsView() {
                                     <option value="">
                                       No skid is coming back — add a reason
                                     </option>
-                                    {movement.skidIn &&
-                                      !returnableSkids.some(
-                                        (skid) =>
-                                          skid.id === movement.skidIn?.id,
-                                      ) && (
-                                        <option value={movement.skidIn.id}>
-                                          Already recorded skid:{' '}
-                                          {movement.skidIn.skidNum}
-                                        </option>
-                                      )}
-                                    {filteredReturnableSkids.map((skid) => (
+                                    {filteredCompletionSkids.map((skid) => (
                                       <option key={skid.id} value={skid.id}>
-                                        {skid.skidNum}
+                                        {movement.skidIn?.id === skid.id &&
+                                        !returnableSkids.some(
+                                          (returnableSkid) =>
+                                            returnableSkid.id === skid.id,
+                                        )
+                                          ? `Already recorded skid: ${skid.skidNum}`
+                                          : skid.skidNum}
                                       </option>
                                     ))}
                                   </select>
@@ -1750,11 +1890,12 @@ export function ActiveMovementsView() {
                               )}
                               {!returnableSkidsLoading &&
                                 !returnableSkidsError &&
-                                filteredReturnableSkids.length === 0 &&
-                                !movement.skidIn && (
+                                filteredCompletionSkids.length === 0 && (
                                   <p className="text-xs text-[var(--muted)]">
-                                    No skids match your search. Add a reason
-                                    note if none is coming back.
+                                    {normalizedSkidSearch
+                                      ? 'No skids match your search.'
+                                      : 'No returnable skids are available.'}{' '}
+                                    Add a reason note if none is coming back.
                                   </p>
                                 )}
                               {completionSkidId ? (
@@ -1762,7 +1903,7 @@ export function ActiveMovementsView() {
                                   <label
                                     htmlFor={`completion-skid-state-${movement.id}`}
                                   >
-                                    Skid condition
+                                    Skid state
                                   </label>
                                   <div className="relative">
                                     <select
@@ -1782,14 +1923,14 @@ export function ActiveMovementsView() {
                                       className="min-h-10 w-full cursor-pointer rounded-lg border border-[var(--border)] bg-[var(--input-bg)] px-3 pr-10 text-sm font-normal text-[var(--fg)]"
                                     >
                                       <option value="">
-                                        Choose the skid condition
+                                        Choose the skid state
                                       </option>
                                       <option value="empty">Empty</option>
                                       <option value="loaded">Loaded</option>
                                     </select>
                                     {completionSkidState && (
                                       <ClearFieldButton
-                                        label="Clear skid condition"
+                                        label="Clear skid state"
                                         className="right-1 top-1/2 -translate-y-1/2"
                                         onClick={() =>
                                           setCompletionSkidState('')
@@ -1853,11 +1994,12 @@ export function ActiveMovementsView() {
                                 </button>
                                 <button
                                   type="button"
-                                  disabled={pendingAction}
                                   onClick={resetCompletionForm}
                                   className="min-h-10 cursor-pointer rounded-lg border border-[var(--border)] bg-[var(--card)] px-4 py-2 text-sm font-medium transition-all hover:bg-[var(--bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed disabled:opacity-60"
                                 >
-                                  Keep movement active
+                                  {pendingAction
+                                    ? 'Close'
+                                    : 'Keep movement active'}
                                 </button>
                               </div>
                             </form>
@@ -1884,7 +2026,7 @@ export function ActiveMovementsView() {
                 Math.max(1, pageNumber - 1),
               )
             }
-            disabled={offset === 0 || pendingAction}
+            disabled={offset === 0}
             className="min-h-10 cursor-pointer rounded-lg border border-[var(--border)] bg-[var(--card)] px-4 py-2 text-sm font-medium transition-all duration-100 hover:bg-[var(--bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
           >
             Previous
@@ -1899,7 +2041,7 @@ export function ActiveMovementsView() {
                 changePage(nextOffset, pageNumber + 1);
               }
             }}
-            disabled={nextOffset === null || pendingAction}
+            disabled={nextOffset === null}
             className="min-h-10 cursor-pointer rounded-lg border border-[var(--border)] bg-[var(--card)] px-4 py-2 text-sm font-medium transition-all duration-100 hover:bg-[var(--bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
           >
             Next

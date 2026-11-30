@@ -7,6 +7,7 @@ import { MovementHistoryView } from './MovementHistoryView';
 
 type MovementPageSearchParams = Promise<{
   view?: string | string[];
+  movementId?: string | string[];
 }>;
 
 const viewOptions = [
@@ -19,12 +20,16 @@ async function MovementHub({
 }: {
   searchParams: MovementPageSearchParams;
 }) {
-  const { view: requestedView } = await searchParams;
+  const { view: requestedView, movementId: requestedMovementId } =
+    await searchParams;
   const viewValue = Array.isArray(requestedView)
     ? requestedView[0]
     : requestedView;
   const selectedView = viewValue === 'history' ? 'history' : 'active';
   const isHistory = selectedView === 'history';
+  const movementId = Array.isArray(requestedMovementId)
+    ? requestedMovementId[0]
+    : requestedMovementId;
 
   return (
     <main className="min-h-screen px-4 py-6 text-[var(--fg)] sm:px-6 sm:py-10">
@@ -83,7 +88,11 @@ async function MovementHub({
           })}
         </nav>
 
-        {isHistory ? <MovementHistoryView /> : <ActiveMovementsView />}
+        {isHistory ? (
+          <MovementHistoryView />
+        ) : (
+          <ActiveMovementsView initialMovementId={movementId} />
+        )}
       </div>
     </main>
   );

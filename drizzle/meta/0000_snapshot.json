@@ -1,5 +1,5 @@
 {
-  "id": "74cc7dfe-817c-4e84-91ca-9d9ccd4dbf14",
+  "id": "d630b4d3-6317-4f4e-8202-38e3927aea04",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -77,7 +77,13 @@
           "name": "customer_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
+        },
+        "customer_name": {
+          "name": "customer_name",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": false
         },
         "skid_num": {
           "name": "skid_num",
@@ -183,6 +189,10 @@
         "customer_skid_loading_number_not_empty": {
           "name": "customer_skid_loading_number_not_empty",
           "value": "btrim(\"customer_skid_loadings\".\"skid_num\") <> ''"
+        },
+        "customer_skid_loading_customer_name_not_empty": {
+          "name": "customer_skid_loading_customer_name_not_empty",
+          "value": "\"customer_skid_loadings\".\"customer_name\" IS NULL OR btrim(\"customer_skid_loadings\".\"customer_name\") <> ''"
         },
         "customer_skid_loading_dispatch_requires_loaded": {
           "name": "customer_skid_loading_dispatch_requires_loaded",
@@ -592,6 +602,19 @@
           "notNull": true,
           "default": "gen_random_uuid()"
         },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "closed_at": {
+          "name": "closed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "type": {
           "name": "type",
           "type": "movement_type",
@@ -639,8 +662,27 @@
           "primaryKey": false,
           "notNull": false
         },
+        "skid_in_state": {
+          "name": "skid_in_state",
+          "type": "skid_state",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
         "note": {
           "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "completion_note": {
+          "name": "completion_note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cancellation_reason": {
+          "name": "cancellation_reason",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -732,7 +774,7 @@
         },
         "chk_completed_dispatch_requires_skid_in_or_note": {
           "name": "chk_completed_dispatch_requires_skid_in_or_note",
-          "value": "\"movements\".\"type\" != 'dispatch' OR \"movements\".\"status\" != 'completed' OR \"movements\".\"skid_id_in\" IS NOT NULL OR (\"movements\".\"note\" IS NOT NULL AND TRIM(\"movements\".\"note\") != '')"
+          "value": "\"movements\".\"type\" != 'dispatch' OR \"movements\".\"status\" != 'completed' OR \"movements\".\"skid_id_in\" IS NOT NULL OR (\"movements\".\"note\" IS NOT NULL AND TRIM(\"movements\".\"note\") != '') OR (\"movements\".\"completion_note\" IS NOT NULL AND TRIM(\"movements\".\"completion_note\") != '')"
         },
         "chk_others_or_service_requires_note": {
           "name": "chk_others_or_service_requires_note",
@@ -945,6 +987,19 @@
           "notNull": true,
           "default": false
         },
+        "maintenance_note": {
+          "name": "maintenance_note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "plant_status_priority": {
+          "name": "plant_status_priority",
+          "type": "plant_status_priority",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
         "is_new": {
           "name": "is_new",
           "type": "boolean",
@@ -995,6 +1050,10 @@
         "skids_customer_owned_not_for_washing_check": {
           "name": "skids_customer_owned_not_for_washing_check",
           "value": "\"skids\".\"customer_id\" IS NULL OR NOT \"skids\".\"is_for_washing\""
+        },
+        "skids_plant_status_priority_check": {
+          "name": "skids_plant_status_priority_check",
+          "value": "\"skids\".\"plant_status_priority\" IS NULL OR (\"skids\".\"plant_status_priority\" = 'washing' AND \"skids\".\"is_for_washing\") OR (\"skids\".\"plant_status_priority\" = 'maintenance' AND \"skids\".\"status\" = 'maintenance')"
         }
       },
       "isRLSEnabled": false
@@ -1043,6 +1102,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "skid_origin": {
+          "name": "skid_origin",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "arrived": {
           "name": "arrived",
           "type": "boolean",
@@ -1055,9 +1120,38 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "gps_arrived_at": {
+          "name": "gps_arrived_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "unq_active_movement_direction": {
+          "name": "unq_active_movement_direction",
+          "columns": [
+            {
+              "expression": "movement_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "direction",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"trips\".\"status\" != 'cancelled'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "trips_movement_id_movements_id_fk": {
           "name": "trips_movement_id_movements_id_fk",
@@ -1074,16 +1168,7 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "unq_movement_direction": {
-          "name": "unq_movement_direction",
-          "nullsNotDistinct": false,
-          "columns": [
-            "movement_id",
-            "direction"
-          ]
-        }
-      },
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -1130,6 +1215,38 @@
           "notNull": true,
           "default": "'pending'"
         },
+        "current_loc_source": {
+          "name": "current_loc_source",
+          "type": "truck_location_source",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'gps'"
+        },
+        "gps_current_loc": {
+          "name": "gps_current_loc",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gps_location_lat": {
+          "name": "gps_location_lat",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gps_location_lon": {
+          "name": "gps_location_lon",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "location_updated_at": {
+          "name": "location_updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "speed": {
           "name": "speed",
           "type": "integer",
@@ -1143,6 +1260,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'available'"
+        },
+        "maintenance_note": {
+          "name": "maintenance_note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},
@@ -1226,6 +1349,14 @@
         "pickup"
       ]
     },
+    "public.plant_status_priority": {
+      "name": "plant_status_priority",
+      "schema": "public",
+      "values": [
+        "washing",
+        "maintenance"
+      ]
+    },
     "public.processing_status": {
       "name": "processing_status",
       "schema": "public",
@@ -1279,6 +1410,14 @@
         "in_transit",
         "arrived",
         "cancelled"
+      ]
+    },
+    "public.truck_location_source": {
+      "name": "truck_location_source",
+      "schema": "public",
+      "values": [
+        "gps",
+        "manual"
       ]
     },
     "public.truck_status": {
