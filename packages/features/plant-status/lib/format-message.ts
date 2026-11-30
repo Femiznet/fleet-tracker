@@ -57,6 +57,15 @@ function formatWrappedList(values: readonly string[]) {
   return lines.join('\n');
 }
 
+function formatWrappedEntries(values: readonly string[]) {
+  const sorted = [...values].sort((first, second) =>
+    first.localeCompare(second, undefined, { numeric: true }),
+  );
+  return sorted
+    .flatMap((value) => wrapText(value, REPORT_LINE_WIDTH, '  ', '    '))
+    .join('\n');
+}
+
 type ReportField = {
   header?: string;
   name: string;
@@ -168,14 +177,14 @@ export function formatPlantStatusMessage(
     '',
     '',
     '`TRUCKS IN TRANSIT`',
-    formatWrappedList(
+    formatWrappedEntries(
       snapshot.trucksInTransit.map(
         (truck) => `${truck.truckNum} (${truck.customer})`,
       ),
     ),
     '',
     '`RETURNING TRUCKS`',
-    formatWrappedList(
+    formatWrappedEntries(
       snapshot.returningTrucks.map(
         (truck) => `${truck.truckNum} (${truck.customer})`,
       ),

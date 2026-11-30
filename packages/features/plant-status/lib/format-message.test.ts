@@ -69,6 +69,18 @@ test('wraps long list items, report fields, compressor notes, and free-text note
         customer:
           'A very long customer name that should wrap across multiple lines cleanly',
       },
+      {
+        movementId: '00000000-0000-0000-0000-000000000002',
+        truckNum: 'T-99999',
+        customer: 'CUSTOMER TWO',
+      },
+    ],
+    returningTrucks: [
+      {
+        movementId: '00000000-0000-0000-0000-000000000003',
+        truckNum: 'T-88888',
+        customer: 'RETURN CUSTOMER',
+      },
     ],
   };
   const message = format(
@@ -96,6 +108,14 @@ test('wraps long list items, report fields, compressor notes, and free-text note
   assert.ok(transitLines.length > 1);
   assert.ok(transitLines.every((line) => line.length <= 60));
   assert.ok(transitLines.join(' ').includes('multiple lines cleanly)'));
+  assert.equal(transitLines.filter((line) => line.startsWith('  T-')).length, 2);
+  assert.ok(transitLines.some((line) => line.startsWith('  T-99999')));
+
+  const returningLines = message
+    .split('`RETURNING TRUCKS`\n')[1]
+    .split('\n\n')[0]
+    .split('\n');
+  assert.deepEqual(returningLines, ['  T-88888 (RETURN CUSTOMER)']);
 
   const fieldLine = message
     .split('*LONG FIELD NAME*: ')[1]
