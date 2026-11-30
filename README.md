@@ -206,6 +206,33 @@ these same actions and return the same JSON result; action failures also set
 the corresponding HTTP status. Webhooks, cron jobs, and external integrations
 remain separate API routes.
 
+## Authentication and access
+
+The operator UI, Server Actions, and application API routes require a Supabase
+Auth session. Accounts are invitation-only: disable public sign-ups in Supabase
+Auth and invite operators through the Supabase dashboard. The invitation link
+should verify through `/auth/confirm`; the operator then sets a password in the
+app and signs in at `/login`.
+
+The app uses Supabase Auth only for identity. Fleet data and migrations remain
+in PostgreSQL and continue to use Drizzle. Keep `DATABASE_URL` server-side and
+use a pooled connection URL for Vercel. Do not put a Supabase service-role key
+in the app; the public publishable key is used only for the Auth SDK. Server
+Actions and data API routes verify the Supabase user before accessing Drizzle.
+
+Set `ADMIN_EMAILS` to a comma-separated list of invited operator emails. Only
+those users can change cron settings or seed trucks from `/admin/cron`.
+Configure the Supabase Auth email "Invite user" template to link to:
+
+```text
+{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite
+```
+
+Set the Supabase Auth Site URL to the deployed app origin and allow that
+origin's `/auth/confirm` URL in the redirect URL configuration. Public
+self-registration must remain disabled; otherwise any newly registered
+Supabase account can access the app.
+
 ## Data model
 
 The current Drizzle schema defines:
@@ -223,6 +250,7 @@ The current Drizzle schema defines:
 - `drivers`, `motormates`, and `ai_configurations` tables. These tables exist in
   the schema, but the current API route list does not expose CRUD workflows for
   them.
+- `cron_jobs` stores the enabled/disabled state of scheduled job runners.
 
 The schema and database functions enforce key rules such as one active movement
 per truck, at most one trip per direction on a movement, loaded-only company
@@ -233,6 +261,7 @@ washing selection.
 
 - Next.js 16 App Router and React 19
 - TypeScript
+- Supabase Auth for invitation-only operator sessions
 - PostgreSQL with Drizzle ORM and Drizzle Kit
 - Zod request validation
 - HCL Tracker as the vehicle/location source
@@ -262,23 +291,22 @@ PostgreSQL `psql` command-line client.
    ```
 
 3. Copy `.env.example` to `.env.local` and set `DATABASE_URL` to a PostgreSQL
-   database. The example file documents the expected connection-string format.
+   database, `NEXT_PUBLIC_SUPABASE_URL`, and
+   `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Set `ADMIN_EMAILS` to one or more
+   invited administrator email addresses.
 4. For HCL Tracker routes and location jobs, also configure:
    - `HCL_BASE_URL`
    - `HCL_USER`
    - `HCL_PASS`
-5. Generate the current schema migration, append the database functions, and
-   apply it:
+5. Apply the committed Drizzle migrations and database functions:
 
    ```sh
-   pnpm db:push
+   pnpm db:migrate
    ```
 
-6. Configure `APP_URL` for the truck-seeding job, which calls the app's own
-   vehicle endpoint.
-7. Configure `CRON_SECRET` for scheduled jobs. The process-messages job
-   requires it. The seed-trucks and sync-locations jobs check it when it is set.
-8. Start the development server:
+6. Configure `CRON_SECRET` for scheduled jobs; all cron endpoints require it.
+   The test runner also uses this value when it calls the local app.
+7. Start the development server:
 
    ```sh
    pnpm dev
@@ -311,25 +339,59 @@ Custom PostgreSQL functions are maintained in `db-functions/`; the
 `scripts/append-functions.ts` script appends them to the generated migration.
 Do not run `pnpm db:reset` against a database whose data must be retained.
 
+## Vercel deployment
+
+Use the repository root as the Vercel project root and the Next.js framework
+preset. Configure these server-side environment variables for Production and
+Preview (use a separate non-production database for Preview):
+
+- `DATABASE_URL` — a PostgreSQL pooled connection URL suitable for Vercel.
+- `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
+- `ADMIN_EMAILS` — comma-separated administrator email addresses.
+- `CRON_SECRET` — a long random bearer token.
+- `HCL_BASE_URL`, `HCL_USER`, and `HCL_PASS` when using HCL Tracker features.
+
+Apply committed migrations to the target database before sending traffic:
+
+```sh
+pnpm db:migrate
+```
+
+Do not run `pnpm db:push` in the Vercel build. Disable public sign-ups in
+Supabase Auth, configure the invite email and redirect URLs described above,
+and invite at least one administrator listed in `ADMIN_EMAILS`.
+
 ## Scheduled jobs and test scripts
 
-The cron routes are HTTP endpoints; `test/run-cron.sh` is a helper that calls
-truck seeding, message processing, and location sync repeatedly against a
-running local server. `test/run-seeds.sh` seeds sample customers and skids and
-requires a disposable database.
+The cron routes are HTTP endpoints; no Vercel cron schedule is included. For a
+free five-minute location sync, configure cron-job.org to request
+`https://<your-app>/api/cron/sync-locations` every five minutes with the header
+`Authorization: Bearer <CRON_SECRET>`. Turn location sync on or off from
+`/admin/cron`; when disabled, the endpoint responds successfully without
+calling HCL Tracker or changing fleet data. The job starts disabled after
+migrations are applied. Vercel function execution limits still apply even
+when the scheduler is external; monitor the first runs for timeout responses.
 
-The repository's test helpers need attention before they can be treated as a
-reliable suite: `pnpm test:cron` points to a root `test.sh` file that is not
-present, and `test/plant-status.sh` still expects the removed per-report
-ID-based API. No unit-test runner is configured in `package.json`.
+Message processing is also disabled by default and has no external schedule.
+Do not schedule `/api/cron/process-messages` until the message workflow is in
+use. Truck seeding is intentionally not a scheduled job: an administrator can
+run it on demand from `/admin/cron`. The insert ignores existing truck
+identifiers, so it can safely be run again when new trucks need to be added.
+Vercel serverless functions do not have a reliable one-time startup hook.
+
+`pnpm test:cron` makes one local HTTP request to the location sync endpoint;
+set `CRON_SECRET` and optionally `BASE_URL` first. Use
+`pnpm test:cron process-messages` to call the message processor manually.
+`test/run-seeds.sh` seeds sample customers and skids and requires a disposable
+database. `test/plant-status.sh` still targets the removed per-report API and
+is not a current integration test. No unit-test runner is configured.
 
 ## Security and operational notes
 
-- The process-messages cron route requires `CRON_SECRET`. The seed-trucks and
-  sync-locations routes enforce the same bearer token only if that variable is
-  configured.
-- The other API routes do not implement authentication in their route
-  handlers. Protect them at the deployment or network layer before exposing
-  this service publicly.
+- All cron routes require a configured `CRON_SECRET`; they fail closed if it is
+  missing.
+- The application API routes and Server Actions require a verified Supabase
+  Auth session. Admin cron controls also require the user's email to be in
+  `ADMIN_EMAILS`.
 - HCL Tracker credentials belong in `.env.local` or deployment secrets, not in
   committed files.

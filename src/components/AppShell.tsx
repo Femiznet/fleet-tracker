@@ -9,11 +9,14 @@ import {
   ClipboardList,
   Factory,
   Home as HomeIcon,
+  LogOut,
   MapPinned,
   Menu,
   PackagePlus,
+  Settings2,
 } from 'lucide-react';
 import { FleetBrand } from './FleetBrand';
+import { signOutAction } from '@/actions/auth';
 
 const navigationItems = [
   { id: 'home', label: 'Home', href: '/', icon: HomeIcon },
@@ -40,6 +43,12 @@ const navigationItems = [
     label: 'Plant status',
     href: '/plant-status',
     icon: Factory,
+  },
+  {
+    id: 'cron-settings',
+    label: 'Cron controls',
+    href: '/admin/cron',
+    icon: Settings2,
   },
 ] as const;
 
@@ -85,6 +94,10 @@ function PrimaryNavigation({
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const isAuthPage =
+    pathname === '/login' ||
+    pathname === '/set-password' ||
+    pathname.startsWith('/auth/');
   const activeSection = navigationItems.find(
     (item) =>
       pathname === item.href ||
@@ -115,6 +128,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       setIsFocused(false);
     }
   }
+
+  if (isAuthPage) return <>{children}</>;
 
   return (
     <div className="min-h-screen md:flex">
@@ -174,6 +189,18 @@ export function AppShell({ children }: { children: ReactNode }) {
             Fleet operations
           </p>
         ) : null}
+        <form action={signOutAction} className="mt-3">
+          <button
+            aria-label="Sign out"
+            className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-semibold text-[var(--muted)] transition hover:bg-[var(--bg)] hover:text-[var(--fg)] ${
+              isExpanded ? '' : 'justify-center'
+            }`}
+            type="submit"
+          >
+            <LogOut aria-hidden="true" size={18} />
+            <span className={isExpanded ? undefined : 'sr-only'}>Sign out</span>
+          </button>
+        </form>
       </aside>
 
       <div className="min-w-0 flex-1">
@@ -197,6 +224,14 @@ export function AppShell({ children }: { children: ReactNode }) {
               />
             </div>
           </details>
+          <form action={signOutAction}>
+            <button
+              className="min-h-11 rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 text-sm font-semibold"
+              type="submit"
+            >
+              Sign out
+            </button>
+          </form>
         </header>
         {children}
       </div>

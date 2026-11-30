@@ -17,6 +17,7 @@ import {
   skidImportFields,
   type SkidImportField,
 } from '@/lib/skid-spreadsheet-fields';
+import { authenticatedApiError } from '@/lib/supabase/auth';
 
 type ImportIssue = {
   row: number;
@@ -125,6 +126,8 @@ function getCellForField(
 }
 
 export async function POST(request: Request) {
+  const authError = await authenticatedApiError();
+  if (authError) return authError;
   const requestLength = Number(request.headers.get('content-length'));
   if (
     Number.isFinite(requestLength) &&

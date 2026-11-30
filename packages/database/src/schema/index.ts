@@ -16,6 +16,7 @@ export {
   truckStatusEnum,
 } from './enums';
 export { aiConfigurations } from './ai-configuration';
+export { cronJobs, cronJobNameEnum, type CronJobName } from './cron-jobs';
 export {
   customers,
   type Customer,

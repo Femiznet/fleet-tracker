@@ -35,6 +35,7 @@ import {
   trackingModeRequestSchema,
 } from '@/lib/validation/movements';
 import { revalidatePath } from 'next/cache';
+import { requireAuthenticatedUser } from '@/lib/supabase/auth';
 
 async function runMovement<T>(
   fallback: string,
@@ -45,6 +46,7 @@ async function runMovement<T>(
   ],
 ): Promise<ActionResult<T>> {
   try {
+    await requireAuthenticatedUser();
     const data = await operation();
     for (const path of revalidatedPaths) {
       revalidatePath(path);
@@ -63,6 +65,7 @@ async function runMovementQuery<T>(
   operation: () => Promise<T>,
 ): Promise<ActionResult<T>> {
   try {
+    await requireAuthenticatedUser();
     return { success: true, data: await operation() };
   } catch (error) {
     return {

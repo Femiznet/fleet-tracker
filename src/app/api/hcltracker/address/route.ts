@@ -5,8 +5,11 @@ import {
   fetchHclAddress,
 } from '@/lib/hcltracker/address';
 import { queryHclTracker } from '@/lib/hcltracker/utils';
+import { authenticatedApiError } from '@/lib/supabase/auth';
 
 export async function GET(request: NextRequest) {
+  const authError = await authenticatedApiError();
+  if (authError) return authError;
   const { searchParams } = new URL(request.url);
   const parsed = addressCoordinatesSchema.safeParse({
     lat: searchParams.get('lat'),

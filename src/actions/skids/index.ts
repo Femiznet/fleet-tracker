@@ -29,6 +29,7 @@ import {
 } from '@fleet/database/schema';
 import { alias } from 'drizzle-orm/pg-core';
 import { revalidatePath } from 'next/cache';
+import { requireAuthenticatedUser } from '@/lib/supabase/auth';
 import { z } from 'zod';
 
 const activeSkidMovements = alias(movements, 'active_skid_movements');
@@ -117,6 +118,7 @@ export async function listSkidRegistrationLocationsAction(): Promise<
   ActionResult<string[]>
 > {
   try {
+    await requireAuthenticatedUser();
     const rows = await db
       .select({ geofenceName: geofenceZones.geofenceName })
       .from(geofenceZones)
@@ -145,6 +147,7 @@ export async function registerSkidAction(
   }
 
   try {
+    await requireAuthenticatedUser();
     const locationKey = parsed.data.currentLoc.trim().toLocaleUpperCase();
     const [location] = await db
       .select({ geofenceName: geofenceZones.geofenceName })
@@ -197,6 +200,7 @@ export async function registerSkidAction(
 
 export async function listSkidsAction(): Promise<ActionResult<Skid[]>> {
   try {
+    await requireAuthenticatedUser();
     const data = await db.select().from(skids).orderBy(asc(skids.skidNum));
     return { success: true, data };
   } catch (error) {
@@ -222,6 +226,7 @@ export async function searchSkidManagementItemsAction(input: unknown): Promise<
   }
 
   try {
+    await requireAuthenticatedUser();
     const searchPattern = `%${parsed.data.query}%`;
     const searchCondition = or(
       ilike(skids.skidNum, searchPattern),
@@ -278,6 +283,7 @@ export async function updateSkidManagementItemAction(
   const slugNum = parsed.data.slugNum?.trim() || null;
 
   try {
+    await requireAuthenticatedUser();
     const [existingSkid] = await db
       .select({ id: skids.id, currentLoc: skids.currentLoc })
       .from(skids)
@@ -375,6 +381,7 @@ export async function permanentlyDeleteSkidAction(
   }
 
   try {
+    await requireAuthenticatedUser();
     const [existingSkid] = await db
       .select({ id: skids.id })
       .from(skids)
@@ -439,6 +446,7 @@ export async function listDispatchSkidsAction(): Promise<
   ActionResult<{ id: string; skidNum: string }[]>
 > {
   try {
+    await requireAuthenticatedUser();
     const rows = await db
       .select({ id: skids.id, skidNum: skids.skidNum })
       .from(skids)
@@ -475,6 +483,7 @@ export async function searchPlantStatusSkidsAction(
   }
 
   try {
+    await requireAuthenticatedUser();
     const data = await db
       .select({
         id: skids.id,
@@ -517,6 +526,7 @@ export async function listMaintenanceSkidsAction(): Promise<
   ActionResult<Skid[]>
 > {
   try {
+    await requireAuthenticatedUser();
     const rows = await db
       .select({ skid: skids })
       .from(skids)
@@ -554,6 +564,7 @@ export async function listReturnableSkidsAction(
   }
 
   try {
+    await requireAuthenticatedUser();
     const data = await db
       .select({ id: skids.id, skidNum: skids.skidNum })
       .from(movements)

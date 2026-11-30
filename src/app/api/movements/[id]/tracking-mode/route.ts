@@ -1,12 +1,15 @@
 import { switchDispatchTrackingModeAction } from '@/actions/movements';
 import { failedAction } from '@/actions/action-result';
 import { actionResponse } from '@/lib/action-response';
+import { authenticatedApiError } from '@/lib/supabase/auth';
 
 type RouteContext = {
   params: Promise<{ id: string }>;
 };
 
 export async function PATCH(req: Request, context: RouteContext) {
+  const authError = await authenticatedApiError();
+  if (authError) return authError;
   const { id } = await context.params;
 
   let body: unknown;

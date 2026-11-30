@@ -1,15 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-CRON_SECRET="${CRON_SECRET:-cron-job}"
-BASE_URL="http://localhost:3000"
-
-trap 'echo "Stopping worker..."; exit 0' SIGINT SIGTERM
-
-# Optional: Seed any new trucks once on startup
-curl -s --max-time 30 -H "Authorization: Bearer $CRON_SECRET" "$BASE_URL/api/cron/seed-trucks"
-echo ' -> seeded trucks'
-
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd -- "$script_dir/.." && pwd)"
 
@@ -43,7 +34,7 @@ psql "$DATABASE_URL" \
 
 if [[ "$seed_trucks" == true ]]; then
   : "${CRON_SECRET:?Set CRON_SECRET to seed trucks}"
-  : "${BASE_URL:?Set BASE_URL to the local app backed by DATABASE_URL}"
+  BASE_URL="${BASE_URL:-http://localhost:3000}"
 
   curl \
     --fail-with-body \

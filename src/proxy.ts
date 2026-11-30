@@ -1,0 +1,82 @@
+import { createServerClient } from '@supabase/ssr';
+import { NextResponse, type NextRequest } from 'next/server';
+import { getSupabaseConfig } from '@/lib/supabase/config';
+
+function isPublicPath(pathname: string): boolean {
+  return (
+    pathname === '/login' ||
+    pathname.startsWith('/auth/') ||
+    pathname === '/api/messages' ||
+    pathname.startsWith('/api/cron/')
+  );
+}
+
+export async function proxy(request: NextRequest) {
+  const pathname = request.nextUrl.pathname;
+  if (isPublicPath(pathname)) return NextResponse.next();
+
+  const { url, publishableKey } = getSupabaseConfig();
+  let response = NextResponse.next({ request });
+  const supabase = createServerClient(url, publishableKey, {
+    cookies: {
+      getAll() {
+        return request.cookies.getAll();
+      },
+      setAll(cookiesToSet) {
+        for (const { name, value } of cookiesToSet) {
+          request.cookies.set(name, value);
+        }
+
+        response = NextResponse.next({ request });
+        for (const { name, value, options } of cookiesToSet) {
+          response.cookies.set(name, value, options);
+        }
+      },
+    },
+  });
+
+  const { data, error } = await supabase.auth.getUser();
+  if (
+    error &&
+    (error.name === 'AuthRetryableFetchError' ||
+      (typeof error.status === 'number' && error.status >= 500))
+  ) {
+    console.error('Supabase session verification failed:', error.message);
+    if (pathname.startsWith('/api/')) {
+      return Response.json(
+        { error: 'Authentication service is unavailable' },
+        { status: 503 },
+      );
+    }
+
+    return new Response('Authentication service is unavailable', {
+      status: 503,
+    });
+  }
+
+  if (!data.user) {
+    if (pathname.startsWith('/api/')) {
+      return Response.json(
+        { error: 'Authentication is required' },
+        { status: 401 },
+      );
+    }
+
+    const loginUrl = request.nextUrl.clone();
+    loginUrl.pathname = '/login';
+    loginUrl.search = '';
+    loginUrl.searchParams.set(
+      'next',
+      `${request.nextUrl.pathname}${request.nextUrl.search}`,
+    );
+    return NextResponse.redirect(loginUrl);
+  }
+
+  return response;
+}
+
+export const config = {
+  matcher: [
+    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+  ],
+};

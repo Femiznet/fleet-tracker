@@ -6,6 +6,7 @@ import {
 } from '@/generated/messages-feature';
 import { apiErrorResponse } from '@/lib/api-errors';
 import { cronAuthorizationError } from '@/lib/cron-auth';
+import { isCronJobEnabled } from '@/lib/cron/settings';
 
 // export const dynamic = 'force-dynamic'; // never cache this route
 // export const maxDuration = 60;          // seconds; raise if your backlog can be large
@@ -13,6 +14,18 @@ import { cronAuthorizationError } from '@/lib/cron-auth';
 export async function GET(request: Request) {
   const authorizationError = cronAuthorizationError(request);
   if (authorizationError) return authorizationError;
+
+  try {
+    if (!(await isCronJobEnabled('process-messages'))) {
+      return Response.json({ ok: true, skipped: true, reason: 'disabled' });
+    }
+  } catch (error) {
+    return apiErrorResponse(
+      error,
+      'Could not read message processing settings',
+    );
+  }
+
   if (!messagesFeatureAvailable) {
     return Response.json(
       { ok: false, error: 'The messages feature is not installed' },

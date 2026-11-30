@@ -16,12 +16,14 @@
     "db:push": "pnpm db:generate && pnpm db:migrate",
     "db:force": "npx drizzle-kit push --force",
     "db:reset": "bash reset.sh",
-    "test:cron": "bash ./test.sh"
+    "test:cron": "bash ./test/run-cron.sh"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
     "@fleet/database": "workspace:*",
     "@fleet/movements": "workspace:*",
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.119.2",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cn": "^0.5.1",

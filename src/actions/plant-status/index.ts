@@ -17,6 +17,7 @@ import {
   updateSkidYardStatus,
 } from '@/generated/plant-status-feature';
 import { revalidatePath } from 'next/cache';
+import { requireAuthenticatedUser } from '@/lib/supabase/auth';
 
 export async function getPlantStatusAction(
   date?: unknown,
@@ -31,6 +32,7 @@ export async function getPlantStatusAction(
   }
 
   try {
+    await requireAuthenticatedUser();
     return {
       success: true,
       data: await getPlantStatusDashboard(parsed.data.date),
@@ -56,6 +58,7 @@ export async function updatePlantStatusAction(
   }
 
   try {
+    await requireAuthenticatedUser();
     const data = await updatePlantStatusReport(parsed.data);
     revalidatePath('/plant-status');
     return { success: true, data };
@@ -80,6 +83,7 @@ export async function updatePlantSkidAction(
   }
 
   try {
+    await requireAuthenticatedUser();
     const data = await updateSkidYardStatus(parsed.data);
     revalidatePath('/plant-status');
     revalidatePath('/movements/new');

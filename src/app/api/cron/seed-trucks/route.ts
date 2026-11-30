@@ -2,9 +2,8 @@
 import { NextResponse } from 'next/server';
 import { apiErrorResponse } from '@/lib/api-errors';
 import { cronAuthorizationError } from '@/lib/cron-auth';
-import { getCleanVehicles } from '@/lib/hcltracker/vehicles';
+import { seedTrucksFromHclTracker } from '@/lib/cron/seed-trucks';
 import {
-  insertTrucks,
   trucksFeatureAvailable,
   trucksFeatureUnavailableResponse,
 } from '@/generated/trucks-feature';
@@ -20,23 +19,8 @@ export async function GET(request: Request) {
   }
 
   try {
-    const vehicles = await getCleanVehicles('1', '100');
-    const trucksToSeed = vehicles
-      .filter(
-        (vehicle): vehicle is typeof vehicle & { lat: number; lon: number } =>
-          vehicle.lat !== null &&
-          vehicle.lon !== null &&
-          Number.isFinite(vehicle.lat) &&
-          Number.isFinite(vehicle.lon),
-      )
-      .map((vehicle) => ({
-        truckNum: vehicle.plateNumber.trim(),
-        lat: vehicle.lat,
-        lon: vehicle.lon,
-        speed: parseInt(String(vehicle.speed), 10) || 0,
-      }));
-    const inserted = await insertTrucks(trucksToSeed);
-    return NextResponse.json({ seededCount: inserted.length });
+    const seededCount = await seedTrucksFromHclTracker();
+    return NextResponse.json({ seededCount });
   } catch (error) {
     return apiErrorResponse(error, 'Failed to seed trucks');
   }

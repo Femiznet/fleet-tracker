@@ -3,12 +3,15 @@ import {
   parseSkidImportFields,
 } from '@/lib/skid-spreadsheets';
 import { skidImportFields } from '@/lib/skid-spreadsheet-fields';
+import { authenticatedApiError } from '@/lib/supabase/auth';
 
 function isSpreadsheetFormat(value: string | null): value is 'csv' | 'xlsx' {
   return value === 'csv' || value === 'xlsx';
 }
 
 export async function GET(request: Request) {
+  const authError = await authenticatedApiError();
+  if (authError) return authError;
   const searchParams = new URL(request.url).searchParams;
   const formatValue = searchParams.get('format') ?? 'xlsx';
   if (!isSpreadsheetFormat(formatValue)) {

@@ -4,12 +4,15 @@ import {
 } from '@/actions/plant-status';
 import { failedAction } from '@/actions/action-result';
 import { actionResponse } from '@/lib/action-response';
+import { authenticatedApiError } from '@/lib/supabase/auth';
 
 /**
  * GET /api/plant-status
  * Loads everything the officer needs to render the hourly Plant Status form.
  */
 export async function GET(request: Request) {
+  const authError = await authenticatedApiError();
+  if (authError) return authError;
   const date = new URL(request.url).searchParams.get('date') ?? undefined;
   return actionResponse(await getPlantStatusAction(date));
 }
@@ -19,6 +22,8 @@ export async function GET(request: Request) {
  * Updates the current plant status and returns the live WhatsApp text.
  */
 export async function POST(req: Request) {
+  const authError = await authenticatedApiError();
+  if (authError) return authError;
   let body: unknown;
   try {
     body = await req.json();

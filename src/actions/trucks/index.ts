@@ -25,6 +25,7 @@ import {
   type Truck,
 } from '@fleet/database/schema';
 import { revalidatePath } from 'next/cache';
+import { requireAuthenticatedUser } from '@/lib/supabase/auth';
 import { z } from 'zod';
 
 const truckIdSchema = z.string().uuid();
@@ -45,6 +46,7 @@ export type PlantStatusTruckOption = {
 
 export async function listTrucksAction(): Promise<ActionResult<Truck[]>> {
   try {
+    await requireAuthenticatedUser();
     const data = await db.select().from(trucks).orderBy(desc(trucks.truckNum));
     return { success: true, data };
   } catch (error) {
@@ -64,6 +66,7 @@ export async function listDispatchTrucksAction(): Promise<
   >
 > {
   try {
+    await requireAuthenticatedUser();
     const rows = await db
       .select({
         truck: trucks,
@@ -105,6 +108,7 @@ export async function listMaintenanceTrucksAction(): Promise<
   ActionResult<Truck[]>
 > {
   try {
+    await requireAuthenticatedUser();
     const rows = await db
       .select({ truck: trucks })
       .from(trucks)
@@ -136,6 +140,7 @@ export async function searchPlantStatusTrucksAction(
   }
 
   try {
+    await requireAuthenticatedUser();
     const data = await db
       .select({
         id: trucks.id,
@@ -199,6 +204,7 @@ export async function updatePlantStatusTruckAction(
   }
 
   try {
+    await requireAuthenticatedUser();
     const data = await db.transaction(async (tx) => {
       const [existing] = await tx
         .select()

@@ -1,12 +1,15 @@
 import { updateCustomerSkidLoadingAction } from '@/actions/customer-skid-loadings';
 import { failedAction } from '@/actions/action-result';
 import { actionResponse } from '@/lib/action-response';
+import { authenticatedApiError } from '@/lib/supabase/auth';
 
 type RouteContext = {
   params: Promise<{ id: string }>;
 };
 
 export async function PATCH(request: Request, context: RouteContext) {
+  const authError = await authenticatedApiError();
+  if (authError) return authError;
   let body: unknown;
   try {
     body = await request.json();

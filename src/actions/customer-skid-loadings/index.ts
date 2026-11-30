@@ -21,6 +21,7 @@ import {
   updateCustomerSkidLoadingSchema,
 } from '@/generated/customer-skid-loadings-feature';
 import { revalidatePath } from 'next/cache';
+import { requireAuthenticatedUser } from '@/lib/supabase/auth';
 import { z } from 'zod';
 
 const includeHistorySchema = z
@@ -48,6 +49,7 @@ export async function listCustomerSkidLoadingsAction(
   }
 
   try {
+    await requireAuthenticatedUser();
     return {
       success: true,
       data: await getCustomerSkidLoadings(parsed.data),
@@ -75,6 +77,7 @@ export async function createCustomerSkidLoadingAction(
   }
 
   try {
+    await requireAuthenticatedUser();
     const data = await createCustomerSkidLoading(parsed.data);
     revalidateLoadingViews();
     return { success: true, data };
@@ -99,6 +102,7 @@ export async function getLastCustomerNameForSkidAction(
   }
 
   try {
+    await requireAuthenticatedUser();
     return {
       success: true,
       data: await getLastDispatchedCustomerName(parsed.data),
@@ -138,6 +142,7 @@ export async function updateCustomerSkidLoadingAction(
   }
 
   try {
+    await requireAuthenticatedUser();
     const data = await updateCustomerSkidLoading(parsedId.data, parsed.data);
     revalidateLoadingViews();
     return { success: true, data };
@@ -167,6 +172,7 @@ export async function deleteCustomerSkidLoadingAction(
   }
 
   try {
+    await requireAuthenticatedUser();
     const data = await deleteCustomerSkidLoading(parsedId.data);
     revalidateLoadingViews();
     return { success: true, data };
@@ -196,6 +202,7 @@ export async function dispatchCustomerSkidLoadingAction(
   }
 
   try {
+    await requireAuthenticatedUser();
     const data = await dispatchCustomerSkidLoading(parsedId.data);
     revalidateLoadingViews();
     return { success: true, data };

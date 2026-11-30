@@ -27,6 +27,7 @@ import {
   type Customer,
 } from '@fleet/database/schema';
 import { revalidatePath } from 'next/cache';
+import { requireAuthenticatedUser } from '@/lib/supabase/auth';
 
 export async function listCustomersAction(): Promise<ActionResult<Customer[]>> {
   if (!customersFeatureAvailable) {
@@ -34,6 +35,7 @@ export async function listCustomersAction(): Promise<ActionResult<Customer[]>> {
   }
 
   try {
+    await requireAuthenticatedUser();
     return { success: true, data: await listCustomers() };
   } catch (error) {
     return {
@@ -56,6 +58,7 @@ export async function getCustomerAction(
   }
 
   try {
+    await requireAuthenticatedUser();
     const data = await findCustomerById(parsedId.data);
     if (!data) {
       return failedAction('Customer not found', 404);
@@ -83,6 +86,7 @@ export async function createCustomerAction(
   }
 
   try {
+    await requireAuthenticatedUser();
     const data = await createCustomer(parsed.data);
     if (!data) {
       return failedAction('Customer was not created', 500);
@@ -117,6 +121,7 @@ export async function updateCustomerAction(
   }
 
   try {
+    await requireAuthenticatedUser();
     const data = await updateCustomer(parsedId.data, parsed.data);
     if (!data) {
       return failedAction('Customer not found', 404);
@@ -145,6 +150,7 @@ export async function deleteCustomerAction(
   }
 
   try {
+    await requireAuthenticatedUser();
     const data = await deleteCustomer(parsedId.data);
     if (!data) {
       return failedAction('Customer not found', 404);
@@ -164,6 +170,7 @@ export async function listCustomersByGeofenceTypeAction(
   geofenceType: string,
 ): Promise<ActionResult<Customer[]>> {
   try {
+    await requireAuthenticatedUser();
     const rows = await db
       .select({ customer: customers })
       .from(customers)

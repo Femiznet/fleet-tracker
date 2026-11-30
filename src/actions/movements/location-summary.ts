@@ -11,6 +11,7 @@ import {
   type MovementLocationFilters,
 } from '@fleet/movements';
 import { z } from 'zod';
+import { requireAuthenticatedUser } from '@/lib/supabase/auth';
 
 const locationSearchSchema = z.object({
   searchTerm: z.string().trim().max(100),
@@ -28,6 +29,7 @@ export async function getMovementLocationDashboardAction(
   }
 
   try {
+    await requireAuthenticatedUser();
     return {
       success: true,
       data: await getMovementLocationDashboard(parsed.data),

@@ -2,6 +2,7 @@
 import { NextResponse } from 'next/server';
 import { apiErrorResponse } from '@/lib/api-errors';
 import { cronAuthorizationError } from '@/lib/cron-auth';
+import { isCronJobEnabled } from '@/lib/cron/settings';
 import {
   processBatchTruckLocations,
   trucksFeatureAvailable,
@@ -35,6 +36,14 @@ async function getAllCleanVehicles() {
 export async function GET(request: Request) {
   const authorizationError = cronAuthorizationError(request);
   if (authorizationError) return authorizationError;
+
+  try {
+    if (!(await isCronJobEnabled('sync-locations'))) {
+      return NextResponse.json({ ok: true, skipped: true, reason: 'disabled' });
+    }
+  } catch (error) {
+    return apiErrorResponse(error, 'Could not read location sync settings');
+  }
 
   if (!trucksFeatureAvailable) {
     return NextResponse.json(trucksFeatureUnavailableResponse, {
