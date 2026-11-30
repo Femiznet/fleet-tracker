@@ -8,10 +8,7 @@ import {
   trucksFeatureUnavailableResponse,
 } from '@/generated/trucks-feature';
 import { getCleanAddress } from '@/lib/hcltracker/address';
-import {
-  getCleanVehicles,
-  type CleanVehicle,
-} from '@/lib/hcltracker/vehicles';
+import { getCleanVehicles, type CleanVehicle } from '@/lib/hcltracker/vehicles';
 
 const VEHICLE_PAGE_SIZE = 100;
 const LOCATION_BATCH_SIZE = 100;

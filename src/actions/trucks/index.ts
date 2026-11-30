@@ -188,10 +188,14 @@ export async function updatePlantStatusTruckAction(
     parsed.data.status === 'maintenance' &&
     !parsed.data.maintenanceNote?.trim()
   ) {
-    return failedAction('A note is required while the truck is in Maintenance', 400, {
-      code: 'MAINTENANCE_NOTE_REQUIRED',
-      field: 'maintenanceNote',
-    });
+    return failedAction(
+      'A note is required while the truck is in Maintenance',
+      400,
+      {
+        code: 'MAINTENANCE_NOTE_REQUIRED',
+        field: 'maintenanceNote',
+      },
+    );
   }
 
   try {
@@ -206,7 +210,10 @@ export async function updatePlantStatusTruckAction(
         return null;
       }
 
-      if (existing.status === 'in_transit' || existing.status === 'at_customer') {
+      if (
+        existing.status === 'in_transit' ||
+        existing.status === 'at_customer'
+      ) {
         throw Object.assign(
           new Error('Tracking-managed truck statuses cannot be changed here'),
           { status: 409, code: 'TRACKING_MANAGED_TRUCK_STATUS' },
@@ -237,7 +244,7 @@ export async function updatePlantStatusTruckAction(
           status: parsed.data.status,
           maintenanceNote:
             parsed.data.status === 'maintenance'
-              ? parsed.data.maintenanceNote?.trim() ?? null
+              ? (parsed.data.maintenanceNote?.trim() ?? null)
               : null,
         })
         .where(eq(trucks.id, parsedId.data))

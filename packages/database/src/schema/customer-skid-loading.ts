@@ -15,8 +15,7 @@ export const customerSkidLoadings = pgTable(
   'customer_skid_loadings',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    customerId: uuid('customer_id')
-      .references(() => customers.id),
+    customerId: uuid('customer_id').references(() => customers.id),
     customerName: varchar('customer_name', { length: 255 }),
     skidNum: varchar('skid_num', { length: 100 }).notNull(),
     state: customerSkidLoadingStateEnum('state').notNull().default('empty'),

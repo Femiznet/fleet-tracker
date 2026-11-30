@@ -47,7 +47,9 @@ export async function getCustomerSkidLoadings(includeHistory = false) {
     .select({
       id: customerSkidLoadings.id,
       customerId: customerSkidLoadings.customerId,
-      customerName: sql<string | null>`COALESCE(${customerSkidLoadings.customerName}, ${customers.name})`,
+      customerName: sql<
+        string | null
+      >`COALESCE(${customerSkidLoadings.customerName}, ${customers.name})`,
       skidNum: customerSkidLoadings.skidNum,
       state: customerSkidLoadings.state,
       arrivedAt: customerSkidLoadings.arrivedAt,
@@ -112,7 +114,9 @@ export async function createCustomerSkidLoading(
 export async function getLastDispatchedCustomerName(skidNum: string) {
   const [loading] = await db
     .select({
-      customerName: sql<string | null>`COALESCE(${customerSkidLoadings.customerName}, ${customers.name})`,
+      customerName: sql<
+        string | null
+      >`COALESCE(${customerSkidLoadings.customerName}, ${customers.name})`,
     })
     .from(customerSkidLoadings)
     .leftJoin(customers, eq(customerSkidLoadings.customerId, customers.id))

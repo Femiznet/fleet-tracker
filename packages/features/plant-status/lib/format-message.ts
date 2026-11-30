@@ -68,8 +68,9 @@ export function formatPlantStatusMessage(
       metrics.compressors?.[name] ??
       metrics.compressors?.[`COMP ${index + 1}`] ??
       'OFF';
-    const match =
-      /^(ON|OFF)(?:\s*(?:\((.*)\)|(.+)))?$/i.exec(storedState.trim());
+    const match = /^(ON|OFF)(?:\s*(?:\((.*)\)|(.+)))?$/i.exec(
+      storedState.trim(),
+    );
     const state = match?.[1]?.toUpperCase() ?? storedState.trim().toUpperCase();
     const note = (match?.[2] ?? match?.[3] ?? '')
       .trim()
@@ -151,9 +152,7 @@ export function formatPlantStatusMessage(
         formatSkidStatus(skid.skidNum, skid.state, [
           ...(skid.isForWashing ? ['Washing'] : []),
           ...(skid.isNew ? ['New'] : []),
-          ...(skid.maintenanceNote
-            ? [`Note: ${skid.maintenanceNote}`]
-            : []),
+          ...(skid.maintenanceNote ? [`Note: ${skid.maintenanceNote}`] : []),
         ]),
       ),
     ),

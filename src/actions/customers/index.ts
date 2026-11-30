@@ -21,7 +21,11 @@ import {
   updateCustomerSchema,
 } from '@/generated/customers-feature';
 import { db } from '@fleet/database';
-import { customers, geofenceZones, type Customer } from '@fleet/database/schema';
+import {
+  customers,
+  geofenceZones,
+  type Customer,
+} from '@fleet/database/schema';
 import { revalidatePath } from 'next/cache';
 
 export async function listCustomersAction(): Promise<ActionResult<Customer[]>> {

@@ -94,9 +94,7 @@ test('does not repeat statuses already named by their report section', () => {
   const message = format({}, snapshot);
 
   assert.ok(message.includes('*[On Hold]*:\n  0000, 0001'));
-  assert.ok(
-    message.includes('*[Customer Skid]*:\n  Olak(2104), Yhh(21)'),
-  );
+  assert.ok(message.includes('*[Customer Skid]*:\n  Olak(2104), Yhh(21)'));
   assert.ok(message.includes('`NEW LOADED SKIDS`\n  0003'));
   assert.ok(message.includes('*[SKIDS]*:\n  0005 (Loaded; Note: inspection)'));
   assert.ok(!message.includes('0005 (Loaded; Maintenance)'));

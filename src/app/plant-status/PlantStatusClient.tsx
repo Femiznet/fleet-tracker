@@ -38,9 +38,7 @@ import {
 import { updatePlantStatusTruckAction } from '@/actions/trucks';
 import { listDispatchSkidsAction } from '@/actions/skids';
 import type { PlantStatusMetrics } from '@fleet/database/schema';
-import {
-  formatPlantStatusMessage,
-} from '../../../packages/features/plant-status/lib/format-message';
+import { formatPlantStatusMessage } from '../../../packages/features/plant-status/lib/format-message';
 import type { PlantStatusSkidOption } from '@/actions/skids';
 import type { PlantStatusTruckOption } from '@/actions/trucks';
 import {
@@ -2634,7 +2632,9 @@ export default function PlantStatusClient({
                             }
 
                             return (
-                              <li key={`${row.category}-${getAssetSearchRowId(row)}`}>
+                              <li
+                                key={`${row.category}-${getAssetSearchRowId(row)}`}
+                              >
                                 <button
                                   type="button"
                                   onClick={() => openAssetSearchResult(row)}
