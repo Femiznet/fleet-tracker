@@ -21,8 +21,12 @@ const emptySnapshot: PlantFleetSnapshot = {
   maintenance: { skids: [], trucks: [] },
 };
 
-function format(metrics: PlantStatusMetrics, snapshot = emptySnapshot) {
-  return formatPlantStatusMessage('Emmanuel', metrics, snapshot);
+function format(
+  metrics: PlantStatusMetrics,
+  snapshot = emptySnapshot,
+  notes?: string | null,
+) {
+  return formatPlantStatusMessage('Emmanuel', metrics, snapshot, notes);
 }
 
 test('sorts and wraps lists and formats aligned compressor labels with notes', () => {
@@ -53,6 +57,40 @@ test('sorts and wraps lists and formats aligned compressor labels with notes', (
   assert.ok(message.includes('*COMPRESSOR  1:* ON (NGV)'));
   assert.ok(message.includes('*COMPRESSOR 10:* OFF'));
   assert.ok(!message.includes('"COMPRESSOR 1"'));
+});
+
+test('wraps long list items, report fields, compressor notes, and free-text notes', () => {
+  const longTruckCustomer =
+    'T-12345 (A very long customer name that should wrap across multiple lines cleanly)';
+  const snapshot: PlantFleetSnapshot = {
+    ...emptySnapshot,
+    trucksInTransit: [
+      { truckNum: 'T-12345', customer: 'A very long customer name that should wrap across multiple lines cleanly' },
+    ],
+  };
+  const message = format(
+    {
+      compressors: {
+        'COMPRESSOR 1':
+          'ON (A detailed compressor note that should wrap cleanly across multiple lines)',
+      },
+      extraFields: [
+        {
+          name: 'Long field name',
+          value:
+            'A long custom report value that should wrap cleanly at word boundaries without breaking words',
+        },
+      ],
+    },
+    snapshot,
+    'This is a longer free-text note that should wrap at spaces and remain easy to read on a phone.',
+  );
+
+  assert.ok(message.includes('  T-12345 (A very long customer name\n  that should wrap across multiple lines\n  cleanly)'));
+  assert.ok(message.includes('*LONG FIELD NAME*: A long custom report value\n  that should wrap cleanly at word boundaries'));
+  assert.ok(message.includes('*COMPRESSOR  1:* ON (A detailed compressor\n  note that should wrap cleanly across'));
+  assert.ok(message.includes('This is a longer free-text note that should wrap\n  at spaces'));
+  assert.ok(!message.includes(longTruckCustomer));
 });
 
 test('does not repeat statuses already named by their report section', () => {
