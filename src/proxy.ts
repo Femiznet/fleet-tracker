@@ -1,6 +1,10 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { getSupabaseConfig } from '@/lib/supabase/config';
+import {
+  isLocalTestAuthRequest,
+  verifyLocalTestSession,
+} from '@/lib/supabase/local-test-auth';
 
 function isPublicPath(pathname: string): boolean {
   return (
@@ -14,6 +18,33 @@ function isPublicPath(pathname: string): boolean {
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   if (isPublicPath(pathname)) return NextResponse.next();
+
+  const host = request.headers.get('host');
+  const forwardedHost = request.headers.get('x-forwarded-host');
+  if (isLocalTestAuthRequest(host, forwardedHost)) {
+    const localUser = verifyLocalTestSession(
+      request.cookies.get('fleet_local_test_session')?.value,
+      host,
+      forwardedHost,
+    );
+    if (localUser) return NextResponse.next({ request });
+
+    if (pathname.startsWith('/api/')) {
+      return Response.json(
+        { error: 'Authentication is required' },
+        { status: 401 },
+      );
+    }
+
+    const loginUrl = request.nextUrl.clone();
+    loginUrl.pathname = '/login';
+    loginUrl.search = '';
+    loginUrl.searchParams.set(
+      'next',
+      `${request.nextUrl.pathname}${request.nextUrl.search}`,
+    );
+    return NextResponse.redirect(loginUrl);
+  }
 
   const { url, publishableKey } = getSupabaseConfig();
   let response = NextResponse.next({ request });

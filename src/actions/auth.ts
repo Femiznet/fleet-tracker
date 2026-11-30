@@ -3,6 +3,10 @@
 import { redirect } from 'next/navigation';
 import { requireAuthenticatedUser } from '@/lib/supabase/auth';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import {
+  signInWithLocalTestAccount,
+  signOutLocalTestAccount,
+} from '@/lib/supabase/local-test-auth';
 
 export type SignInState = {
   error?: string;
@@ -19,6 +23,12 @@ export async function signInAction(
     return { error: 'Enter your email and password.' };
   }
 
+  const localSignIn = await signInWithLocalTestAccount(email, password);
+  if (localSignIn === 'signed-in') redirect('/');
+  if (localSignIn === 'invalid') {
+    return { error: 'Unable to sign in with those credentials.' };
+  }
+
   const supabase = await createSupabaseServerClient({ writableCookies: true });
   const { error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) {
@@ -29,6 +39,8 @@ export async function signInAction(
 }
 
 export async function signOutAction(): Promise<void> {
+  if (await signOutLocalTestAccount()) redirect('/login');
+
   const supabase = await createSupabaseServerClient({ writableCookies: true });
   const { error } = await supabase.auth.signOut();
   if (error) {

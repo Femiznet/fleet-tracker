@@ -1,23 +1,35 @@
-import type { User } from '@supabase/supabase-js';
 import { cache } from 'react';
 import { createSupabaseServerClient } from './server';
+import { getLocalTestUser, type LocalTestUser } from './local-test-auth';
+import type { User } from '@supabase/supabase-js';
 
-export const getCurrentUser = cache(async (): Promise<User | null> => {
-  const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase.auth.getUser();
+type AuthenticatedUser = Pick<User, 'id' | 'email'>;
 
-  if (
-    error &&
-    (error.name === 'AuthRetryableFetchError' ||
-      (typeof error.status === 'number' && error.status >= 500))
-  ) {
-    throw new Error(`Unable to verify the Supabase session: ${error.message}`);
-  }
+export const getCurrentUser = cache(
+  async (): Promise<AuthenticatedUser | LocalTestUser | null> => {
+    const localUser = await getLocalTestUser();
+    if (localUser) return localUser;
 
-  return data.user;
-});
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.auth.getUser();
 
-export async function requireAuthenticatedUser(): Promise<User> {
+    if (
+      error &&
+      (error.name === 'AuthRetryableFetchError' ||
+        (typeof error.status === 'number' && error.status >= 500))
+    ) {
+      throw new Error(
+        `Unable to verify the Supabase session: ${error.message}`,
+      );
+    }
+
+    return data.user;
+  },
+);
+
+export async function requireAuthenticatedUser(): Promise<
+  AuthenticatedUser | LocalTestUser
+> {
   const user = await getCurrentUser();
   if (!user) {
     throw Object.assign(new Error('Authentication is required'), {
@@ -37,7 +49,9 @@ export function isAdminEmail(email: string | undefined): boolean {
   return Boolean(email && adminEmails?.includes(email.toLowerCase()));
 }
 
-export async function requireAdminUser(): Promise<User> {
+export async function requireAdminUser(): Promise<
+  AuthenticatedUser | LocalTestUser
+> {
   const user = await requireAuthenticatedUser();
 
   if (!process.env.ADMIN_EMAILS?.trim()) {

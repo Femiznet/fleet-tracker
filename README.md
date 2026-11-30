@@ -233,6 +233,14 @@ origin's `/auth/confirm` URL in the redirect URL configuration. Public
 self-registration must remain disabled; otherwise any newly registered
 Supabase account can access the app.
 
+For development testing without Supabase accounts, `LOCAL_TEST_AUTH_ENABLED`
+can enable a separate local test login while running `pnpm dev`. It requires
+a password of at least 12 characters and a random signing secret of at least
+32 characters. To use it through a tunnel, set
+`LOCAL_TEST_AUTH_ALLOWED_HOST` to that tunnel's exact hostname (without
+`https://` or a port). Keep the test password and secret in `.env.local`, and
+disable this mode after testing; it is rejected outside development.
+
 ## Data model
 
 The current Drizzle schema defines:
