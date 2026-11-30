@@ -20,13 +20,20 @@ type LocalTestAuthConfig = {
   password: string;
   secret: string;
   allowedHost: string | null;
+  environment: 'development' | 'preview';
 };
 
 function getLocalTestAuthConfig(): LocalTestAuthConfig | null {
   if (process.env.LOCAL_TEST_AUTH_ENABLED !== 'true') return null;
-  if (process.env.NODE_ENV !== 'development') {
+  const environment =
+    process.env.NODE_ENV === 'development' && process.env.VERCEL !== '1'
+      ? 'development'
+      : process.env.VERCEL === '1' && process.env.VERCEL_ENV === 'preview'
+        ? 'preview'
+        : null;
+  if (!environment) {
     throw new Error(
-      'Local test authentication is only available in development',
+      'Test authentication is only available locally or in a Vercel Preview deployment',
     );
   }
 
@@ -56,8 +63,13 @@ function getLocalTestAuthConfig(): LocalTestAuthConfig | null {
       'LOCAL_TEST_AUTH_ALLOWED_HOST must be a hostname without a scheme or port',
     );
   }
+  if (environment === 'preview' && !allowedHost) {
+    throw new Error(
+      'LOCAL_TEST_AUTH_ALLOWED_HOST must be set to the exact Vercel Preview hostname',
+    );
+  }
 
-  return { email, password, secret, allowedHost };
+  return { email, password, secret, allowedHost, environment };
 }
 
 function normalizeHost(host: string | null): string | null {
@@ -108,7 +120,9 @@ export function isLocalTestAuthRequest(
   ) {
     return false;
   }
-  if (validHostnames.every(isLoopbackHostname)) return true;
+  if (validHostnames.every(isLoopbackHostname)) {
+    return config.environment === 'development';
+  }
 
   return Boolean(
     config.allowedHost &&
@@ -220,7 +234,7 @@ export async function signInWithLocalTestAccount(
     sameSite: 'lax',
     path: '/',
     maxAge: SESSION_TTL_SECONDS,
-    secure: forwardedProto === 'https',
+    secure: config.environment === 'preview' || forwardedProto === 'https',
   });
 
   return 'signed-in';
