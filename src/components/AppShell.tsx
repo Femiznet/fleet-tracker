@@ -11,6 +11,7 @@ import {
   Home as HomeIcon,
   MapPinned,
   Menu,
+  PackagePlus,
 } from 'lucide-react';
 import { FleetBrand } from './FleetBrand';
 
@@ -27,6 +28,12 @@ const navigationItems = [
     label: 'Fleet tracking',
     href: '/tracking',
     icon: MapPinned,
+  },
+  {
+    id: 'registration',
+    label: 'Registration',
+    href: '/register',
+    icon: PackagePlus,
   },
   {
     id: 'plant-status',
