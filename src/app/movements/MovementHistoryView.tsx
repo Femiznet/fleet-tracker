@@ -175,6 +175,14 @@ export function MovementHistoryView() {
     fromDate.length > 0 ||
     toDate.length > 0;
   const invalidDateRange = Boolean(fromDate && toDate && fromDate > toDate);
+  const dateRangeLabel =
+    fromDate && toDate
+      ? `${fromDate} – ${toDate}`
+      : fromDate
+        ? `From ${fromDate}`
+        : toDate
+          ? `Through ${toDate}`
+          : 'Any date';
 
   useEffect(() => {
     if (!hasHydrated || invalidDateRange) return;
@@ -366,7 +374,7 @@ export function MovementHistoryView() {
             </p>
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-9">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-7">
           <div className="col-span-2 grid gap-1.5 text-sm font-medium sm:col-span-3 lg:col-span-2 xl:col-span-2">
             <label htmlFor="movement-history-search">Truck or customer</label>
             <div className="relative">
@@ -394,13 +402,8 @@ export function MovementHistoryView() {
             </div>
           </div>
 
-          <div className="grid gap-1.5 text-sm font-medium">
-            <label htmlFor="movement-history-vehicle">
-              Vehicle{' '}
-              <span className="text-[11px] font-medium text-[var(--muted)]">
-                (type to search)
-              </span>
-            </label>
+          <div className="col-span-2 grid min-w-0 gap-1.5 text-sm font-medium sm:col-span-1">
+            <label htmlFor="movement-history-vehicle">Vehicle</label>
             <Autocomplete.Root
               items={vehicleOptions}
               value={
@@ -488,7 +491,7 @@ export function MovementHistoryView() {
             </Autocomplete.Root>
           </div>
 
-          <div className="grid gap-1.5 text-sm font-medium">
+          <div className="grid min-w-0 gap-1.5 text-sm font-medium">
             <label htmlFor="movement-history-type">Type</label>
             <div className="relative">
               <select
@@ -529,7 +532,7 @@ export function MovementHistoryView() {
             </div>
           </div>
 
-          <div className="grid gap-1.5 text-sm font-medium">
+          <div className="grid min-w-0 gap-1.5 text-sm font-medium">
             <label htmlFor="movement-history-status">Status</label>
             <div className="relative">
               <select
@@ -568,58 +571,82 @@ export function MovementHistoryView() {
             </div>
           </div>
 
-          <div className="col-span-2 grid gap-1.5 text-sm font-medium sm:col-span-2 lg:col-span-1 xl:col-span-2">
-            <label htmlFor="movement-history-from-date">From date</label>
-            <div className="relative">
-              <input
-                id="movement-history-from-date"
-                type="date"
-                value={fromDate}
+          <div className="col-span-2 grid min-w-0 gap-1.5 text-sm font-medium sm:col-span-3 lg:col-span-1 xl:col-span-2">
+            <span
+              id="movement-history-date-range-label"
+              className="text-sm font-medium"
+            >
+              Date range
+            </span>
+            <details className="group relative min-w-0">
+              <summary
+                aria-labelledby="movement-history-date-range-label"
                 aria-invalid={invalidDateRange}
-                onChange={(event) => {
-                  beginFilterChange();
-                  setFromDate(event.target.value);
-                }}
-                className="min-h-10 w-full rounded-lg border border-[var(--border)] bg-[var(--input-bg)] px-3 pr-12 text-sm font-normal text-[var(--fg)]"
-              />
-              {fromDate && (
-                <ClearFieldButton
-                  label="Clear from date"
-                  className="right-9 top-1/2 -translate-y-1/2"
-                  onClick={() => {
-                    beginFilterChange();
-                    setFromDate('');
-                  }}
+                className="flex min-h-10 w-full cursor-pointer list-none items-center justify-between gap-2 rounded-lg border border-[var(--border)] bg-[var(--input-bg)] px-3 text-left text-sm font-normal text-[var(--fg)] marker:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] [&::-webkit-details-marker]:hidden"
+              >
+                <span className="truncate">{dateRangeLabel}</span>
+                <ChevronDown
+                  aria-hidden="true"
+                  size={16}
+                  className="shrink-0 transition-transform group-open:rotate-180"
                 />
-              )}
-            </div>
-          </div>
-
-          <div className="col-span-2 grid gap-1.5 text-sm font-medium sm:col-span-2 lg:col-span-1 xl:col-span-2">
-            <label htmlFor="movement-history-to-date">To date</label>
-            <div className="relative">
-              <input
-                id="movement-history-to-date"
-                type="date"
-                value={toDate}
-                aria-invalid={invalidDateRange}
-                onChange={(event) => {
-                  beginFilterChange();
-                  setToDate(event.target.value);
-                }}
-                className="min-h-10 w-full rounded-lg border border-[var(--border)] bg-[var(--input-bg)] px-3 pr-12 text-sm font-normal text-[var(--fg)]"
-              />
-              {toDate && (
-                <ClearFieldButton
-                  label="Clear to date"
-                  className="right-9 top-1/2 -translate-y-1/2"
-                  onClick={() => {
-                    beginFilterChange();
-                    setToDate('');
-                  }}
-                />
-              )}
-            </div>
+              </summary>
+              <div className="absolute right-0 top-full z-40 mt-1 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-[var(--border)] bg-[var(--card)] p-3 shadow-xl">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="grid min-w-0 gap-1.5">
+                    <label
+                      htmlFor="movement-history-from-date"
+                      className="text-xs font-semibold"
+                    >
+                      From
+                    </label>
+                    <input
+                      id="movement-history-from-date"
+                      type="date"
+                      value={fromDate}
+                      aria-invalid={invalidDateRange}
+                      onChange={(event) => {
+                        beginFilterChange();
+                        setFromDate(event.target.value);
+                      }}
+                      className="min-h-10 w-full min-w-0 rounded-lg border border-[var(--border)] bg-[var(--input-bg)] px-2 text-sm font-normal text-[var(--fg)]"
+                    />
+                  </div>
+                  <div className="grid min-w-0 gap-1.5">
+                    <label
+                      htmlFor="movement-history-to-date"
+                      className="text-xs font-semibold"
+                    >
+                      Through
+                    </label>
+                    <input
+                      id="movement-history-to-date"
+                      type="date"
+                      value={toDate}
+                      aria-invalid={invalidDateRange}
+                      onChange={(event) => {
+                        beginFilterChange();
+                        setToDate(event.target.value);
+                      }}
+                      className="min-h-10 w-full min-w-0 rounded-lg border border-[var(--border)] bg-[var(--input-bg)] px-2 text-sm font-normal text-[var(--fg)]"
+                    />
+                  </div>
+                </div>
+                {(fromDate || toDate) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      beginFilterChange();
+                      setFromDate('');
+                      setToDate('');
+                    }}
+                    className="mt-3 rounded-lg px-2 py-1 text-sm font-semibold text-[var(--brand)] hover:bg-[var(--surface)]"
+                  >
+                    Clear date range
+                  </button>
+                )}
+              </div>
+            </details>
           </div>
         </div>
       </div>

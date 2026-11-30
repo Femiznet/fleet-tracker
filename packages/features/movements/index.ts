@@ -11,6 +11,12 @@ export {
   restartTrip,
   switchDispatchTrackingMode,
 } from './lib/movement-service';
+export {
+  buildMovementLocationOptions,
+  getMovementLocationDashboard,
+  resolveMovementLocation,
+  summarizeMovementLocations,
+} from './lib/location-summary';
 export type {
   ActiveMovementListFilters,
   CancelMovementInput,
@@ -29,3 +35,13 @@ export type {
   RestartTripInput,
   skidInState,
 } from './lib/movement-service';
+export type {
+  MovementLocationDashboard,
+  MovementLocationFilters,
+  MovementLocationOption,
+  MovementLocationSearchResult,
+  MovementLocationCategory,
+  MovementLocationCategoryFilter,
+  MovementLocationAssetFilter,
+  MovementLocationSummary,
+} from './lib/location-summary';

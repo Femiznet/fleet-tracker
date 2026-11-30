@@ -9,6 +9,7 @@ import {
   ClipboardList,
   Factory,
   Home as HomeIcon,
+  MapPinned,
   Menu,
 } from 'lucide-react';
 import { FleetBrand } from './FleetBrand';
@@ -20,6 +21,12 @@ const navigationItems = [
     label: 'Movements',
     href: '/movements',
     icon: ClipboardList,
+  },
+  {
+    id: 'tracking',
+    label: 'Fleet tracking',
+    href: '/tracking',
+    icon: MapPinned,
   },
   {
     id: 'plant-status',
