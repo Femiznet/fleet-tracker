@@ -134,52 +134,51 @@ export interface MovementListPage {
 
 const outgoingSkids = alias(skids, 'outgoing_skids');
 const incomingSkids = alias(skids, 'incoming_skids');
-const activeProgressTrips = alias(trips, 'active_progress_trips');
-const transitDestinationTrips = alias(trips, 'transit_destination_trips');
-const inboundArrivedTrips = alias(trips, 'inbound_arrived_trips');
-const outboundArrivedTrips = alias(trips, 'outbound_arrived_trips');
 
 function movementProgressCondition(status: MovementProgressStatus): SQL {
   const hasInTransitTrip = sql`EXISTS (
     SELECT 1
-    FROM ${activeProgressTrips}
-    WHERE ${activeProgressTrips.movementId} = ${movements.id}
-      AND ${activeProgressTrips.status} = 'in_transit'
+    FROM ${trips}
+    WHERE ${trips.movementId} = ${movements.id}
+      AND ${trips.status} = 'in_transit'
   )`;
+
   const activeDestinationMatch = sql`EXISTS (
     SELECT 1
-    FROM ${transitDestinationTrips}
-    WHERE ${transitDestinationTrips.movementId} = ${movements.id}
-      AND ${transitDestinationTrips.status} = 'in_transit'
-      AND UPPER(TRIM(${transitDestinationTrips.destination})) = UPPER(TRIM(${trucks.currentLoc}))
+    FROM ${trips}
+    WHERE ${trips.movementId} = ${movements.id}
+      AND ${trips.status} = 'in_transit'
+      AND UPPER(TRIM(${trips.destination})) = UPPER(TRIM(${trucks.currentLoc}))
   )`;
+
   const arrivedDestinationMatch = sql`(
     EXISTS (
       SELECT 1
-      FROM ${inboundArrivedTrips}
-      WHERE ${inboundArrivedTrips.movementId} = ${movements.id}
-        AND ${inboundArrivedTrips.direction} = 'inbound'
-        AND ${inboundArrivedTrips.status} = 'arrived'
-        AND UPPER(TRIM(${inboundArrivedTrips.destination})) = UPPER(TRIM(${trucks.currentLoc}))
+      FROM ${trips}
+      WHERE ${trips.movementId} = ${movements.id}
+        AND ${trips.direction} = 'inbound'
+        AND ${trips.status} = 'arrived'
+        AND UPPER(TRIM(${trips.destination})) = UPPER(TRIM(${trucks.currentLoc}))
     )
     OR (
       NOT EXISTS (
         SELECT 1
-        FROM ${inboundArrivedTrips}
-        WHERE ${inboundArrivedTrips.movementId} = ${movements.id}
-          AND ${inboundArrivedTrips.direction} = 'inbound'
-          AND ${inboundArrivedTrips.status} = 'arrived'
+        FROM ${trips}
+        WHERE ${trips.movementId} = ${movements.id}
+          AND ${trips.direction} = 'inbound'
+          AND ${trips.status} = 'arrived'
       )
       AND EXISTS (
         SELECT 1
-        FROM ${outboundArrivedTrips}
-        WHERE ${outboundArrivedTrips.movementId} = ${movements.id}
-          AND ${outboundArrivedTrips.direction} = 'outbound'
-          AND ${outboundArrivedTrips.status} = 'arrived'
-          AND UPPER(TRIM(${outboundArrivedTrips.destination})) = UPPER(TRIM(${trucks.currentLoc}))
+        FROM ${trips}
+        WHERE ${trips.movementId} = ${movements.id}
+          AND ${trips.direction} = 'outbound'
+          AND ${trips.status} = 'arrived'
+          AND UPPER(TRIM(${trips.destination})) = UPPER(TRIM(${trucks.currentLoc}))
       )
     )
   )`;
+
   const atPlant = sql`UPPER(TRIM(${trucks.currentLoc})) = 'GASTECH PLANT'`;
   const atDestination = sql`(
     ${activeDestinationMatch}

@@ -1,54 +1,54 @@
 @import 'tailwindcss';
 
 :root {
-  --bg: #edf5ef;
-  --card: #fbfefc;
-  --surface: #f2f8f4;
-  --surface-strong: #e3f1e8;
-  --brand-soft: #dcefe3;
-  --accent: #a96014;
-  --accent-soft: #fff1d9;
-  --fg: #172a20;
-  --muted: #587064;
-  --border: #c9ded0;
-  --input-bg: #f7fbf8;
-  --input-border: #b9d1c1;
-  --ring: #16835d;
-  --destructive: #c24136;
-  --brand: #086345;
+  --bg: #f2f7fc;
+  --card: #ffffff;
+  --surface: #f6fafe;
+  --surface-strong: #e6f1fb;
+  --brand-soft: #e5f0ff;
+  --accent: #9a4d00;
+  --accent-soft: #fff1e3;
+  --fg: #172a3a;
+  --muted: #526779;
+  --border: #cbd8e5;
+  --input-bg: #f9fbfe;
+  --input-border: #aebfd0;
+  --ring: #005bbb;
+  --destructive: #b42318;
+  --brand: #005bbb;
   --brand-foreground: #ffffff;
-  --critical: #c24136;
-  --warning: #a96014;
-  --success: #15805d;
-  --info: #256b9d;
-  --neutral: #587064;
+  --critical: #b42318;
+  --warning: #8a4b08;
+  --success: #176b45;
+  --info: #005bbb;
+  --neutral: #475569;
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-lg: 14px;
 }
 
 .dark {
-  --bg: #0c1812;
-  --card: #13231a;
-  --surface: #192d21;
-  --surface-strong: #213b2b;
-  --brand-soft: #173a28;
-  --accent: #f2b85b;
-  --accent-soft: #3b2b16;
-  --fg: #e7f2e9;
-  --muted: #a4b9aa;
-  --border: #2c4936;
-  --input-bg: #101e16;
-  --input-border: #355542;
-  --ring: #61d39b;
-  --destructive: #f2786c;
-  --brand: #61d39b;
-  --brand-foreground: #092416;
-  --critical: #f2786c;
-  --warning: #f2b85b;
-  --success: #61d39b;
-  --info: #72bce9;
-  --neutral: #a4b9aa;
+  --bg: #0d1724;
+  --card: #132235;
+  --surface: #192b3d;
+  --surface-strong: #213a52;
+  --brand-soft: #173553;
+  --accent: #f3af68;
+  --accent-soft: #3a2919;
+  --fg: #eaf1f8;
+  --muted: #b1c2d3;
+  --border: #2e455b;
+  --input-bg: #101f30;
+  --input-border: #486078;
+  --ring: #70b9ff;
+  --destructive: #ff8178;
+  --brand: #70b9ff;
+  --brand-foreground: #071a2c;
+  --critical: #ff8178;
+  --warning: #f4c16b;
+  --success: #71d6a4;
+  --info: #76c0ff;
+  --neutral: #b1c2d3;
 }
 
 * {
@@ -92,9 +92,15 @@ select,
 textarea {
   font: inherit;
 }
+input,
+select,
+textarea {
+  color: var(--fg);
+}
 
 label {
   color: var(--brand);
+  font-weight: 600;
 }
 button,
 a,
@@ -125,6 +131,7 @@ summary:focus-visible {
 
 ::placeholder {
   opacity: 1;
+  color: var(--muted);
 }
 
 @media (prefers-reduced-motion: reduce) {
