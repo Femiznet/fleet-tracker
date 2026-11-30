@@ -28,10 +28,6 @@ psql "$DATABASE_URL" \
   --set ON_ERROR_STOP=1 \
   --file "$script_dir/seed-customers.sql"
 
-psql "$DATABASE_URL" \
-  --set ON_ERROR_STOP=1 \
-  --file "$script_dir/seed-skids.sql"
-
 if [[ "$seed_trucks" == true ]]; then
   : "${CRON_SECRET:?Set CRON_SECRET to seed trucks}"
   BASE_URL="${BASE_URL:-http://localhost:3000}"
