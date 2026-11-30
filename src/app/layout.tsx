@@ -1,5 +1,6 @@
 import { Inter } from 'next/font/google';
 import './global.css';
+import { AppShell } from '@/components/AppShell';
 import { ToastViewport } from '@/components/ToastViewport';
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-sans' });
@@ -12,7 +13,7 @@ export default function RootLayout({
   return (
     <html lang="en" className={inter.variable}>
       <body className="min-h-screen bg-[var(--bg)] text-[var(--fg)] antialiased">
-        {children}
+        <AppShell>{children}</AppShell>
         <ToastViewport />
       </body>
     </html>

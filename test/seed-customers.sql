@@ -9,8 +9,8 @@ INSERT INTO seed_customer_geofences (geofence_name, zone_type) VALUES
   ('QUANTUM', 'customer'),
   ('SUMAL', 'customer'),
   ('GASTECH PLANT', 'plant'),
-  ('TOLL GATE', 'customer'),
-  ('INTERCHANGE', 'customer'),
+  ('TOLL GATE', 'other'),
+  ('INTERCHANGE', 'other'),
   ('MTN IBADAN', 'customer'),
   ('JASON UTILITY', 'customer'),
   ('GOVT OFFICE', 'customer'),
@@ -20,7 +20,7 @@ INSERT INTO seed_customer_geofences (geofence_name, zone_type) VALUES
   ('NEFM', 'customer'),
   ('SIRUS', 'customer'),
   ('KARAMEH', 'customer'),
-  ('JASON JUNCTION', 'customer'),
+  ('JASON JUNCTION', 'other'),
   ('MBH LAGOS CUSTOMER', 'customer'),
   ('M R S', 'customer'),
   ('G Z I AGBARA', 'customer'),
@@ -31,7 +31,7 @@ INSERT INTO seed_customer_geofences (geofence_name, zone_type) VALUES
   ('PROAERO AGBARA', 'customer'),
   ('NIPCO CNG PLANT AJAOKUTA', 'customer'),
   ('ZEENAB OIL ILISHAN', 'customer'),
-  ('FAW WORKSHOP', 'customer'),
+  ('FAW WORKSHOP', 'service'),
   ('SINOMA TRAILER WORKSHOP', 'customer'),
   ('ALARO CITY LEKKI', 'customer'),
   ('ZETA GAS PLANT AJAOKUTA', 'customer'),
@@ -42,7 +42,7 @@ INSERT INTO seed_customer_geofences (geofence_name, zone_type) VALUES
   ('FOUANI', 'customer'),
   ('THLD - ABUJA', 'customer'),
   ('OGBOMOSHO', 'customer'),
-  ('OLOHUNWA PANEL SHOP', 'customer'),
+  ('OLOHUNWA PANEL SHOP', 'service'),
   ('ME', 'other');
 
 INSERT INTO geofence_zones (geofence_name, type)

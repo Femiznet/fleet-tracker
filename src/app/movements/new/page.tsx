@@ -4,7 +4,6 @@ import { Suspense, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Button } from '@base-ui/react/button';
 import { ArrowLeft } from 'lucide-react';
-import { FleetBrand } from '@/components/FleetBrand';
 import { MovementTypeSelect } from '@fleet/movements/components';
 import { MovementForm } from '@fleet/movements/components';
 import { listDispatchTrucksAction } from '@/actions/trucks';
@@ -211,11 +210,6 @@ function NewMovementPageContent() {
     <main className="min-h-screen px-4 py-6 text-[var(--fg)] sm:px-6 sm:py-10">
       <div className="mx-auto max-w-6xl">
         <header className="mb-7 flex flex-col gap-5 sm:flex-row sm:items-center sm:gap-6">
-          <FleetBrand />
-          <div
-            aria-hidden="true"
-            className="hidden h-12 w-px bg-[var(--border)] sm:block"
-          />
           <div className="min-w-0 flex-1">
             <p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--brand)]">
               Operations

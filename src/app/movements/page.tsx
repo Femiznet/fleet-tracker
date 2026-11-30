@@ -1,7 +1,6 @@
 import { Suspense } from 'react';
 import Link from 'next/link';
 import { Activity, History } from 'lucide-react';
-import { FleetBrand } from '@/components/FleetBrand';
 import { ActiveMovementsView } from './ActiveMovementsView';
 import { MovementHistoryView } from './MovementHistoryView';
 
@@ -35,11 +34,6 @@ async function MovementHub({
     <main className="min-h-screen px-4 py-6 text-[var(--fg)] sm:px-6 sm:py-10">
       <div className="mx-auto max-w-6xl">
         <header className="mb-7 flex flex-col gap-5 sm:flex-row sm:items-center sm:gap-6">
-          <FleetBrand />
-          <div
-            aria-hidden="true"
-            className="hidden h-12 w-px bg-[var(--border)] sm:block"
-          />
           <div className="min-w-0 flex-1">
             <p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--brand)]">
               Operations

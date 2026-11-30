@@ -2,6 +2,7 @@
 
 import { useState, type FocusEvent, type ReactNode } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import {
   ChevronLeft,
   ChevronRight,
@@ -34,7 +35,7 @@ function PrimaryNavigation({
   activeSection,
   compact,
 }: {
-  activeSection: ActiveSection;
+  activeSection: ActiveSection | undefined;
   compact: boolean;
 }) {
   return (
@@ -68,13 +69,15 @@ function PrimaryNavigation({
   );
 }
 
-export function AppShell({
-  activeSection,
-  children,
-}: {
-  activeSection: ActiveSection;
-  children: ReactNode;
-}) {
+export function AppShell({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const activeSection = navigationItems.find(
+    (item) =>
+      pathname === item.href ||
+      (item.href !== '/' && pathname.startsWith(`${item.href}/`)),
+  )?.id;
+  const [mobileMenuOpenAt, setMobileMenuOpenAt] = useState<string | null>(null);
+  const isMobileMenuOpen = mobileMenuOpenAt === pathname;
   const [isPinnedOpen, setIsPinnedOpen] = useState(true);
   const [isHovered, setIsHovered] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
@@ -162,7 +165,13 @@ export function AppShell({
       <div className="min-w-0 flex-1">
         <header className="sticky top-0 z-40 flex min-h-16 items-center justify-between gap-4 border-b border-[var(--border)] bg-[var(--bg)] px-4 py-2.5 sm:px-6 md:hidden">
           <FleetBrand />
-          <details className="relative">
+          <details
+            open={isMobileMenuOpen}
+            onToggle={(event) =>
+              setMobileMenuOpenAt(event.currentTarget.open ? pathname : null)
+            }
+            className="relative"
+          >
             <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-sm font-semibold shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)]">
               <Menu aria-hidden="true" size={18} />
               Menu
