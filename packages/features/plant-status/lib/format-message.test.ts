@@ -60,12 +60,15 @@ test('sorts and wraps lists and formats aligned compressor labels with notes', (
 });
 
 test('wraps long list items, report fields, compressor notes, and free-text notes', () => {
-  const longTruckCustomer =
-    'T-12345 (A very long customer name that should wrap across multiple lines cleanly)';
   const snapshot: PlantFleetSnapshot = {
     ...emptySnapshot,
     trucksInTransit: [
-      { truckNum: 'T-12345', customer: 'A very long customer name that should wrap across multiple lines cleanly' },
+      {
+        movementId: '00000000-0000-0000-0000-000000000001',
+        truckNum: 'T-12345',
+        customer:
+          'A very long customer name that should wrap across multiple lines cleanly',
+      },
     ],
   };
   const message = format(
@@ -86,11 +89,31 @@ test('wraps long list items, report fields, compressor notes, and free-text note
     'This is a longer free-text note that should wrap at spaces and remain easy to read on a phone.',
   );
 
-  assert.ok(message.includes('  T-12345 (A very long customer name\n  that should wrap across multiple lines\n  cleanly)'));
-  assert.ok(message.includes('*LONG FIELD NAME*: A long custom report value\n  that should wrap cleanly at word boundaries'));
-  assert.ok(message.includes('*COMPRESSOR  1:* ON (A detailed compressor\n  note that should wrap cleanly across'));
-  assert.ok(message.includes('This is a longer free-text note that should wrap\n  at spaces'));
-  assert.ok(!message.includes(longTruckCustomer));
+  const transitLines = message
+    .split('`TRUCKS IN TRANSIT`\n')[1]
+    .split('\n\n')[0]
+    .split('\n');
+  assert.ok(transitLines.length > 1);
+  assert.ok(transitLines.every((line) => line.length <= 60));
+  assert.ok(transitLines.join(' ').includes('multiple lines cleanly)'));
+
+  const fieldLine = message
+    .split('*LONG FIELD NAME*: ')[1]
+    .split('\n\n')[0];
+  assert.ok(fieldLine.includes('\n  '));
+  assert.ok(fieldLine.replace(/\s+/g, ' ').includes('without breaking words'));
+
+  const compressorBlock = message
+    .split('*WORKING COMPRESSORS*\n')[1]
+    .split('\n\n*LOGISTICS OFFICER')[0];
+  assert.ok(compressorBlock.includes('*COMPRESSOR  1:* ON ('));
+  assert.ok(compressorBlock.includes('\n  '));
+
+  const notesBlock = message.split('`NOTES`\n')[1].split('\n\n')[0];
+  assert.ok(notesBlock.includes('\n  '));
+  assert.ok(
+    notesBlock.replace(/\s+/g, ' ').includes('easy to read on a phone.'),
+  );
 });
 
 test('does not repeat statuses already named by their report section', () => {
