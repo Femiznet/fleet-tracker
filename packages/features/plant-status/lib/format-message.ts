@@ -85,6 +85,7 @@ export function formatPlantStatusMessage(
     '',
     `*INLET PRESSURE*: ${metrics.inletPressureBar ?? '-'} bar`,
     '',
+    '',
     `\`SKIDS LOADING AT\` ${metrics.loadingPressureBar ?? 190} BAR`,
     '',
     '*[Customer Skid]*:',
@@ -96,6 +97,7 @@ export function formatPlantStatusMessage(
     '*[On Hold]*:',
     formatWrappedList(snapshot.skidsOnHold),
     '',
+    '',
     '`SKIDS LOADED`',
     '',
     '*[Customer Skid]*:',
@@ -103,6 +105,7 @@ export function formatPlantStatusMessage(
     '',
     '*[Gastech Skid]*:',
     formatWrappedList(snapshot.skidsLoaded.gastech),
+    '',
     '',
     '`SKIDS EMPTY`',
     '',
@@ -112,14 +115,18 @@ export function formatPlantStatusMessage(
     '*[Gastech skid]*:',
     formatWrappedList(snapshot.skidsEmpty.gastech),
     '',
+    '',
     '`NEW LOADED SKIDS`',
     formatWrappedList(snapshot.newLoadedSkids),
+    '',
     '',
     '`TRUCKS ON GROUND`',
     formatWrappedList(snapshot.trucksOnGround),
     '',
+    '',
     '`STANDBY TRUCKS (NO DRIVERS)`',
     formatWrappedList(snapshot.standbyTrucks),
+    '',
     '',
     '`TRUCKS IN TRANSIT`',
     formatWrappedList(
@@ -135,6 +142,7 @@ export function formatPlantStatusMessage(
       ),
     ),
     '',
+    '',
     '`MAINTENANCE`',
     '',
     '*[SKIDS]*:',
@@ -143,7 +151,9 @@ export function formatPlantStatusMessage(
         formatSkidStatus(skid.skidNum, skid.state, [
           ...(skid.isForWashing ? ['Washing'] : []),
           ...(skid.isNew ? ['New'] : []),
-          `Maintenance${skid.maintenanceNote ? `: ${skid.maintenanceNote}` : ''}`,
+          ...(skid.maintenanceNote
+            ? [`Note: ${skid.maintenanceNote}`]
+            : []),
         ]),
       ),
     ),
@@ -152,15 +162,15 @@ export function formatPlantStatusMessage(
     formatWrappedList(
       snapshot.maintenance.trucks.map(
         (truck) =>
-          `${truck.truckNum} (Maintenance${truck.maintenanceNote ? `: ${truck.maintenanceNote}` : ''})`,
+          `${truck.truckNum}${truck.maintenanceNote ? ` (Note: ${truck.maintenanceNote})` : ''}`,
       ),
     ),
+    '',
     '',
     '`SKIDS FOR WASHING`',
     formatWrappedList(
       snapshot.skidsForWashing.map((skid) =>
         formatSkidStatus(skid.skidNum, skid.state, [
-          'Washing',
           ...(skid.isInMaintenance
             ? [
                 `Maintenance${skid.maintenanceNote ? `: ${skid.maintenanceNote}` : ''}`,
@@ -169,9 +179,10 @@ export function formatPlantStatusMessage(
         ]),
       ),
     ),
+    '',
 
     ...(notes?.trim() ? ['', '`NOTES`', notes.trim()] : []),
-    ...(extraLines.length ? ['', ...extraLines] : []),
+    '',
 
     '',
 
@@ -179,8 +190,10 @@ export function formatPlantStatusMessage(
     '',
     compressorLines,
     '',
+    '',
     '*LOGISTICS OFFICER ON DUTY*:',
     `\`${officersOnDuty.toUpperCase()}\``,
+    ...(extraLines.length ? ['', ...extraLines] : []),
   ]
     .join('\n')
     .trim();

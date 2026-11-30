@@ -26,6 +26,7 @@ next-env.d.ts
 .env*
 !.env.example
 *.pem
+/setup.md
 
 # Logs and operating-system files
 *.log

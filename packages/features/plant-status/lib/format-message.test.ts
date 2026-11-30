@@ -55,6 +55,61 @@ test('sorts and wraps lists and formats aligned compressor labels with notes', (
   assert.ok(!message.includes('"COMPRESSOR 1"'));
 });
 
+test('does not repeat statuses already named by their report section', () => {
+  const snapshot: PlantFleetSnapshot = {
+    ...emptySnapshot,
+    skidsOnHold: ['0000', '0001'],
+    skidsEmpty: {
+      customer: ['Yhh(21)', 'Olak(2104)'],
+      gastech: [],
+    },
+    newLoadedSkids: ['0003'],
+    maintenance: {
+      skids: [
+        {
+          skidNum: '0005',
+          state: 'loaded',
+          isForWashing: false,
+          isNew: false,
+          maintenanceNote: 'inspection',
+        },
+      ],
+      trucks: [{ truckNum: 'T-100', maintenanceNote: 'brakes' }],
+    },
+    skidsForWashing: [
+      {
+        skidNum: '0006',
+        state: 'empty',
+        isInMaintenance: false,
+        maintenanceNote: null,
+      },
+      {
+        skidNum: '0007',
+        state: 'loaded',
+        isInMaintenance: true,
+        maintenanceNote: 'inspection',
+      },
+    ],
+  };
+  const message = format({}, snapshot);
+
+  assert.ok(message.includes('*[On Hold]*:\n  0000, 0001'));
+  assert.ok(
+    message.includes('*[Customer Skid]*:\n  Olak(2104), Yhh(21)'),
+  );
+  assert.ok(message.includes('`NEW LOADED SKIDS`\n  0003'));
+  assert.ok(message.includes('*[SKIDS]*:\n  0005 (Loaded; Note: inspection)'));
+  assert.ok(!message.includes('0005 (Loaded; Maintenance)'));
+  assert.ok(message.includes('*[TRUCKS]*:\n  T-100 (Note: brakes)'));
+  assert.ok(!message.includes('T-100 (Maintenance'));
+  assert.ok(
+    message.includes(
+      '`SKIDS FOR WASHING`\n  0006 (Empty), 0007 (Loaded; Maintenance: inspection)',
+    ),
+  );
+  assert.ok(!message.includes('0006 (Empty; Washing)'));
+});
+
 test('groups custom report rows under optional headers without calculating totals', () => {
   const message = format({
     extraFields: [

@@ -38,6 +38,9 @@ import {
 import { updatePlantStatusTruckAction } from '@/actions/trucks';
 import { listDispatchSkidsAction } from '@/actions/skids';
 import type { PlantStatusMetrics } from '@fleet/database/schema';
+import {
+  formatPlantStatusMessage,
+} from '../../../packages/features/plant-status/lib/format-message';
 import type { PlantStatusSkidOption } from '@/actions/skids';
 import type { PlantStatusTruckOption } from '@/actions/trucks';
 import {
@@ -482,6 +485,9 @@ export default function PlantStatusClient({
   const customerNumberRef = useRef<HTMLInputElement>(null);
   const assetEditorDialogRef = useRef<HTMLDialogElement>(null);
   const assetSelectionVersion = useRef(0);
+  const compressorDetailsRef = useRef<HTMLDetailsElement>(null);
+  const extraFieldsDetailsRef = useRef<HTMLDetailsElement>(null);
+  const previewDetailsRef = useRef<HTMLDetailsElement>(null);
 
   const setErrorMessage = useCallback((message: string | null) => {
     if (message) useToastStore.getState().showToast('error', message);
@@ -509,6 +515,17 @@ export default function PlantStatusClient({
 
   function setReportDirty(value: boolean) {
     updateReportDraft({ reportDirty: value });
+  }
+
+  function closePlantStatusCards() {
+    for (const details of [
+      compressorDetailsRef.current,
+      extraFieldsDetailsRef.current,
+      previewDetailsRef.current,
+    ]) {
+      if (details) details.open = false;
+    }
+    setOpenAssetCategory(null);
   }
 
   function setCustomerName(value: string) {
@@ -871,7 +888,7 @@ export default function PlantStatusClient({
     markReportDirty();
   }
 
-  function buildMetrics(): PlantStatusMetrics {
+  const buildMetrics = useCallback((): PlantStatusMetrics => {
     const compressorRecord: Record<string, string> = {};
     for (const entry of compressors) {
       const state = entry.on ? 'ON' : 'OFF';
@@ -908,7 +925,27 @@ export default function PlantStatusClient({
       compressors: compressorRecord,
       extraFields: additionalValues,
     };
-  }
+  }, [compressors, extraEntries, metrics]);
+
+  const reportPreviewMessage = useMemo(
+    () =>
+      reportDirty
+        ? formatPlantStatusMessage(
+            officers,
+            buildMetrics(),
+            data.fleetSnapshot,
+            reportNotes,
+          )
+        : data.formattedMessage,
+    [
+      buildMetrics,
+      data.fleetSnapshot,
+      data.formattedMessage,
+      officers,
+      reportDirty,
+      reportNotes,
+    ],
+  );
 
   async function saveReport(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -978,6 +1015,7 @@ export default function PlantStatusClient({
           reportDirty: false,
         });
       }
+      closePlantStatusCards();
       setMessage('Plant report saved and preview refreshed.');
     } catch (error) {
       setErrorMessage(
@@ -1700,7 +1738,7 @@ export default function PlantStatusClient({
                 </p>
               ) : null}
               <pre className="max-h-[34rem] overflow-auto whitespace-pre-wrap rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3 text-[11px] leading-5 text-[var(--fg)] sm:p-4 sm:text-xs">
-                {data.formattedMessage}
+                {reportPreviewMessage}
               </pre>
             </div>
           </div>
@@ -2053,7 +2091,7 @@ export default function PlantStatusClient({
                       Current plant report
                     </h2>
                     <p className="mt-1 text-sm text-[var(--muted)]">
-                      One live status; saving refreshes the WhatsApp preview.
+                      Preview updates as you edit; save to publish it.
                     </p>
                   </div>
                   <button
@@ -2092,7 +2130,10 @@ export default function PlantStatusClient({
                     />
                   </div>
 
-                  <details className="mt-5 rounded-xl border border-[var(--border)]">
+                  <details
+                    ref={compressorDetailsRef}
+                    className="mt-5 rounded-xl border border-[var(--border)]"
+                  >
                     <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
                       <span>
                         <span className="block text-sm font-bold">
@@ -2187,7 +2228,10 @@ export default function PlantStatusClient({
                     </div>
                   </details>
 
-                  <details className="mt-5 rounded-xl border border-[var(--border)]">
+                  <details
+                    ref={extraFieldsDetailsRef}
+                    className="mt-5 rounded-xl border border-[var(--border)]"
+                  >
                     <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
                       <span>
                         <span className="block text-sm font-bold">
@@ -2467,7 +2511,10 @@ export default function PlantStatusClient({
                   </div>
                 </form>
 
-                <details className="mt-5 rounded-xl border border-[var(--border)]">
+                <details
+                  ref={previewDetailsRef}
+                  className="mt-5 rounded-xl border border-[var(--border)]"
+                >
                   <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
                     <span className="text-sm font-bold">WhatsApp preview</span>
                     <span className="text-xs text-[var(--muted)]">
@@ -2480,11 +2527,12 @@ export default function PlantStatusClient({
                     </div>
                     {reportDirty ? (
                       <p className="mb-2 text-xs text-amber-700 dark:text-amber-300">
-                        Save the report to update this preview.
+                        Preview includes unsaved changes; save the report to
+                        publish them.
                       </p>
                     ) : null}
                     <pre className="max-h-[34rem] overflow-auto whitespace-pre-wrap rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3 text-[11px] leading-5 text-[var(--fg)] sm:p-4 sm:text-xs">
-                      {data.formattedMessage}
+                      {reportPreviewMessage}
                     </pre>
                   </div>
                 </details>

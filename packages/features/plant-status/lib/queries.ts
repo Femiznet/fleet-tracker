@@ -22,6 +22,7 @@ import {
 } from '@fleet/database/schema';
 import { formatPlantStatusMessage } from './format-message';
 import { getLivePlantFleetSnapshot } from './snapshot';
+import { isPlantStatusTruckEligible } from './truck-eligibility';
 
 export async function getCurrentPlantStatus(): Promise<PlantStatusRecord | null> {
   const [status] = await db
@@ -168,7 +169,9 @@ export async function getPlantStatusDashboard(date?: string) {
     fleetSnapshot,
     plantSkids,
     maintenanceSkids,
-    plantTrucks,
+    plantTrucks: plantTrucks.filter((truck) =>
+      isPlantStatusTruckEligible(truck.truckNum),
+    ),
     customerSkidLoadings: currentCustomerLoadings,
     plantStatus: currentStatus,
     dailyDispatchSummary,

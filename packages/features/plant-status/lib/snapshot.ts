@@ -10,18 +10,11 @@ import {
   trucks,
   type PlantFleetSnapshot,
 } from '@fleet/database/schema';
+import { isPlantStatusTruckEligible } from './truck-eligibility';
 
-function skidStateLabel(state: string) {
-  if (state === 'on_hold') return 'On hold';
-  return state.charAt(0).toUpperCase() + state.slice(1);
-}
-
-function customerSkidLabel(
-  skidNum: string,
-  customerName: string,
-  state: string,
-) {
-  return `${skidNum} (${customerName}) - ${skidStateLabel(state)}`;
+function customerSkidLabel(skidNum: string, customerName: string) {
+  const name = customerName.trim();
+  return name ? `${name}(${skidNum})` : skidNum;
 }
 
 export async function getLivePlantFleetSnapshot(
@@ -113,11 +106,7 @@ export async function getLivePlantFleetSnapshot(
   };
 
   for (const loading of customerLoadings) {
-    const label = customerSkidLabel(
-      loading.skidNum,
-      loading.customerName,
-      loading.state,
-    );
+    const label = customerSkidLabel(loading.skidNum, loading.customerName);
     if (loading.state === 'on_hold') {
       snapshot.skidsOnHold.push(label);
     } else if (loading.state === 'loading') {
@@ -158,9 +147,9 @@ export async function getLivePlantFleetSnapshot(
     }
 
     if (skid.state === 'on_hold') {
-      snapshot.skidsOnHold.push(`${skid.skidNum} (On hold)`);
+      snapshot.skidsOnHold.push(skid.skidNum);
     } else if (skid.isNew && skid.state === 'loaded') {
-      snapshot.newLoadedSkids.push(`${skid.skidNum} (Loaded; New)`);
+      snapshot.newLoadedSkids.push(skid.skidNum);
     } else if (skid.state === 'loading') {
       snapshot.skidsLoading.gastech.push(skid.skidNum);
     } else if (skid.state === 'loaded') {
@@ -170,11 +159,15 @@ export async function getLivePlantFleetSnapshot(
     }
   }
 
+  const eligibleMovements = activeMovements.filter((movement) =>
+    isPlantStatusTruckEligible(movement.truckNum),
+  );
   const maintenanceTruckIds = new Set<string>();
   const activeTruckIds = new Set(
-    activeMovements.map((movement) => movement.truckId),
+    eligibleMovements.map((movement) => movement.truckId),
   );
   for (const truck of allTrucks) {
+    if (!isPlantStatusTruckEligible(truck.truckNum)) continue;
     if (truck.status !== 'maintenance' && activeTruckIds.has(truck.id)) {
       continue;
     }
@@ -196,7 +189,7 @@ export async function getLivePlantFleetSnapshot(
   }
 
   const movementByTruck = new Map<string, (typeof activeMovements)[number]>();
-  for (const movement of activeMovements) {
+  for (const movement of eligibleMovements) {
     if (maintenanceTruckIds.has(movement.truckId)) continue;
     const current = movementByTruck.get(movement.truckId);
     if (!current || movement.tripDirection === 'inbound') {
