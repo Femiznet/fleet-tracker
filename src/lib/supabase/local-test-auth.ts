@@ -19,7 +19,7 @@ type LocalTestAuthConfig = {
   email: string;
   password: string;
   secret: string;
-  allowedHost: string | null;
+  allowedHosts: string[];
   environment: 'development' | 'preview';
 };
 
@@ -40,8 +40,15 @@ function getLocalTestAuthConfig(): LocalTestAuthConfig | null {
   const email = process.env.LOCAL_TEST_AUTH_EMAIL?.trim().toLowerCase();
   const password = process.env.LOCAL_TEST_AUTH_PASSWORD;
   const secret = process.env.LOCAL_TEST_AUTH_SECRET;
-  const allowedHost =
+  const configuredAllowedHost =
     process.env.LOCAL_TEST_AUTH_ALLOWED_HOST?.trim().toLowerCase() || null;
+  const vercelDeploymentHost =
+    environment === 'preview'
+      ? process.env.VERCEL_URL?.trim().toLowerCase() || null
+      : null;
+  const allowedHosts = [configuredAllowedHost, vercelDeploymentHost].filter(
+    (value): value is string => value !== null,
+  );
 
   if (!email || !password || !secret) {
     throw new Error(
@@ -54,22 +61,23 @@ function getLocalTestAuthConfig(): LocalTestAuthConfig | null {
   if (secret.length < 32) {
     throw new Error('LOCAL_TEST_AUTH_SECRET must be at least 32 characters');
   }
-  if (
-    allowedHost &&
-    (normalizeHost(allowedHost) !== allowedHost ||
-      isLoopbackHostname(allowedHost))
-  ) {
-    throw new Error(
-      'LOCAL_TEST_AUTH_ALLOWED_HOST must be a hostname without a scheme or port',
-    );
+  for (const allowedHost of allowedHosts) {
+    if (
+      normalizeHost(allowedHost) !== allowedHost ||
+      isLoopbackHostname(allowedHost)
+    ) {
+      throw new Error(
+        'Test auth allowed hosts must be hostnames without a scheme or port',
+      );
+    }
   }
-  if (environment === 'preview' && !allowedHost) {
+  if (environment === 'preview' && allowedHosts.length === 0) {
     throw new Error(
-      'LOCAL_TEST_AUTH_ALLOWED_HOST must be set to the exact Vercel Preview hostname',
+      'Vercel Preview test authentication requires VERCEL_URL or LOCAL_TEST_AUTH_ALLOWED_HOST',
     );
   }
 
-  return { email, password, secret, allowedHost, environment };
+  return { email, password, secret, allowedHosts, environment };
 }
 
 function normalizeHost(host: string | null): string | null {
@@ -125,10 +133,11 @@ export function isLocalTestAuthRequest(
   }
 
   return Boolean(
-    config.allowedHost &&
-    validHostnames.some((value) => value === config.allowedHost) &&
+    config.allowedHosts.length > 0 &&
+    validHostnames.some((value) => config.allowedHosts.includes(value)) &&
     validHostnames.every(
-      (value) => value === config.allowedHost || isLoopbackHostname(value),
+      (value) =>
+        config.allowedHosts.includes(value) || isLoopbackHostname(value),
     ),
   );
 }

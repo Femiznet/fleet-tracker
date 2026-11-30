@@ -236,10 +236,11 @@ Supabase account can access the app.
 For testing without Supabase accounts, `LOCAL_TEST_AUTH_ENABLED` can enable a
 temporary login locally or in a Vercel Preview deployment. It requires a
 password of at least 12 characters and a random signing secret of at least 32
-characters. In Vercel, configure these variables for **Preview only** and set
-`LOCAL_TEST_AUTH_ALLOWED_HOST` to the exact Preview hostname (without
-`https://` or a port). Add the test email to `ADMIN_EMAILS` only if testing
-admin controls. This login is rejected in Production.
+characters. In Vercel, configure these variables for **Preview only**; the
+login is restricted to that deployment's exact `VERCEL_URL`. For local tunnel
+testing, set `LOCAL_TEST_AUTH_ALLOWED_HOST` to the exact tunnel hostname.
+Add the test email to `ADMIN_EMAILS` only if testing admin controls. This login
+is rejected in Production.
 
 ## Data model
 
