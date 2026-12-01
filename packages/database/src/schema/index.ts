@@ -24,6 +24,10 @@ export {
   type CustomerType,
 } from './customers';
 export {
+  arrivalNotifications,
+  arrivalNotificationDismissals,
+} from './arrival-notifications';
+export {
   customerSkidLoadings,
   type CustomerSkidLoading,
   type NewCustomerSkidLoading,

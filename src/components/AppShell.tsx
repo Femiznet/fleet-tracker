@@ -9,24 +9,56 @@ import {
   Home as HomeIcon,
   LogOut,
   MapPinned,
-  Menu,
+  MoreHorizontal,
   PackagePlus,
   Settings2,
-  X,
 } from 'lucide-react';
 import { FleetBrand } from './FleetBrand';
+import { NotificationCenter } from './NotificationCenter';
 import { signOutAction } from '@/actions/auth';
 
 const navigationItems = [
   { id: 'home', label: 'Home', href: '/', icon: HomeIcon },
-  { id: 'movements', label: 'Movements', href: '/movements', icon: ClipboardList },
-  { id: 'tracking', label: 'Fleet tracking', href: '/tracking', icon: MapPinned },
-  { id: 'registration', label: 'Registration', href: '/register', icon: PackagePlus },
-  { id: 'plant-status', label: 'Plant status', href: '/plant-status', icon: Factory },
-  { id: 'cron-settings', label: 'Cron controls', href: '/admin/cron', icon: Settings2 },
+  {
+    id: 'movements',
+    label: 'Movements',
+    href: '/movements',
+    icon: ClipboardList,
+  },
+  {
+    id: 'tracking',
+    label: 'Fleet tracking',
+    href: '/tracking',
+    icon: MapPinned,
+  },
+  {
+    id: 'registration',
+    label: 'Registration',
+    href: '/register',
+    icon: PackagePlus,
+  },
+  {
+    id: 'plant-status',
+    label: 'Plant status',
+    href: '/plant-status',
+    icon: Factory,
+  },
+  {
+    id: 'cron-settings',
+    label: 'Cron controls',
+    href: '/admin/cron',
+    icon: Settings2,
+  },
 ] as const;
 
 type ActiveSection = (typeof navigationItems)[number]['id'];
+const mobileNavigationItems = [
+  navigationItems[0],
+  navigationItems[1],
+  navigationItems[2],
+  navigationItems[4],
+] as const;
+const moreNavigationItems = [navigationItems[3], navigationItems[5]] as const;
 
 function PrimaryNavigation({
   activeSection,
@@ -62,9 +94,90 @@ function PrimaryNavigation({
   );
 }
 
+function MobileNavigation({
+  activeSection,
+}: {
+  activeSection: ActiveSection | undefined;
+}) {
+  const [isMoreOpen, setIsMoreOpen] = useState(false);
+  const isMoreActive = moreNavigationItems.some(
+    (item) => item.id === activeSection,
+  );
+
+  return (
+    <nav
+      aria-label="Mobile navigation"
+      className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-[var(--border)] bg-[var(--card)]/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgb(23_42_58/0.08)] backdrop-blur md:hidden"
+    >
+      {mobileNavigationItems.map((item) => {
+        const Icon = item.icon;
+        const isActive = item.id === activeSection;
+
+        return (
+          <Link
+            key={item.id}
+            href={item.href}
+            aria-current={isActive ? 'page' : undefined}
+            className={`flex min-h-14 flex-col items-center justify-center gap-1 px-1 py-2 text-[10px] font-semibold leading-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)] ${
+              isActive ? 'text-[var(--brand)]' : 'text-[var(--muted)]'
+            }`}
+          >
+            <Icon aria-hidden="true" size={19} />
+            <span>
+              {item.label === 'Fleet tracking' ? 'Tracking' : item.label}
+            </span>
+          </Link>
+        );
+      })}
+
+      <div className="relative flex min-w-0 items-center justify-center">
+        {isMoreOpen ? (
+          <nav
+            aria-label="More navigation"
+            className="absolute bottom-full right-2 mb-2 grid w-56 gap-1 rounded-2xl border border-[var(--border)] bg-[var(--card)] p-2 shadow-xl"
+          >
+            {moreNavigationItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = item.id === activeSection;
+
+              return (
+                <Link
+                  key={item.id}
+                  href={item.href}
+                  aria-current={isActive ? 'page' : undefined}
+                  onClick={() => setIsMoreOpen(false)}
+                  className={`flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold ${
+                    isActive
+                      ? 'bg-[var(--brand-soft)] text-[var(--brand)]'
+                      : 'text-[var(--muted)] hover:bg-[var(--surface)] hover:text-[var(--fg)]'
+                  }`}
+                >
+                  <Icon aria-hidden="true" size={18} />
+                  {item.label}
+                </Link>
+              );
+            })}
+          </nav>
+        ) : null}
+        <button
+          type="button"
+          aria-expanded={isMoreOpen}
+          aria-label="More navigation"
+          onClick={() => setIsMoreOpen((open) => !open)}
+          className={`flex min-h-14 w-full flex-col items-center justify-center gap-1 px-1 py-2 text-[10px] font-semibold leading-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)] ${
+            isMoreActive ? 'text-[var(--brand)]' : 'text-[var(--muted)]'
+          }`}
+        >
+          <MoreHorizontal aria-hidden="true" size={19} />
+          <span>More</span>
+        </button>
+      </div>
+    </nav>
+  );
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const isAuthPage =
     pathname === '/login' ||
     pathname === '/set-password' ||
@@ -91,7 +204,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           Fleet operations
         </p>
         <form action={signOutAction} className="mt-3">
-          <button className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-semibold text-[var(--muted)] transition hover:bg-[var(--bg)] hover:text-[var(--fg)]" type="submit">
+          <button
+            className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-semibold text-[var(--muted)] transition hover:bg-[var(--bg)] hover:text-[var(--fg)]"
+            type="submit"
+          >
             <LogOut aria-hidden="true" size={18} />
             Sign out
           </button>
@@ -99,40 +215,28 @@ export function AppShell({ children }: { children: ReactNode }) {
       </aside>
 
       <div className="w-full min-w-0 max-w-full flex-1 overflow-x-clip md:ml-64 md:w-[calc(100%-16rem)]">
-        <header className="sticky top-0 z-40 flex min-h-16 w-full min-w-0 items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 sm:gap-4 sm:px-6 md:hidden">
-          <div className="min-w-0 flex-1 overflow-hidden">
+        <header className="sticky top-0 z-40 flex min-h-14 w-full min-w-0 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--bg)]/95 px-3 py-2 shadow-sm backdrop-blur sm:px-6 md:justify-end">
+          <div className="min-w-0 flex-1 md:hidden">
             <FleetBrand />
           </div>
-          <button
-            type="button"
-            aria-expanded={isMobileMenuOpen}
-            aria-controls="mobile-primary-navigation"
-            onClick={() => setIsMobileMenuOpen((open) => !open)}
-            className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 text-sm font-semibold shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
-          >
-            {isMobileMenuOpen ? <X aria-hidden="true" size={18} /> : <Menu aria-hidden="true" size={18} />}
-            <span>{isMobileMenuOpen ? 'Close' : 'Menu'}</span>
-          </button>
-          {isMobileMenuOpen ? (
-            <div
-              id="mobile-primary-navigation"
-              className="absolute left-3 right-3 top-full z-50 mt-2 max-h-[calc(100dvh-5rem)] w-auto max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--card)] p-2 shadow-xl"
-            >
-              <PrimaryNavigation
-                activeSection={activeSection}
-                onNavigate={() => setIsMobileMenuOpen(false)}
-              />
-              <form action={signOutAction} className="mt-2 border-t border-[var(--border)] pt-2">
-                <button className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-semibold text-[var(--muted)] hover:bg-[var(--bg)] hover:text-[var(--fg)]" type="submit">
-                  <LogOut aria-hidden="true" size={18} />
-                  Sign out
-                </button>
-              </form>
-            </div>
-          ) : null}
+          <div className="ml-auto flex items-center gap-2">
+            <NotificationCenter />
+            <form action={signOutAction} className="md:hidden">
+              <button
+                aria-label="Sign out"
+                className="grid size-11 place-items-center rounded-xl border border-[var(--border)] bg-[var(--card)] text-[var(--muted)] shadow-sm hover:text-[var(--fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                type="submit"
+              >
+                <LogOut aria-hidden="true" size={18} />
+              </button>
+            </form>
+          </div>
         </header>
-        <div className="w-full min-w-0 max-w-full">{children}</div>
+        <div className="w-full min-w-0 max-w-full pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0">
+          {children}
+        </div>
       </div>
+      <MobileNavigation key={pathname} activeSection={activeSection} />
     </div>
   );
 }
