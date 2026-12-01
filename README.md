@@ -346,7 +346,10 @@ requires appropriate customer and plant geofence records to be present.
 
 Custom PostgreSQL functions are maintained in `db-functions/`; the
 `scripts/append-functions.ts` script appends them to the generated migration.
-Do not run `pnpm db:reset` against a database whose data must be retained.
+`pnpm db:reset` selects `DEV_DATABASE_URL` only when `MODE=dev`; otherwise it
+selects `DATABASE_URL`. It drops the selected database's `public` schema and
+regenerates local migration files, so confirm the mode and target before
+running it. Do not use it against a database whose data must be retained.
 
 ## Vercel deployment
 
