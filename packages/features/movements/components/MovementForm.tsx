@@ -531,10 +531,7 @@ export function MovementForm({
     return comingSoonPanel(type.label);
   }
 
-  const eligibleTrucks = form.trackingLive
-    ? trucks.filter((truck) => truck.isAtPlant)
-    : trucks;
-  const truckOptions = eligibleTrucks.map((t) => ({
+  const truckOptions = trucks.map((t) => ({
     id: t.id,
     label: t.truckNum,
   }));
@@ -566,11 +563,9 @@ export function MovementForm({
 
     const errors: MovementFieldErrors = {};
     if (!truckOptions.some((truck) => truck.id === form.truckId)) {
-      errors.truckId = form.trackingLive
-        ? 'For live tracking, choose a truck at the plant.'
-        : 'Choose a truck.';
+      errors.truckId = 'Choose a truck.';
     }
-    if (!form.customerId) errors.customerId = 'Choose a customer.';
+    if (!form.customerId) errors.customerId = 'Choose a destination.';
     if (!form.skidId) errors.skidId = 'Choose a skid to send out.';
 
     if (Object.keys(errors).length > 0) {
@@ -630,8 +625,8 @@ export function MovementForm({
           Dispatch details
         </h2>
         <p className="mt-1 text-sm text-[var(--muted)]">
-          Choose a truck, customer, and skid. Then choose live or manual
-          tracking.
+          Choose a truck, destination, and skid. The origin is automatically set
+          to GASTECH PLANT. Then choose live or manual tracking.
         </p>
       </div>
       {hydrationError && (
@@ -659,13 +654,13 @@ export function MovementForm({
           />
           <AutocompleteField
             id="customerId"
-            label="Customer"
+            label="Destination"
             options={customerOptions}
             valueId={form.customerId}
             onChange={(id) => updateField('customerId', id)}
             query={form.customerQuery}
             onQueryChange={(query) => updateField('customerQuery', query)}
-            placeholder="Choose customer"
+            placeholder="Choose destination"
             required
             error={fieldErrors.customerId}
           />
@@ -698,14 +693,6 @@ export function MovementForm({
                 updateForm((previous) => ({
                   ...previous,
                   trackingLive: checked,
-                  truckId:
-                    checked &&
-                    !trucks.some(
-                      (truck) =>
-                        truck.id === previous.truckId && truck.isAtPlant,
-                    )
-                      ? ''
-                      : previous.truckId,
                 }))
               }
               aria-label="Live tracking"

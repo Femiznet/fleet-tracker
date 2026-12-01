@@ -63,13 +63,11 @@ BEGIN
   END IF;
 
   IF p_tracking_mode = 'live' THEN
-    IF v_truck_gps_loc IS NULL OR NOT EXISTS (
-      SELECT 1
-      FROM geofence_zones
-      WHERE type = 'plant'
-        AND UPPER(TRIM(geofence_name)) = UPPER(TRIM(v_truck_gps_loc))
-    ) THEN
-      RAISE EXCEPTION 'Truck GPS must be at a geofence classified as a plant for live tracking (Current GPS location: %)', v_truck_gps_loc;
+    IF v_truck_gps_loc IS NULL
+      OR TRIM(v_truck_gps_loc) = ''
+      OR UPPER(TRIM(v_truck_gps_loc)) = 'PENDING'
+    THEN
+      RAISE EXCEPTION 'Truck GPS location is not available for live tracking (Current GPS location: %)', v_truck_gps_loc;
     END IF;
 
     v_truck_loc := v_truck_gps_loc;
@@ -166,7 +164,7 @@ BEGIN
     v_movement_id,
     'in_transit',
     'outbound',
-    v_truck_loc,
+    'GASTECH PLANT',
     COALESCE(v_customer_geofence, 'CUSTOMER SITE'),
     v_skid_loc,
     FALSE
