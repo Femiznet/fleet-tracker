@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { cookies, headers } from 'next/headers';
 import { z } from 'zod';
+import { connection } from 'next/server';
 
 const COOKIE_NAME = 'fleet_local_test_session';
 const SESSION_TTL_SECONDS = 4 * 60 * 60;
@@ -155,11 +156,12 @@ function safeEqual(left: string, right: string): boolean {
   );
 }
 
-export function verifyLocalTestSession(
+export async function verifyLocalTestSession(
   token: string | undefined,
   host: string | null,
   forwardedHost: string | null,
-): LocalTestUser | null {
+): Promise<LocalTestUser | null> {
+  await connection();
   if (!isLocalTestAuthRequest(host, forwardedHost) || !token) return null;
 
   const config = getLocalTestAuthConfig();
@@ -194,7 +196,7 @@ export function verifyLocalTestSession(
 export async function getLocalTestUser(): Promise<LocalTestUser | null> {
   const requestHeaders = await headers();
   const cookieStore = await cookies();
-  return verifyLocalTestSession(
+  return await verifyLocalTestSession(
     cookieStore.get(COOKIE_NAME)?.value,
     requestHeaders.get('host'),
     requestHeaders.get('x-forwarded-host'),

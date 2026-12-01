@@ -22,7 +22,7 @@ export async function proxy(request: NextRequest) {
   const host = request.headers.get('host');
   const forwardedHost = request.headers.get('x-forwarded-host');
   if (isLocalTestAuthRequest(host, forwardedHost)) {
-    const localUser = verifyLocalTestSession(
+    const localUser = await verifyLocalTestSession(
       request.cookies.get('fleet_local_test_session')?.value,
       host,
       forwardedHost,
