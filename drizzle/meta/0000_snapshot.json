@@ -1,5 +1,5 @@
 {
-  "id": "d630b4d3-6317-4f4e-8202-38e3927aea04",
+  "id": "061417d8-7fa3-45dc-9508-3091c2c75f7d",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -52,6 +52,46 @@
           "primaryKey": false,
           "notNull": false,
           "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.cron_jobs": {
+      "name": "cron_jobs",
+      "schema": "",
+      "columns": {
+        "name": {
+          "name": "name",
+          "type": "cron_job_name",
+          "typeSchema": "public",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "enabled": {
+          "name": "enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},
@@ -1293,6 +1333,14 @@
     }
   },
   "enums": {
+    "public.cron_job_name": {
+      "name": "cron_job_name",
+      "schema": "public",
+      "values": [
+        "sync-locations",
+        "process-messages"
+      ]
+    },
     "public.customer_skid_loading_state": {
       "name": "customer_skid_loading_state",
       "schema": "public",

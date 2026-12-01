@@ -22,13 +22,13 @@ if (( $# > 0 )); then
   exit 2
 fi
 
-: "${DATABASE_URL:?Set DATABASE_URL to a dedicated disposable test database}"
+: "${DEV_DATABASE_URL:?Set DEV_DATABASE_URL to a dedicated disposable test database}"
 
-psql "$DATABASE_URL" \
+psql "$DEV_DATABASE_URL" \
   --set ON_ERROR_STOP=1 \
   --file "$script_dir/seed-customers.sql"
 
-psql "$DATABASE_URL" \
+psql "$DEV_DATABASE_URL" \
   --set ON_ERROR_STOP=1 \
   --file "$script_dir/seed-skids.sql"
 

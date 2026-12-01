@@ -15,8 +15,8 @@ else
 fi
 
 # 2. Check if DATABASE_URL is defined
-if [ -z "$DATABASE_URL" ]; then
-  echo "❌ Error: DATABASE_URL is not set in your .env.local file!"
+if [ -z "$DEV_DATABASE_URL" ]; then
+  echo "❌ Error: DEV_DATABASE_URL is not set in your .env.local file!"
   exit 1
 fi
 
@@ -26,7 +26,7 @@ rm -rf drizzle/
 
 # 4. Clear the PostgreSQL database schema
 echo "💥 Wiping the PostgreSQL public schema..."
-psql "$DATABASE_URL" -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public; GRANT ALL ON SCHEMA public TO public;"
+psql "$DEV_DATABASE_URL" -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public; GRANT ALL ON SCHEMA public TO public;"
 
 # 5. Generate and apply a clean, fresh Drizzle state
 echo "🏗️  Generating fresh Drizzle migration snapshots and 🧩 Appending custom database functions..."
