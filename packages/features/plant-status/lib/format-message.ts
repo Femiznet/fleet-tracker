@@ -197,7 +197,7 @@ export function formatPlantStatusMessage(
         formatSkidStatus(skid.skidNum, skid.state, [
           ...(skid.isForWashing ? ['Washing'] : []),
           ...(skid.isNew ? ['New'] : []),
-          ...(skid.maintenanceNote ? [`Note: ${skid.maintenanceNote}`] : []),
+          ...(skid.maintenanceNote ? [`${skid.maintenanceNote}`] : []),
         ]),
       ),
     ),
