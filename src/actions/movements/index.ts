@@ -1,10 +1,13 @@
 'use server';
 
+import { and, asc, isNotNull, ne, sql } from 'drizzle-orm';
 import {
   invalidActionInput,
   type ActionResult,
   unavailableAction,
 } from '@/actions/action-result';
+import { db } from '@fleet/database';
+import { geofenceZones } from '@fleet/database/schema';
 import {
   cancelMovement,
   cancelTrip,
@@ -89,6 +92,38 @@ export async function listActiveMovementsAction(
 
   return runMovementQuery('Failed to fetch active movements', () =>
     listActiveMovements(parsed.data),
+  );
+}
+
+export async function listReturnOriginGeofencesAction(): Promise<
+  ActionResult<{ id: string; name: string }[]>
+> {
+  if (!movementsFeatureAvailable) {
+    return unavailableAction(movementsFeatureUnavailableResponse);
+  }
+
+  return runMovementQuery(
+    'Failed to fetch return origin geofences',
+    async () => {
+      const rows = await db
+        .select({
+          id: geofenceZones.id,
+          name: geofenceZones.geofenceName,
+        })
+        .from(geofenceZones)
+        .where(
+          and(
+            isNotNull(geofenceZones.geofenceName),
+            ne(geofenceZones.type, 'plant'),
+            sql`TRIM(${geofenceZones.geofenceName}) <> ''`,
+          ),
+        )
+        .orderBy(asc(geofenceZones.geofenceName));
+
+      return rows.flatMap(({ id, name }) =>
+        name?.trim() ? [{ id, name: name.trim() }] : [],
+      );
+    },
   );
 }
 

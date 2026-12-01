@@ -6,6 +6,7 @@ import { Button } from '@base-ui/react/button';
 import { ArrowLeft } from 'lucide-react';
 import { MovementTypeSelect } from '@fleet/movements/components';
 import { MovementForm } from '@fleet/movements/components';
+import { listReturnOriginGeofencesAction } from '@/actions/movements';
 import { listDispatchTrucksAction } from '@/actions/trucks';
 import { listDispatchSkidsAction } from '@/actions/skids';
 import { listCustomersByGeofenceTypeAction } from '@/actions/customers';
@@ -102,6 +103,12 @@ function NewMovementPageContent() {
     [],
   );
   const [skids, setSkids] = useState<{ id: string; skidNum: string }[]>([]);
+  const [returnOriginGeofences, setReturnOriginGeofences] = useState<
+    { id: string; name: string }[]
+  >([]);
+  const [returnOriginGeofencesError, setReturnOriginGeofencesError] = useState<
+    string | null
+  >(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -110,9 +117,13 @@ function NewMovementPageContent() {
     let mounted = true;
     async function load() {
       setLoadError(null);
+      setReturnOriginGeofencesError(null);
 
       if (type.value === 'pickup') {
-        const result = await listDispatchTrucksAction();
+        const [result, geofencesResult] = await Promise.all([
+          listDispatchTrucksAction(),
+          listReturnOriginGeofencesAction(),
+        ]);
         if (!mounted) return;
         if (!result.success) {
           setTrucks([]);
@@ -123,6 +134,12 @@ function NewMovementPageContent() {
           return;
         }
 
+        if (geofencesResult.success) {
+          setReturnOriginGeofences(geofencesResult.data);
+        } else {
+          setReturnOriginGeofences([]);
+          setReturnOriginGeofencesError(geofencesResult.error.error);
+        }
         setTrucks(
           result.data.map((truck) => ({
             id: truck.id,
@@ -142,6 +159,7 @@ function NewMovementPageContent() {
         setTrucks([]);
         setCustomers([]);
         setSkids([]);
+        setReturnOriginGeofences([]);
         setLoading(false);
         return;
       }
@@ -282,6 +300,8 @@ function NewMovementPageContent() {
               trucks={trucks}
               customers={customers}
               skids={skids}
+              returnOriginGeofences={returnOriginGeofences}
+              returnOriginGeofencesError={returnOriginGeofencesError}
               initialSkidId={preselectedSkidId}
             />
           )}

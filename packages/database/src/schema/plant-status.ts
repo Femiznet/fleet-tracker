@@ -63,7 +63,7 @@ export interface PlantFleetSnapshot {
   returningTrucks: {
     movementId: string;
     truckNum: string;
-    customer: string;
+    returningFrom: string | null;
   }[];
   maintenance: {
     skids: {

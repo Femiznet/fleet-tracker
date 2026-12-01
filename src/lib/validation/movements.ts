@@ -49,6 +49,7 @@ export const createPickupRequestSchema = z
     skidIdIn: uuidSchema.nullable().optional(),
     note: noteSchema,
     forceOverride: z.boolean().default(false),
+    returningFromGeofenceId: uuidSchema.nullable().optional(),
   })
   .strict();
 

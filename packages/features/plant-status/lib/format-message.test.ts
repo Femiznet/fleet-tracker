@@ -79,7 +79,7 @@ test('wraps long list items, report fields, compressor notes, and free-text note
       {
         movementId: '00000000-0000-0000-0000-000000000003',
         truckNum: 'T-88888',
-        customer: 'RETURN CUSTOMER',
+        returningFrom: 'RETURN CUSTOMER',
       },
     ],
   };
@@ -108,7 +108,10 @@ test('wraps long list items, report fields, compressor notes, and free-text note
   assert.ok(transitLines.length > 1);
   assert.ok(transitLines.every((line) => line.length <= 60));
   assert.ok(transitLines.join(' ').includes('multiple lines cleanly)'));
-  assert.equal(transitLines.filter((line) => line.startsWith('  T-')).length, 2);
+  assert.equal(
+    transitLines.filter((line) => line.startsWith('  T-')).length,
+    2,
+  );
   assert.ok(transitLines.some((line) => line.startsWith('  T-99999')));
 
   const returningLines = message
@@ -117,9 +120,7 @@ test('wraps long list items, report fields, compressor notes, and free-text note
     .split('\n');
   assert.deepEqual(returningLines, ['  T-88888 (RETURN CUSTOMER)']);
 
-  const fieldLine = message
-    .split('*LONG FIELD NAME*: ')[1]
-    .split('\n\n')[0];
+  const fieldLine = message.split('*LONG FIELD NAME*: ')[1].split('\n\n')[0];
   assert.ok(fieldLine.includes('\n  '));
   assert.ok(fieldLine.replace(/\s+/g, ' ').includes('without breaking words'));
 
@@ -134,6 +135,27 @@ test('wraps long list items, report fields, compressor notes, and free-text note
   assert.ok(
     notesBlock.replace(/\s+/g, ' ').includes('easy to read on a phone.'),
   );
+});
+
+test('omits an unset origin from returning truck lines', () => {
+  const snapshot: PlantFleetSnapshot = {
+    ...emptySnapshot,
+    returningTrucks: [
+      {
+        movementId: '00000000-0000-0000-0000-000000000004',
+        truckNum: 'T-77777',
+        returningFrom: null,
+      },
+    ],
+  };
+  const message = format({}, snapshot);
+  const returningLines = message
+    .split('`RETURNING TRUCKS`\n')[1]
+    .split('\n\n')[0]
+    .split('\n');
+
+  assert.deepEqual(returningLines, ['  T-77777']);
+  assert.ok(!returningLines.some((line) => /unknown/i.test(line)));
 });
 
 test('does not repeat statuses already named by their report section', () => {

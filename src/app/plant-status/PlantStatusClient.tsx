@@ -777,7 +777,7 @@ export default function PlantStatusClient({
           (truck) =>
             !query ||
             truck.truckNum.toLowerCase().includes(query) ||
-            truck.customer.toLowerCase().includes(query),
+            truck.returningFrom?.toLowerCase().includes(query),
         )
         .map((item) => ({
           kind: 'returning' as const,
@@ -2627,7 +2627,9 @@ export default function PlantStatusClient({
                                 details = `Truck in transit · ${row.item.customer}`;
                                 break;
                               case 'returning':
-                                details = `Returning truck · ${row.item.customer}`;
+                                details = row.item.returningFrom
+                                  ? `Returning truck · ${row.item.returningFrom}`
+                                  : 'Returning truck';
                                 break;
                             }
 
@@ -3093,9 +3095,11 @@ export default function PlantStatusClient({
                             <span className="font-semibold">
                               {truck.truckNum}
                             </span>
-                            <span className="text-xs text-[var(--muted)]">
-                              {truck.customer}
-                            </span>
+                            {truck.returningFrom ? (
+                              <span className="text-xs text-[var(--muted)]">
+                                {truck.returningFrom}
+                              </span>
+                            ) : null}
                           </Link>
                         </li>
                       ))}

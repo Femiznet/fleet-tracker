@@ -19,9 +19,7 @@ function wrapText(
     let line = firstLineIndent;
 
     for (const word of words) {
-      const candidate = line.trim()
-        ? `${line} ${word}`
-        : `${line}${word}`;
+      const candidate = line.trim() ? `${line} ${word}` : `${line}${word}`;
 
       if (line.trim() && candidate.length > width) {
         lines.push(line);
@@ -93,9 +91,7 @@ function formatReportFields(fields: ReportField[]) {
       previousHeader = header;
     }
 
-    lines.push(
-      ...wrapText(`*${field.name.toUpperCase()}*: ${field.value}`),
-    );
+    lines.push(...wrapText(`*${field.name.toUpperCase()}*: ${field.value}`));
   }
 
   return lines;
@@ -185,8 +181,10 @@ export function formatPlantStatusMessage(
     '',
     '`RETURNING TRUCKS`',
     formatWrappedEntries(
-      snapshot.returningTrucks.map(
-        (truck) => `${truck.truckNum} (${truck.customer})`,
+      snapshot.returningTrucks.map((truck) =>
+        truck.returningFrom
+          ? `${truck.truckNum} (${truck.returningFrom})`
+          : truck.truckNum,
       ),
     ),
     '',
@@ -227,9 +225,7 @@ export function formatPlantStatusMessage(
     ),
     '',
 
-    ...(notes?.trim()
-      ? ['', '`NOTES`', ...wrapText(notes.trim())]
-      : []),
+    ...(notes?.trim() ? ['', '`NOTES`', ...wrapText(notes.trim())] : []),
     '',
     ...(extraLines.length ? ['', ...extraLines] : []),
     '',

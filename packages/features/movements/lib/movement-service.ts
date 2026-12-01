@@ -47,6 +47,7 @@ export interface CreatePickupInput {
   skidIdIn?: string | null;
   note?: string | null;
   forceOverride?: boolean;
+  returningFromGeofenceId?: string | null;
 }
 
 export type skidInState = 'empty' | 'loaded';
@@ -473,7 +474,7 @@ export async function switchDispatchTrackingMode(input: {
   }
 }
 
-/** Create a return-to-plant movement from a truck's current location. */
+/** Create a return movement with an optional geofence origin override. */
 export async function createPickup(input: CreatePickupInput): Promise<string> {
   try {
     const result = await db.execute<{ movement_id: string }>(sql`
@@ -482,7 +483,8 @@ export async function createPickup(input: CreatePickupInput): Promise<string> {
         ${input.customerId ?? null}::uuid,
         ${input.skidIdIn ?? null}::uuid,
         ${input.note ?? null}::text,
-        ${input.forceOverride ?? false}::boolean
+        ${input.forceOverride ?? false}::boolean,
+        ${input.returningFromGeofenceId ?? null}::uuid
       ) AS movement_id
     `);
 

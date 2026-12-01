@@ -1,9 +1,12 @@
+DROP FUNCTION IF EXISTS create_pickup(UUID, UUID, UUID, TEXT, BOOLEAN);
+
 CREATE OR REPLACE FUNCTION create_pickup(
   p_truck_id UUID,
   p_customer_id UUID,
   p_skid_id_in UUID DEFAULT NULL,
   p_note TEXT DEFAULT NULL,
-  p_force_override BOOLEAN DEFAULT FALSE
+  p_force_override BOOLEAN DEFAULT FALSE,
+  p_returning_from_geofence_id UUID DEFAULT NULL
 )
 RETURNS UUID
 LANGUAGE plpgsql
@@ -15,6 +18,7 @@ DECLARE
   v_tracking_mode tracking_mode;
   v_truck_loc VARCHAR;
   v_customer_geofence VARCHAR;
+  v_return_origin TEXT;
   v_skid_status skid_status;
   v_skid_loc VARCHAR;
   v_final_note TEXT;
@@ -29,6 +33,20 @@ BEGIN
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Truck not found';
+  END IF;
+
+  IF p_returning_from_geofence_id IS NOT NULL THEN
+    SELECT TRIM(geofence_name)
+    INTO v_return_origin
+    FROM geofence_zones
+    WHERE id = p_returning_from_geofence_id
+      AND type != 'plant'
+      AND geofence_name IS NOT NULL
+      AND TRIM(geofence_name) != '';
+
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Returning from must be a non-plant geofence';
+    END IF;
   END IF;
 
   IF v_truck_status = 'maintenance' THEN
@@ -64,12 +82,12 @@ BEGIN
     RAISE EXCEPTION 'Truck is already at a plant';
   END IF;
 
-  -- Associate the return with its customer when the truck is at one.
+  -- Associate the return with its customer when its origin is a customer site.
   IF p_customer_id IS NULL THEN
     SELECT id, geofence_name
     INTO v_customer_id, v_customer_geofence
     FROM customers
-    WHERE UPPER(TRIM(geofence_name)) = UPPER(TRIM(v_truck_loc))
+    WHERE UPPER(TRIM(geofence_name)) = UPPER(TRIM(COALESCE(v_return_origin, v_truck_loc)))
     LIMIT 1;
   ELSE
     SELECT id, geofence_name
@@ -79,6 +97,12 @@ BEGIN
 
     IF NOT FOUND OR v_customer_geofence IS NULL THEN
       RAISE EXCEPTION 'Customer not found or has no geofence';
+    END IF;
+
+    IF v_return_origin IS NOT NULL
+      AND UPPER(TRIM(v_return_origin)) IS DISTINCT FROM UPPER(TRIM(v_customer_geofence))
+    THEN
+      RAISE EXCEPTION 'Selected return origin does not match the customer site';
     END IF;
 
     IF NOT p_force_override
@@ -105,9 +129,9 @@ BEGIN
     END IF;
 
     IF NOT p_force_override
-      AND UPPER(TRIM(v_skid_loc)) IS DISTINCT FROM UPPER(TRIM(v_truck_loc))
+      AND UPPER(TRIM(v_skid_loc)) IS DISTINCT FROM UPPER(TRIM(COALESCE(v_return_origin, v_truck_loc)))
     THEN
-      RAISE EXCEPTION 'Skid is recorded at %, not at the truck location (%)', v_skid_loc, v_truck_loc;
+      RAISE EXCEPTION 'Skid is recorded at %, not at the return origin (%)', v_skid_loc, COALESCE(v_return_origin, v_truck_loc);
     END IF;
   END IF;
 
@@ -153,7 +177,7 @@ BEGIN
     v_movement_id,
     'in_transit',
     'inbound',
-    v_truck_loc,
+    COALESCE(v_return_origin, v_truck_loc),
     'GASTECH PLANT',
     v_skid_loc,
     FALSE
@@ -167,7 +191,7 @@ BEGIN
   IF p_skid_id_in IS NOT NULL THEN
     UPDATE skids
     SET status = 'in_transit',
-        current_loc = v_truck_loc
+        current_loc = COALESCE(v_return_origin, v_truck_loc)
     WHERE id = p_skid_id_in;
   END IF;
 

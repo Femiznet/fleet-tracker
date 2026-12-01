@@ -11,6 +11,7 @@ import {
   type PlantFleetSnapshot,
 } from '@fleet/database/schema';
 import { isPlantStatusTruckEligible } from './truck-eligibility';
+import { getReturningFromLabel } from './return-origin';
 
 function customerSkidLabel(skidNum: string, customerName: string) {
   const name = customerName.trim();
@@ -77,6 +78,7 @@ export async function getLivePlantFleetSnapshot(
           truckNum: trucks.truckNum,
           customerName: customers.name,
           tripDirection: trips.direction,
+          tripOrigin: trips.origin,
         })
         .from(movements)
         .innerJoin(trucks, eq(movements.truckId, trucks.id))
@@ -202,7 +204,7 @@ export async function getLivePlantFleetSnapshot(
       snapshot.returningTrucks.push({
         movementId: movement.id,
         truckNum: movement.truckNum,
-        customer: movement.customerName ?? 'Unknown',
+        returningFrom: getReturningFromLabel(movement.tripOrigin),
       });
     } else if (movement.tripDirection === 'outbound') {
       snapshot.trucksInTransit.push({

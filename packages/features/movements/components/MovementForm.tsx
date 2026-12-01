@@ -15,6 +15,7 @@ import {
   type ReturnLocationFilter,
 } from '@/stores/movement-form-drafts';
 import { useToastStore, type ToastKind } from '@/stores/toasts';
+import { getDefaultReturningFromGeofenceId } from '../lib/return-origin';
 
 export type MovementType = { value: string; label: string };
 
@@ -29,6 +30,8 @@ export interface MovementFormProps {
   }[];
   customers: { id: string; name: string }[];
   skids: { id: string; skidNum: string }[];
+  returnOriginGeofences: { id: string; name: string }[];
+  returnOriginGeofencesError: string | null;
   initialSkidId?: string;
 }
 
@@ -231,8 +234,12 @@ function comingSoonPanel(movementType: string) {
 
 function ReturnToPlantForm({
   trucks,
+  returnOriginGeofences,
+  returnOriginGeofencesError,
 }: {
   trucks: MovementFormProps['trucks'];
+  returnOriginGeofences: MovementFormProps['returnOriginGeofences'];
+  returnOriginGeofencesError: MovementFormProps['returnOriginGeofencesError'];
 }) {
   const returnForm = useMovementFormDraftStore((state) => state.returnForm);
   const updateReturnForm = useMovementFormDraftStore(
@@ -241,6 +248,11 @@ function ReturnToPlantForm({
   const { selectedTruckId, truckQuery, note, locationFilter } = returnForm;
   const [submitting, setSubmitting] = useState(false);
   const [submittedTruckIds, setSubmittedTruckIds] = useState<string[]>([]);
+  const [returningFromOverride, setReturningFromOverride] = useState<{
+    truckId: string;
+    geofenceId: string;
+  } | null>(null);
+  const [returningFromQuery, setReturningFromQuery] = useState('');
   const notify = useToastStore((state) => state.showToast);
 
   const eligibleTrucks = trucks.filter((truck) => {
@@ -262,6 +274,21 @@ function ReturnToPlantForm({
     id: truck.id,
     label: `${truck.truckNum} · ${truck.currentLoc}`,
   }));
+  const returningFromOptions = returnOriginGeofences.map((geofence) => ({
+    id: geofence.id,
+    label: geofence.name,
+  }));
+  const defaultReturningFromGeofenceId = getDefaultReturningFromGeofenceId(
+    selectedTruck?.currentLoc ?? '',
+    returnOriginGeofences,
+  );
+  const returningFromGeofenceId =
+    returningFromOverride?.truckId === selectedTruckId
+      ? returningFromOverride.geofenceId
+      : defaultReturningFromGeofenceId;
+  const selectedReturningFrom = returningFromOptions.find(
+    (geofence) => geofence.id === returningFromGeofenceId,
+  );
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -277,6 +304,7 @@ function ReturnToPlantForm({
         truckId: selectedTruck.id,
         customerId: null,
         note: note.trim() || null,
+        returningFromGeofenceId: returningFromGeofenceId || null,
       });
 
       if (!result.success) {
@@ -286,6 +314,8 @@ function ReturnToPlantForm({
 
       announceFleetDataChanged();
       setSubmittedTruckIds((previous) => [...previous, selectedTruck.id]);
+      setReturningFromOverride(null);
+      setReturningFromQuery('');
       if (useMovementFormDraftStore.getState().returnForm === returnForm) {
         updateReturnForm({
           selectedTruckId: '',
@@ -344,6 +374,7 @@ function ReturnToPlantForm({
                       matchesReturnLocationFilter(truck, nextFilter),
                   )
                 ) {
+                  setReturningFromOverride(null);
                   updateReturnForm({
                     selectedTruckId: '',
                     truckQuery: '',
@@ -374,6 +405,7 @@ function ReturnToPlantForm({
             valueId={selectedTruckId}
             query={truckQuery}
             onChange={(id) => {
+              if (id !== selectedTruckId) setReturningFromOverride(null);
               updateReturnForm({ selectedTruckId: id });
             }}
             onQueryChange={(query) => updateReturnForm({ truckQuery: query })}
@@ -382,13 +414,50 @@ function ReturnToPlantForm({
             required
           />
 
+          <div>
+            <AutocompleteField
+              id="returningFromGeofenceId"
+              label="Returning from (optional)"
+              options={returningFromOptions}
+              valueId={returningFromGeofenceId}
+              query={returningFromQuery}
+              onChange={(id) =>
+                setReturningFromOverride({
+                  truckId: selectedTruckId,
+                  geofenceId: id,
+                })
+              }
+              onQueryChange={setReturningFromQuery}
+              placeholder="None selected — search geofences"
+              emptyMessage={
+                returnOriginGeofences.length
+                  ? undefined
+                  : 'No non-plant geofences available.'
+              }
+            />
+            {returnOriginGeofencesError ? (
+              <p role="status" className="mt-1.5 text-xs text-[var(--warning)]">
+                {returnOriginGeofencesError} You can still start the return
+                without setting an origin.
+              </p>
+            ) : (
+              <p className="mt-1.5 text-xs text-[var(--muted)]">
+                Defaults to the truck&apos;s known geofence. Edit or clear it as
+                needed; if unset, the truck&apos;s recorded location is used.
+                Unknown origins stay blank in plant status.
+              </p>
+            )}
+          </div>
+
           {selectedTruck && (
             <div className="grid gap-3 rounded-2xl border border-[var(--brand)]/20 bg-[var(--brand-soft)] p-4 text-sm sm:grid-cols-[1fr_auto_1fr] sm:items-center">
               <p>
                 <span className="block text-xs font-medium text-[var(--muted)]">
-                  Starting from
+                  Returning from
                 </span>
-                <span className="font-medium">{selectedTruck.currentLoc}</span>
+                <span className="font-medium">
+                  {selectedReturningFrom?.label ?? 'None selected'}
+                </span>
               </p>
               <span aria-hidden="true" className="text-[var(--muted)] sm:px-2">
                 →
@@ -448,6 +517,8 @@ export function MovementForm({
   trucks,
   customers,
   skids,
+  returnOriginGeofences,
+  returnOriginGeofencesError,
   initialSkidId,
 }: MovementFormProps) {
   const hasHydrated = useMovementFormDraftHydration();
@@ -523,7 +594,11 @@ export function MovementForm({
             {hydrationError}
           </p>
         )}
-        <ReturnToPlantForm trucks={trucks} />
+        <ReturnToPlantForm
+          trucks={trucks}
+          returnOriginGeofences={returnOriginGeofences}
+          returnOriginGeofencesError={returnOriginGeofencesError}
+        />
       </>
     );
   }
