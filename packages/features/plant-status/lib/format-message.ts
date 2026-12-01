@@ -3,6 +3,39 @@ import type {
   PlantStatusMetrics,
 } from '@fleet/database/schema';
 
+const REPORT_LINE_WIDTH = 60;
+
+function wrapText(
+  text: string,
+  width = REPORT_LINE_WIDTH,
+  firstLineIndent = '',
+  continuationIndent = '  ',
+): string[] {
+  return text.split('\n').flatMap((sourceLine) => {
+    if (!sourceLine.trim()) return [''];
+
+    const words = sourceLine.trim().split(/\s+/);
+    const lines: string[] = [];
+    let line = firstLineIndent;
+
+    for (const word of words) {
+      const candidate = line.trim()
+        ? `${line} ${word}`
+        : `${line}${word}`;
+
+      if (line.trim() && candidate.length > width) {
+        lines.push(line);
+        line = `${continuationIndent}${word}`;
+      } else {
+        line = candidate;
+      }
+    }
+
+    if (line.trim()) lines.push(line);
+    return lines;
+  });
+}
+
 function formatSkidStatus(skidNum: string, state: string, details: string[]) {
   const stateLabel =
     state === 'on_hold'
@@ -18,9 +51,19 @@ function formatWrappedList(values: readonly string[]) {
   );
   const lines: string[] = [];
   for (let index = 0; index < sorted.length; index += 3) {
-    lines.push(`  ${sorted.slice(index, index + 3).join(', ')}`);
+    const group = sorted.slice(index, index + 3).join(', ');
+    lines.push(...wrapText(group, REPORT_LINE_WIDTH, '  ', '  '));
   }
   return lines.join('\n');
+}
+
+function formatWrappedEntries(values: readonly string[]) {
+  const sorted = [...values].sort((first, second) =>
+    first.localeCompare(second, undefined, { numeric: true }),
+  );
+  return sorted
+    .flatMap((value) => wrapText(value, REPORT_LINE_WIDTH, '  ', '    '))
+    .join('\n');
 }
 
 type ReportField = {
@@ -50,7 +93,9 @@ function formatReportFields(fields: ReportField[]) {
       previousHeader = header;
     }
 
-    lines.push(`*${field.name.toUpperCase()}*: ${field.value}`);
+    lines.push(
+      ...wrapText(`*${field.name.toUpperCase()}*: ${field.value}`),
+    );
   }
 
   return lines;
@@ -77,7 +122,9 @@ export function formatPlantStatusMessage(
       .replace(/^\(|\)$/g, '');
     const number = String(index + 1).padStart(2, ' ');
     return `*COMPRESSOR ${number}:* ${state}${note ? ` (${note})` : ''}`;
-  }).join('\n');
+  })
+    .flatMap((line) => wrapText(line))
+    .join('\n');
 
   const extraLines = formatReportFields(reportFields(metrics));
 
@@ -130,14 +177,14 @@ export function formatPlantStatusMessage(
     '',
     '',
     '`TRUCKS IN TRANSIT`',
-    formatWrappedList(
+    formatWrappedEntries(
       snapshot.trucksInTransit.map(
         (truck) => `${truck.truckNum} (${truck.customer})`,
       ),
     ),
     '',
     '`RETURNING TRUCKS`',
-    formatWrappedList(
+    formatWrappedEntries(
       snapshot.returningTrucks.map(
         (truck) => `${truck.truckNum} (${truck.customer})`,
       ),
@@ -180,7 +227,9 @@ export function formatPlantStatusMessage(
     ),
     '',
 
-    ...(notes?.trim() ? ['', '`NOTES`', notes.trim()] : []),
+    ...(notes?.trim()
+      ? ['', '`NOTES`', ...wrapText(notes.trim())]
+      : []),
     '',
     ...(extraLines.length ? ['', ...extraLines] : []),
     '',

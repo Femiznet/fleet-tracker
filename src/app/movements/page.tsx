@@ -25,9 +25,9 @@ async function MovementHub({
     : requestedMovementId;
 
   return (
-    <main className="min-h-screen px-4 py-6 text-[var(--fg)] sm:px-6 sm:py-10">
-      <div className="mx-auto max-w-6xl">
-        <header className="mb-6">
+    <main className="min-h-screen w-full min-w-0 px-3 py-5 text-[var(--fg)] sm:px-5 sm:py-8 lg:px-6 lg:py-10">
+      <div className="mx-auto w-full min-w-0 max-w-6xl">
+        <header className="mb-5 sm:mb-6">
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--brand)]">
             Movement workspace
           </p>
@@ -59,8 +59,8 @@ export default function MovementsPage({
   return (
     <Suspense
       fallback={
-        <main className="min-h-screen bg-[var(--bg)] px-4 py-8 text-[var(--fg)] sm:px-6 sm:py-12">
-          <div className="mx-auto max-w-6xl rounded-2xl border border-[var(--border)] bg-[var(--card)] p-6 text-sm text-[var(--muted)] shadow-md">
+        <main className="min-h-screen w-full min-w-0 bg-[var(--bg)] px-3 py-6 text-[var(--fg)] sm:px-5 sm:py-10 lg:px-6 lg:py-12">
+          <div className="mx-auto w-full min-w-0 max-w-6xl rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 text-sm text-[var(--muted)] shadow-md sm:p-6">
             Loading movements…
           </div>
         </main>

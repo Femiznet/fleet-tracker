@@ -21,8 +21,12 @@ const emptySnapshot: PlantFleetSnapshot = {
   maintenance: { skids: [], trucks: [] },
 };
 
-function format(metrics: PlantStatusMetrics, snapshot = emptySnapshot) {
-  return formatPlantStatusMessage('Emmanuel', metrics, snapshot);
+function format(
+  metrics: PlantStatusMetrics,
+  snapshot = emptySnapshot,
+  notes?: string | null,
+) {
+  return formatPlantStatusMessage('Emmanuel', metrics, snapshot, notes);
 }
 
 test('sorts and wraps lists and formats aligned compressor labels with notes', () => {
@@ -53,6 +57,83 @@ test('sorts and wraps lists and formats aligned compressor labels with notes', (
   assert.ok(message.includes('*COMPRESSOR  1:* ON (NGV)'));
   assert.ok(message.includes('*COMPRESSOR 10:* OFF'));
   assert.ok(!message.includes('"COMPRESSOR 1"'));
+});
+
+test('wraps long list items, report fields, compressor notes, and free-text notes', () => {
+  const snapshot: PlantFleetSnapshot = {
+    ...emptySnapshot,
+    trucksInTransit: [
+      {
+        movementId: '00000000-0000-0000-0000-000000000001',
+        truckNum: 'T-12345',
+        customer:
+          'A very long customer name that should wrap across multiple lines cleanly',
+      },
+      {
+        movementId: '00000000-0000-0000-0000-000000000002',
+        truckNum: 'T-99999',
+        customer: 'CUSTOMER TWO',
+      },
+    ],
+    returningTrucks: [
+      {
+        movementId: '00000000-0000-0000-0000-000000000003',
+        truckNum: 'T-88888',
+        customer: 'RETURN CUSTOMER',
+      },
+    ],
+  };
+  const message = format(
+    {
+      compressors: {
+        'COMPRESSOR 1':
+          'ON (A detailed compressor note that should wrap cleanly across multiple lines)',
+      },
+      extraFields: [
+        {
+          name: 'Long field name',
+          value:
+            'A long custom report value that should wrap cleanly at word boundaries without breaking words',
+        },
+      ],
+    },
+    snapshot,
+    'This is a longer free-text note that should wrap at spaces and remain easy to read on a phone.',
+  );
+
+  const transitLines = message
+    .split('`TRUCKS IN TRANSIT`\n')[1]
+    .split('\n\n')[0]
+    .split('\n');
+  assert.ok(transitLines.length > 1);
+  assert.ok(transitLines.every((line) => line.length <= 60));
+  assert.ok(transitLines.join(' ').includes('multiple lines cleanly)'));
+  assert.equal(transitLines.filter((line) => line.startsWith('  T-')).length, 2);
+  assert.ok(transitLines.some((line) => line.startsWith('  T-99999')));
+
+  const returningLines = message
+    .split('`RETURNING TRUCKS`\n')[1]
+    .split('\n\n')[0]
+    .split('\n');
+  assert.deepEqual(returningLines, ['  T-88888 (RETURN CUSTOMER)']);
+
+  const fieldLine = message
+    .split('*LONG FIELD NAME*: ')[1]
+    .split('\n\n')[0];
+  assert.ok(fieldLine.includes('\n  '));
+  assert.ok(fieldLine.replace(/\s+/g, ' ').includes('without breaking words'));
+
+  const compressorBlock = message
+    .split('*WORKING COMPRESSORS*\n')[1]
+    .split('\n\n*LOGISTICS OFFICER')[0];
+  assert.ok(compressorBlock.includes('*COMPRESSOR  1:* ON ('));
+  assert.ok(compressorBlock.includes('\n  '));
+
+  const notesBlock = message.split('`NOTES`\n')[1].split('\n\n')[0];
+  assert.ok(notesBlock.includes('\n  '));
+  assert.ok(
+    notesBlock.replace(/\s+/g, ' ').includes('easy to read on a phone.'),
+  );
 });
 
 test('does not repeat statuses already named by their report section', () => {
