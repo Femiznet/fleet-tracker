@@ -24,7 +24,7 @@ export const messages = pgTable('messages', {
   metadata: jsonb('metadata').$type<GreenApiSenderData>().notNull(),
   type: messageTypeEnum('type').notNull(),
   isProcessed: boolean('is_processed').default(false).notNull(),
-  createdAt: timestamp('created_at').defaultNow(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
 });
 
 export const processedMessages = pgTable('processed_messages', {

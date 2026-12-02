@@ -19,6 +19,7 @@ const featureExports = featureAvailable
   ? `import { findCustomerByGeofenceName } from './customers-feature';
 import {
   handleIncomingMessage as handleInstalledMessages,
+  listDispatchMessagesForReview as listInstalledDispatchMessagesForReview,
   processPendingMessages as processInstalledMessages,
 } from '../../packages/features/messages/index';
 
@@ -33,6 +34,10 @@ export async function handleIncomingMessage(
 export function processPendingMessages() {
   return processInstalledMessages();
 }
+
+export function listDispatchMessagesForReview() {
+  return listInstalledDispatchMessagesForReview();
+}
 `
   : `export const messagesFeatureAvailable: boolean = false;
 
@@ -43,6 +48,10 @@ export async function handleIncomingMessage(
 }
 
 export async function processPendingMessages(): Promise<never> {
+  throw new Error('The messages feature is not installed');
+}
+
+export async function listDispatchMessagesForReview(): Promise<never> {
   throw new Error('The messages feature is not installed');
 }
 `;

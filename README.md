@@ -140,6 +140,8 @@ record needs review.
 Each customer has a WhatsApp dispatch mode that defaults to `manual`.
 Selecting `automatic` requires administrator access; automatic movement
 creation is not enabled yet.
+Authenticated users can inspect processed dispatch messages at `/messages`;
+review decisions and movement creation are not available in this read-only view.
 Previously saved pending update messages are ignored by this job.
 
 Parsing a dispatch-details message does **not** create a fleet movement or

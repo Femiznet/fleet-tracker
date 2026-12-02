@@ -9,6 +9,7 @@ import {
   Home as HomeIcon,
   LogOut,
   MapPinned,
+  MessageSquareText,
   MoreHorizontal,
   PackagePlus,
   Settings2,
@@ -44,6 +45,12 @@ const navigationItems = [
     icon: Factory,
   },
   {
+    id: 'dispatch-review',
+    label: 'Message review',
+    href: '/messages',
+    icon: MessageSquareText,
+  },
+  {
     id: 'cron-settings',
     label: 'Cron controls',
     href: '/admin/cron',
@@ -58,7 +65,11 @@ const mobileNavigationItems = [
   navigationItems[2],
   navigationItems[4],
 ] as const;
-const moreNavigationItems = [navigationItems[3], navigationItems[5]] as const;
+const moreNavigationItems = [
+  navigationItems[3],
+  navigationItems[5],
+  navigationItems[6],
+] as const;
 
 function PrimaryNavigation({
   activeSection,
