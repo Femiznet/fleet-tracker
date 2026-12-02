@@ -138,19 +138,22 @@ The parsed dispatch date and time are retained only when the date matches the
 message's received day in `Africa/Lagos`; otherwise they are cleared and the
 record needs review.
 Each customer has a WhatsApp dispatch mode that defaults to `manual`.
-Selecting `automatic` requires administrator access; automatic movement
-creation is not enabled yet. Authenticated users can review processed dispatch
-messages at `/messages`, confirm the truck, customer geofence, skid, and
-tracking mode, then create a dispatch through the existing fleet validation
-rules, or reject the message with a reason. Review decisions and created
-movements are linked so retrying an approval cannot create a duplicate
-movement. A valid dispatch time from the message is used only when it matches
-the received day in `Africa/Lagos`; otherwise movement creation uses the
-current time.
+Selecting `automatic` requires administrator access. Automatic creation runs
+only for fully parsed messages with a unique customer-geofence match and exact
+truck and skid number matches; the existing `create_dispatch` rules validate
+fleet availability before creating a movement. Any validation failure stays
+in the review queue with a warning. Authenticated users can review messages at
+`/messages`, confirm the truck, customer geofence, skid, and tracking mode,
+then create a dispatch through the same fleet rules, or reject the message
+with a reason. Review decisions and created movements are linked so retries
+cannot create duplicate movements. A valid dispatch time from the message is
+used only when it matches the received day in `Africa/Lagos`; otherwise
+movement creation uses the current time.
 Previously saved pending update messages are ignored by this job.
 
-Parsing a dispatch-details message does **not** create a fleet movement or
-dispatch. It only stores the parsed message data and its processing status.
+Parsing a dispatch-details message does not create a movement in `manual`
+mode; automatic mode creates one only after all matching and fleet validation
+rules pass.
 
 ## Feature package configuration
 

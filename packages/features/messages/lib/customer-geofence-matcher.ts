@@ -1,6 +1,11 @@
-import type { DispatchCustomerCandidate } from '@fleet/database/schema';
+import type {
+  DispatchCustomerCandidate,
+  WhatsAppDispatchMode,
+} from '@fleet/database/schema';
 
-export type CustomerGeofenceCandidate = DispatchCustomerCandidate;
+export type CustomerGeofenceCandidate = DispatchCustomerCandidate & {
+  whatsappDispatchMode?: WhatsAppDispatchMode;
+};
 
 export type CustomerGeofenceMatch =
   | {

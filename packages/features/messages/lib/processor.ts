@@ -1,12 +1,15 @@
-import { and, asc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import { db } from '@fleet/database';
 import {
   customers,
   geofenceZones,
   messages,
   processedMessages,
+  skids,
+  trucks,
   type Message,
   type NewProcessedMessage,
+  type ProcessedDispatchDetails,
 } from '@fleet/database/schema';
 import type { GreenApiParsedMessage } from './webhook-validator';
 import {
@@ -17,6 +20,9 @@ import {
   matchCustomerGeofence,
   type CustomerGeofenceCandidate,
 } from './customer-geofence-matcher';
+import { matchDispatchAssetNumber } from './dispatch-asset-matcher';
+import { getAutomaticDispatchCandidate } from './automatic-dispatch';
+import { approveDispatchMessage } from './review-repository';
 import { parseGreenApiMessage } from './webhook-validator';
 import {
   createMessage,
@@ -26,6 +32,15 @@ import {
 } from './message-repository';
 
 type ProcessingOutcome = 'ok' | 'needs_review' | 'failed' | 'ignored';
+interface AutomaticDispatchCandidate {
+  messageId: string;
+  customerId: string;
+  row: NewProcessedMessage;
+  details: ProcessedDispatchDetails;
+  truckId: string | null;
+  skidIdOut: string | null;
+}
+
 export type CustomerGeofenceLookup = (
   geofenceName: string,
 ) => Promise<{ id: string } | null>;
@@ -81,28 +96,126 @@ function rowFromMessage(
 async function saveProcessedMessages(rows: NewProcessedMessage[]) {
   if (rows.length === 0) return;
 
-  const messageIds = rows.map((row) => row.messageId);
+  await db
+    .insert(processedMessages)
+    .values(rows)
+    .onConflictDoUpdate({
+      target: processedMessages.messageId,
+      set: {
+        data: sql`excluded.data`,
+        processedAt: sql`excluded.processed_at`,
+        status: sql`excluded.status`,
+        warnings: sql`excluded.warnings`,
+      },
+    });
+}
 
-  await db.transaction(async (tx) => {
-    await tx
-      .insert(processedMessages)
-      .values(rows)
-      .onConflictDoUpdate({
-        target: processedMessages.messageId,
-        set: {
-          data: sql`excluded.data`,
-          processedAt: sql`excluded.processed_at`,
-          status: sql`excluded.status`,
-          warnings: sql`excluded.warnings`,
-        },
-      })
-      .returning({ data: processedMessages.data });
-
-    await tx
+async function markMessagesProcessed(messageIds: string[]) {
+  for (let i = 0; i < messageIds.length; i += 1000) {
+    await db
       .update(messages)
       .set({ isProcessed: true })
-      .where(inArray(messages.id, messageIds));
-  });
+      .where(inArray(messages.id, messageIds.slice(i, i + 1000)));
+  }
+}
+
+function normalizedAssetNumber(value: string) {
+  return value.trim().toUpperCase();
+}
+
+async function resolveAutomaticDispatchAssets(
+  candidates: AutomaticDispatchCandidate[],
+) {
+  if (candidates.length === 0) return;
+
+  const truckNumbers = [
+    ...new Set(
+      candidates.flatMap(({ details }) =>
+        details.truckNumber ? [normalizedAssetNumber(details.truckNumber)] : [],
+      ),
+    ),
+  ];
+  const skidNumbers = [
+    ...new Set(
+      candidates.flatMap(({ details }) =>
+        details.skidNumber ? [normalizedAssetNumber(details.skidNumber)] : [],
+      ),
+    ),
+  ];
+  const truckCondition = or(
+    ...truckNumbers.map(
+      (number) => sql`UPPER(TRIM(${trucks.truckNum})) = ${number}`,
+    ),
+  );
+  const skidCondition = or(
+    ...skidNumbers.map(
+      (number) => sql`UPPER(TRIM(${skids.skidNum})) = ${number}`,
+    ),
+  );
+  const [truckRows, skidRows] = await Promise.all([
+    truckCondition
+      ? db
+          .select({ id: trucks.id, number: trucks.truckNum })
+          .from(trucks)
+          .where(truckCondition)
+      : Promise.resolve([]),
+    skidCondition
+      ? db
+          .select({ id: skids.id, number: skids.skidNum })
+          .from(skids)
+          .where(skidCondition)
+      : Promise.resolve([]),
+  ]);
+  const truckCandidates = truckRows.map(({ id, number }) => ({ id, number }));
+  const skidCandidates = skidRows.map(({ id, number }) => ({ id, number }));
+
+  for (const candidate of candidates) {
+    const truckMatch = matchDispatchAssetNumber(
+      candidate.details.truckNumber,
+      truckCandidates,
+    );
+    const skidMatch = matchDispatchAssetNumber(
+      candidate.details.skidNumber,
+      skidCandidates,
+    );
+    const warnings: string[] = [];
+
+    if (truckMatch.status !== 'matched') {
+      warnings.push(`automatic_truck_${truckMatch.status}`);
+    } else {
+      candidate.truckId = truckMatch.id;
+    }
+
+    if (skidMatch.status !== 'matched') {
+      warnings.push(`automatic_skid_${skidMatch.status}`);
+    } else {
+      candidate.skidIdOut = skidMatch.id;
+    }
+
+    if (warnings.length > 0) {
+      candidate.row.status = 'needs_review';
+      candidate.row.warnings = [...(candidate.row.warnings ?? []), ...warnings];
+    }
+  }
+}
+
+function errorCode(error: unknown): string | undefined {
+  return typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    typeof error.code === 'string'
+    ? error.code
+    : undefined;
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function isDispatchValidationFailure(error: unknown): boolean {
+  return ['P0001', '23502', '23503', '23505', '23514', '22P02'].includes(
+    errorCode(error) ?? '',
+  );
 }
 
 async function processParsedMessage(
@@ -181,6 +294,7 @@ export async function processPendingMessages() {
   };
   const rows: NewProcessedMessage[] = [];
   const skippedIds: string[] = [];
+  const automaticDispatches: AutomaticDispatchCandidate[] = [];
   const hasPendingDispatches = pending.some(
     (message) => message.type === 'dispatch',
   );
@@ -190,6 +304,7 @@ export async function processPendingMessages() {
           customerId: customers.id,
           customerName: customers.name,
           geofenceName: geofenceZones.geofenceName,
+          whatsappDispatchMode: customers.whatsappDispatchMode,
         })
         .from(customers)
         .innerJoin(
@@ -217,7 +332,6 @@ export async function processPendingMessages() {
     const parse = message.type === 'dispatch' ? parseDispatchDetails : null;
 
     if (!parse) {
-      summary.ignored++;
       skippedIds.push(message.id);
       continue;
     }
@@ -225,23 +339,89 @@ export async function processPendingMessages() {
     const row = rowFromMessage(message, parse, customerCandidates);
     if (row) {
       rows.push(row);
-      summary[row.status]++;
+      const details = row.data && 'truckNumber' in row.data ? row.data : null;
+      const automaticCustomer = getAutomaticDispatchCandidate(
+        row.status,
+        details?.customerResolution,
+        customerCandidates,
+      );
+
+      if (details && automaticCustomer) {
+        automaticDispatches.push({
+          messageId: message.id,
+          customerId: automaticCustomer.customerId,
+          row,
+          details,
+          truckId: null,
+          skidIdOut: null,
+        });
+      }
     } else {
-      summary.ignored++;
       skippedIds.push(message.id);
     }
   }
+
+  await resolveAutomaticDispatchAssets(automaticDispatches);
 
   for (let i = 0; i < rows.length; i += 1000) {
     await saveProcessedMessages(rows.slice(i, i + 1000));
   }
 
-  for (let i = 0; i < skippedIds.length; i += 1000) {
-    await db
-      .update(messages)
-      .set({ isProcessed: true })
-      .where(inArray(messages.id, skippedIds.slice(i, i + 1000)));
+  for (const candidate of automaticDispatches) {
+    if (
+      candidate.row.status !== 'ok' ||
+      !candidate.truckId ||
+      !candidate.skidIdOut
+    ) {
+      continue;
+    }
+
+    try {
+      await approveDispatchMessage(
+        {
+          messageId: candidate.messageId,
+          truckId: candidate.truckId,
+          customerId: candidate.customerId,
+          skidIdOut: candidate.skidIdOut,
+          trackingMode: 'live',
+        },
+        'system:automatic-whatsapp-dispatch',
+      );
+    } catch (error) {
+      if (errorCode(error) === 'DISPATCH_MESSAGE_ALREADY_REVIEWED') continue;
+      if (!isDispatchValidationFailure(error)) throw error;
+
+      const warnings = [
+        ...(candidate.row.warnings ?? []),
+        `automatic_dispatch_failed: ${errorMessage(error)}`,
+      ];
+      const [updated] = await db
+        .update(processedMessages)
+        .set({ status: 'needs_review', warnings })
+        .where(
+          and(
+            eq(processedMessages.messageId, candidate.messageId),
+            eq(processedMessages.reviewStatus, 'pending'),
+          ),
+        )
+        .returning({ messageId: processedMessages.messageId });
+
+      if (updated) {
+        candidate.row.status = 'needs_review';
+        candidate.row.warnings = warnings;
+      }
+    }
   }
+
+  await markMessagesProcessed([
+    ...rows.map((row) => row.messageId),
+    ...skippedIds,
+  ]);
+
+  for (const row of rows) {
+    summary[row.status]++;
+  }
+  summary.ignored = skippedIds.length;
 
   return summary;
 }
