@@ -7,8 +7,10 @@ import {
   type NewProcessedMessage,
 } from '@fleet/database/schema';
 import type { GreenApiParsedMessage } from './webhook-validator';
-import { isDispatchDetails, parseDispatchDetails } from './dispatch-parser';
-import { isUpdate, parseUpdate } from './update-parser';
+import {
+  classifyIncomingMessageType,
+  parseDispatchDetails,
+} from './dispatch-parser';
 import { parseGreenApiMessage } from './webhook-validator';
 import {
   createMessage,
@@ -24,7 +26,7 @@ export type CustomerGeofenceLookup = (
 
 function rowFromMessage(
   message: Message,
-  parse: typeof parseUpdate | typeof parseDispatchDetails,
+  parse: typeof parseDispatchDetails,
 ): NewProcessedMessage | null {
   try {
     const result = parse(message.text);
@@ -92,16 +94,10 @@ async function processParsedMessage(
   };
 
   if (parsed.textMessage) {
-    const messageType: 'update' | 'dispatch' | null = isUpdate(
-      parsed.textMessage,
-    )
-      ? 'update'
-      : isDispatchDetails(parsed.textMessage)
-        ? 'dispatch'
-        : null;
+    const messageType = classifyIncomingMessageType(parsed.textMessage);
 
     if (!messageType) {
-      return { success: false, message: 'Not an update or dispatch' };
+      return { success: false, message: 'Not a dispatch-details message' };
     }
 
     const message = {
@@ -157,15 +153,10 @@ export async function processPendingMessages() {
   const skippedIds: string[] = [];
 
   for (const message of pending) {
-    const parse =
-      message.type === 'update'
-        ? parseUpdate
-        : message.type === 'dispatch'
-          ? parseDispatchDetails
-          : null;
+    const parse = message.type === 'dispatch' ? parseDispatchDetails : null;
 
     if (!parse) {
-      summary.failed++;
+      summary.ignored++;
       skippedIds.push(message.id);
       continue;
     }

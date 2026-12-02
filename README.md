@@ -122,15 +122,15 @@ numbers are ignored by the insert.
 structures: text, extended text, quoted text, edits, and deletes. A statically
 configured chat allowlist maps chat IDs to customer geofence names. Messages
 from unknown chats, unknown customers, or text that is not recognized as an
-update or dispatch-details message are not saved as normal message records.
-Creates, edits, and deletes are applied to the stored message.
+dispatch-details message are not saved as normal message records. Update
+messages are not accepted. Creates, edits, and deletes are applied to the
+stored dispatch message.
 
 `GET /api/cron/process-messages` parses unprocessed saved messages into
-`processed_messages` records. Update messages are parsed into pressure,
-flow-rate, total-flow, skid, and available-truck data with warnings for missing,
-ambiguous, or out-of-range values. Dispatch-details messages are parsed into
-truck, skid, driver, customer, date, time, and contact fields with review
-warnings when data is missing or unclear.
+`processed_messages` records. Dispatch-details messages are parsed into truck,
+skid, driver, customer, date, time, and contact fields with review warnings
+when data is missing or unclear. Previously saved pending update messages are
+ignored by this job.
 
 Parsing a dispatch-details message does **not** create a fleet movement or
 dispatch. It only stores the parsed message data and its processing status.
