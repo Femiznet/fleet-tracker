@@ -7,9 +7,9 @@ import PlantStatusClient from './PlantStatusClient';
 
 export default function PlantStatusPage() {
   return (
-    <main className="min-h-screen px-3 py-4 text-[var(--fg)] sm:px-6 sm:py-10">
-      <div className="mx-auto max-w-7xl">
-        <header className="mb-5 flex items-start justify-between gap-3 sm:mb-7 sm:items-center sm:gap-6">
+    <main className="px-3 py-3 text-[var(--fg)] sm:px-6 sm:py-6">
+      <div className="mx-auto w-full max-w-[1600px]">
+        <header className="mb-4 flex items-start justify-between gap-3 sm:mb-5 sm:items-center sm:gap-6">
           <div className="min-w-0 flex-1">
             <p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--brand)]">
               Operations
@@ -22,7 +22,7 @@ export default function PlantStatusPage() {
               />
               Plant status
             </h1>
-            <p className="mt-1.5 max-w-prose text-xs text-[var(--muted)] sm:text-sm">
+            <p className="mt-1.5 hidden max-w-prose text-xs text-[var(--muted)] sm:block sm:text-sm">
               Update what is at the plant and prepare the current WhatsApp
               report.
             </p>

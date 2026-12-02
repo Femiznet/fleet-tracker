@@ -3,25 +3,25 @@ import { Activity, ArrowRight, Factory, History, Plus } from 'lucide-react';
 
 export default function HomePage() {
   return (
-    <main className="min-h-screen px-4 py-8 text-[var(--fg)] sm:px-8 sm:py-10">
-      <div className="mx-auto max-w-6xl">
-        <header className="mb-8">
+    <main className="px-3 py-3 text-[var(--fg)] sm:px-6 sm:py-6">
+      <div className="mx-auto w-full max-w-[1600px]">
+        <header className="mb-4 sm:mb-5">
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--brand)]">
             Fleet Tracker
           </p>
           <h1 className="mt-1 text-3xl font-bold tracking-tight sm:text-4xl">
             Operations dashboard
           </h1>
-          <p className="mt-2 max-w-2xl text-sm text-[var(--muted)] sm:text-base">
+          <p className="mt-2 hidden max-w-2xl text-sm text-[var(--muted)] sm:block sm:text-base">
             Manage movement workflows and plant operations from one workspace.
           </p>
         </header>
 
         <section
           aria-label="Operations areas"
-          className="grid gap-5 2xl:grid-cols-2"
+          className="grid gap-4 lg:grid-cols-2"
         >
-          <article className="rounded-3xl border border-[var(--border)] bg-[var(--card)] p-5 shadow-sm sm:p-7">
+          <article className="rounded-3xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-sm sm:p-5">
             <div className="flex items-start gap-4">
               <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-[var(--brand-soft)] text-[var(--brand)]">
                 <Activity aria-hidden="true" size={22} />
@@ -35,7 +35,7 @@ export default function HomePage() {
               </div>
             </div>
 
-            <div className="mt-6 flex flex-wrap gap-3">
+            <div className="mt-4 flex flex-wrap gap-3">
               <Link
                 href="/movements"
                 className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--brand)] px-4 py-2.5 text-sm font-bold text-[var(--brand-foreground)] shadow-sm transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
@@ -60,7 +60,7 @@ export default function HomePage() {
             </div>
           </article>
 
-          <article className="rounded-3xl border border-[var(--border)] bg-[var(--card)] p-5 shadow-sm sm:p-7">
+          <article className="rounded-3xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-sm sm:p-5">
             <div className="flex items-start gap-4">
               <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-[var(--brand-soft)] text-[var(--brand)]">
                 <Factory aria-hidden="true" size={22} />
@@ -76,7 +76,7 @@ export default function HomePage() {
               </div>
             </div>
 
-            <div className="mt-6">
+            <div className="mt-4">
               <Link
                 href="/plant-status"
                 className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--brand)] px-4 py-2.5 text-sm font-bold text-[var(--brand-foreground)] shadow-sm transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"

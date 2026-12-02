@@ -10,7 +10,7 @@ export default async function CronSettingsPage() {
   const user = await getCurrentUser();
   if (!user || !isAdminEmail(user.email)) {
     return (
-      <main className="mx-auto min-h-screen max-w-4xl px-4 py-8 sm:px-8">
+      <main className="mx-auto max-w-4xl px-3 py-3 sm:px-8 sm:py-6">
         <h1 className="text-3xl font-bold">Administrator access required</h1>
         <p className="mt-2 text-sm text-[var(--muted)]">
           Configure your invited account in the server-side ADMIN_EMAILS
@@ -23,7 +23,7 @@ export default async function CronSettingsPage() {
   const settings = await listCronJobSettings();
 
   return (
-    <main className="min-h-screen px-4 py-8 sm:px-8">
+    <main className="px-3 py-3 sm:px-8 sm:py-6">
       <div className="mx-auto max-w-4xl">
         <header className="mb-6">
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--brand)]">

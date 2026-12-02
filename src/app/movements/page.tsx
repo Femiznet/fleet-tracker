@@ -25,16 +25,16 @@ async function MovementHub({
     : requestedMovementId;
 
   return (
-    <main className="min-h-screen w-full min-w-0 px-3 py-5 text-[var(--fg)] sm:px-5 sm:py-8 lg:px-6 lg:py-10">
-      <div className="mx-auto w-full min-w-0 max-w-6xl">
-        <header className="mb-5 sm:mb-6">
+    <main className="w-full min-w-0 px-3 py-3 text-[var(--fg)] sm:px-5 sm:py-6 lg:px-6">
+      <div className="mx-auto w-full min-w-0 max-w-[1600px]">
+        <header className="mb-3 sm:mb-4">
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--brand)]">
             Movement workspace
           </p>
           <h1 className="mt-1 text-3xl font-bold tracking-tight sm:text-4xl">
             Movements
           </h1>
-          <p className="mt-1.5 text-sm text-[var(--muted)]">
+          <p className="mt-1.5 hidden text-sm text-[var(--muted)] sm:block">
             Monitor active trips and review vehicle history.
           </p>
         </header>
@@ -59,8 +59,8 @@ export default function MovementsPage({
   return (
     <Suspense
       fallback={
-        <main className="min-h-screen w-full min-w-0 bg-[var(--bg)] px-3 py-6 text-[var(--fg)] sm:px-5 sm:py-10 lg:px-6 lg:py-12">
-          <div className="mx-auto w-full min-w-0 max-w-6xl rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 text-sm text-[var(--muted)] shadow-md sm:p-6">
+        <main className="w-full min-w-0 bg-[var(--bg)] px-3 py-3 text-[var(--fg)] sm:px-5 sm:py-6 lg:px-6">
+          <div className="mx-auto w-full min-w-0 max-w-[1600px] rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 text-sm text-[var(--muted)] shadow-md sm:p-6">
             Loading movements…
           </div>
         </main>

@@ -30,8 +30,8 @@ export default function NewMovementPage() {
   return (
     <Suspense
       fallback={
-        <main className="min-h-screen px-4 py-6 text-[var(--fg)] sm:px-6 sm:py-10">
-          <div className="mx-auto max-w-6xl rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 text-sm text-[var(--muted)] shadow-md">
+        <main className="px-3 py-3 text-[var(--fg)] sm:px-6 sm:py-6">
+          <div className="mx-auto w-full max-w-[1600px] rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 text-sm text-[var(--muted)] shadow-md sm:p-6">
             Loading movement form…
           </div>
         </main>
@@ -226,9 +226,9 @@ function NewMovementPageContent() {
   );
 
   return (
-    <main className="min-h-screen px-4 py-6 text-[var(--fg)] sm:px-6 sm:py-10">
-      <div className="mx-auto max-w-6xl">
-        <header className="mb-7 flex flex-col gap-5 sm:flex-row sm:items-center sm:gap-6">
+    <main className="px-3 py-3 text-[var(--fg)] sm:px-6 sm:py-6">
+      <div className="mx-auto w-full max-w-[1600px]">
+        <header className="mb-3 flex flex-col gap-4 sm:mb-4 sm:flex-row sm:items-center sm:gap-6">
           <div className="min-w-0 flex-1">
             <p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--brand)]">
               Movement workspace
@@ -236,7 +236,7 @@ function NewMovementPageContent() {
             <h1 className="mt-1 text-3xl font-bold tracking-tight sm:text-4xl">
               New movement
             </h1>
-            <p className="mt-1.5 text-sm text-[var(--muted)]">
+            <p className="mt-1.5 hidden text-sm text-[var(--muted)] sm:block">
               Select a movement type, then complete the labeled fields.
             </p>
           </div>
@@ -252,7 +252,7 @@ function NewMovementPageContent() {
 
         <MovementWorkspaceNavigation activeSection="new" />
 
-        <div className="max-w-4xl">
+        <div className="max-w-6xl">
           <section className="mb-4 rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-sm sm:p-5">
             <div className="mb-3">
               <h2 className="text-base font-bold tracking-tight">
