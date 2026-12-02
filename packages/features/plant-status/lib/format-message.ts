@@ -87,10 +87,10 @@ function formatReportFields(fields: ReportField[]) {
     const header = field.header?.trim().toUpperCase() || undefined;
     if (header !== previousHeader) {
       if (lines.length) lines.push('');
-      if (header) lines.push(`\`${header}\``);
+      if (header) lines.push(`\`${header}\`\n`);
       previousHeader = header;
     }
-
+    
     lines.push(...wrapText(`*${field.name.toUpperCase()}*: ${field.value}`));
   }
 
@@ -227,7 +227,7 @@ export function formatPlantStatusMessage(
 
     ...(notes?.trim() ? ['', '`NOTES`', ...wrapText(notes.trim())] : []),
     '',
-    ...(extraLines.length ? ['', ...extraLines] : []),
+    ...(extraLines.length ? ['',  ...extraLines,] : []),
     '',
 
     '*WORKING COMPRESSORS*',
