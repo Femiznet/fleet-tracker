@@ -43,6 +43,11 @@ export const movements = pgTable(
     uniqueIndex('unq_active_movement_per_truck')
       .on(table.truckId)
       .where(sql`${table.status} = 'in_progress'`),
+    uniqueIndex('unq_active_dispatch_per_skid')
+      .on(table.skidIdOut)
+      .where(
+        sql`${table.status} = 'in_progress' AND ${table.type} = 'dispatch'`,
+      ),
     check(
       'chk_dispatch_requires_skid_out',
       sql`${table.type} != 'dispatch' OR ${table.skidIdOut} IS NOT NULL`,

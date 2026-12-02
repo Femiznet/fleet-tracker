@@ -4,6 +4,7 @@ import {
   check,
   pgTable,
   text,
+  uniqueIndex,
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
@@ -32,6 +33,9 @@ export const skids = pgTable(
     isNew: boolean('is_new').default(false).notNull(),
   },
   (table) => [
+    uniqueIndex('unq_skid_num_normalized').on(
+      sql`UPPER(TRIM(${table.skidNum}))`,
+    ),
     check(
       'skids_is_for_washing_state_check',
       sql`NOT ${table.isForWashing} OR ${table.state} IN ('empty', 'loaded')`,

@@ -44,6 +44,16 @@ BEGIN
     RAISE EXCEPTION 'Outgoing skid not found';
   END IF;
 
+  IF EXISTS (
+    SELECT 1
+    FROM movements
+    WHERE type = 'dispatch'
+      AND status = 'in_progress'
+      AND skid_id_out = p_skid_id_out
+  ) THEN
+    RAISE EXCEPTION 'Skid is already assigned to an active dispatch';
+  END IF;
+
   IF v_skid_customer_id IS NOT NULL THEN
     RAISE EXCEPTION 'Customer-owned skids are not eligible for company dispatch';
   END IF;

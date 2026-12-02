@@ -24,7 +24,8 @@ trip legs.
 
 - A dispatch associates a truck, customer, and outgoing company skid. It
   rejects customer-owned skids, skids in maintenance, and skids that are not
-  loaded. The customer must have a geofence classified as a customer.
+  loaded. A normalized skid number can be assigned to only one active dispatch.
+  The customer must have a geofence classified as a customer.
 - Live-tracked dispatches also require the truck and skid to be at locations
   classified as plant geofences. A dispatch can instead use manual tracking.
 - A pickup associates a truck and customer and can optionally specify the
