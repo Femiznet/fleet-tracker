@@ -1,4 +1,6 @@
 export {
+  changeDispatchDestination,
+  changeDispatchDestinationInTransaction,
   cancelMovement,
   cancelTrip,
   completeMovement,
@@ -21,6 +23,7 @@ export type {
   ActiveMovementListFilters,
   CancelMovementInput,
   CancelTripInput,
+  ChangeDispatchDestinationInput,
   CompleteMovementInput,
   CreateDispatchInput,
   CreatePickupInput,

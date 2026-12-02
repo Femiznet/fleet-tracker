@@ -11,6 +11,7 @@ import { customers } from './customers';
 import { movements } from './movements';
 import type {
   CustomerUpdateMessage,
+  DispatchMessageEditDecision,
   GreenApiSenderData,
   PendingDispatchMessageEdit,
   ProcessedDispatchDetails,
@@ -60,6 +61,10 @@ export const processedMessages = pgTable(
     processedAt: timestamp('processed_at').defaultNow(),
     pendingEdit: jsonb('pending_edit').$type<PendingDispatchMessageEdit>(),
     pendingEditAt: timestamp('pending_edit_at', { withTimezone: true }),
+    editDecisionHistory: jsonb('edit_decision_history')
+      .$type<DispatchMessageEditDecision[]>()
+      .notNull()
+      .default([]),
   },
   (table) => [
     uniqueIndex('processed_messages_movement_id_unique').on(table.movementId),

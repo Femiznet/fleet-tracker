@@ -11,6 +11,17 @@ export interface PendingDispatchMessageEdit {
   metadata: GreenApiSenderData;
 }
 
+export interface DispatchMessageEditDecision {
+  decision: 'accepted_destination_change' | 'rejected';
+  reviewedAt: string;
+  reviewedBy: string;
+  previousText: string;
+  editedText: string;
+  fromCustomerId: string | null;
+  toCustomerId: string | null;
+  reason: string | null;
+}
+
 export type Skids = string | string[] | null;
 
 export interface CustomerUpdateMessage {
@@ -47,7 +58,7 @@ export interface DispatchCustomerCandidate {
 export type DispatchCustomerResolution =
   | ({
       status: 'matched';
-      matchType: 'exact' | 'prefix';
+      matchType: 'exact' | 'prefix' | 'manual';
     } & DispatchCustomerCandidate)
   | { status: 'ambiguous'; candidates: DispatchCustomerCandidate[] }
   | { status: 'not_found' };

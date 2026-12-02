@@ -59,7 +59,9 @@ export type {
   DispatchCustomerCandidate,
   DispatchCustomerResolution,
   DispatchDetails,
+  DispatchMessageEditDecision,
   GreenApiSenderData,
+  PendingDispatchMessageEdit,
   ProcessedDispatchDetails,
   Skids,
 } from './message-types';

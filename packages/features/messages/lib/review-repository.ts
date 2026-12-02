@@ -1,6 +1,7 @@
 import { formatDbError } from '@fleet/database/errors';
 import { and, asc, desc, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm';
-import { db } from '@fleet/database';
+import { db, type DbTransaction } from '@fleet/database';
+import { changeDispatchDestinationInTransaction } from '@fleet/movements';
 import {
   customers,
   geofenceZones,
@@ -9,8 +10,16 @@ import {
   processedMessages,
   skids,
   trucks,
+  type DispatchMessageEditDecision,
+  type ProcessedDispatchDetails,
 } from '@fleet/database/schema';
 import { dispatchTimestampForReceivedDay } from './dispatch-timestamp';
+import { matchCustomerGeofence } from './customer-geofence-matcher';
+import { matchDispatchAssetNumber } from './dispatch-asset-matcher';
+import {
+  classifyIncomingMessageType,
+  parseDispatchDetails,
+} from './dispatch-parser';
 
 export async function listDispatchMessagesForReview() {
   const [rows, truckRows, customerRows, skidRows] = await Promise.all([
@@ -30,6 +39,7 @@ export async function listDispatchMessagesForReview() {
         rejectionReason: processedMessages.rejectionReason,
         pendingEdit: processedMessages.pendingEdit,
         pendingEditAt: processedMessages.pendingEditAt,
+        editDecisionHistory: processedMessages.editDecisionHistory,
       })
       .from(processedMessages)
       .innerJoin(messages, eq(processedMessages.messageId, messages.id))
@@ -85,27 +95,62 @@ export async function listDispatchMessagesForReview() {
       )
       .orderBy(asc(skids.skidNum)),
   ]);
+  const uniqueCustomerRows = Array.from(
+    new Map(customerRows.map((customer) => [customer.id, customer])).values(),
+  );
+  const customerCandidates = uniqueCustomerRows.flatMap(
+    ({ id, name, geofenceName }) =>
+      geofenceName?.trim()
+        ? [
+            {
+              customerId: id,
+              customerName: name,
+              geofenceName: geofenceName.trim(),
+            },
+          ]
+        : [],
+  );
 
   return {
-    messages: rows.map((row) => ({
-      messageId: row.messageId,
-      sourceCustomerName: row.sourceCustomerName,
-      senderName: row.senderData.senderName,
-      text: row.text,
-      receivedAt: row.receivedAt?.toISOString() ?? null,
-      status: row.status,
-      warnings: row.warnings,
-      data: row.data,
-      reviewStatus: row.reviewStatus,
-      movementId: row.movementId,
-      reviewedAt: row.reviewedAt?.toISOString() ?? null,
-      rejectionReason: row.rejectionReason,
-      pendingEditText: row.pendingEdit?.text ?? null,
-      pendingEditAt: row.pendingEditAt?.toISOString() ?? null,
-    })),
+    messages: rows.map((row) => {
+      const parsedEdit = row.pendingEdit
+        ? parseDispatchDetails(row.pendingEdit.text, {
+            receivedAt: row.pendingEditAt,
+          })
+        : null;
+      const editCustomerMatch = parsedEdit?.data.customerName
+        ? matchCustomerGeofence(
+            parsedEdit.data.customerName,
+            customerCandidates,
+          )
+        : undefined;
+
+      return {
+        messageId: row.messageId,
+        sourceCustomerName: row.sourceCustomerName,
+        senderName: row.senderData.senderName,
+        text: row.text,
+        receivedAt: row.receivedAt?.toISOString() ?? null,
+        status: row.status,
+        warnings: row.warnings,
+        data: row.data,
+        reviewStatus: row.reviewStatus,
+        movementId: row.movementId,
+        reviewedAt: row.reviewedAt?.toISOString() ?? null,
+        rejectionReason: row.rejectionReason,
+        pendingEditText: row.pendingEdit?.text ?? null,
+        pendingEditAt: row.pendingEditAt?.toISOString() ?? null,
+        pendingEditData: parsedEdit?.data ?? null,
+        pendingEditCustomerId:
+          editCustomerMatch?.status === 'matched'
+            ? editCustomerMatch.candidate.customerId
+            : '',
+        editDecisionHistory: row.editDecisionHistory,
+      };
+    }),
     options: {
       trucks: truckRows,
-      customers: customerRows.flatMap(({ id, name, geofenceName }) =>
+      customers: uniqueCustomerRows.flatMap(({ id, name, geofenceName }) =>
         geofenceName?.trim()
           ? [{ id, name, geofenceName: geofenceName.trim() }]
           : [],
@@ -129,6 +174,50 @@ function isActionError(error: unknown): boolean {
     error !== null &&
     'status' in error &&
     typeof error.status === 'number'
+  );
+}
+
+function dispatchEditError(message: string, status: number, code: string) {
+  return Object.assign(new Error(message), { status, code });
+}
+
+function getEditDecisionHistory(
+  history: DispatchMessageEditDecision[],
+  decision: DispatchMessageEditDecision,
+) {
+  return [...history, decision];
+}
+
+async function findDispatchCustomerCandidates(tx: DbTransaction) {
+  const rows = await tx
+    .select({
+      customerId: customers.id,
+      customerName: customers.name,
+      geofenceName: customers.geofenceName,
+    })
+    .from(customers)
+    .innerJoin(
+      geofenceZones,
+      sql`UPPER(TRIM(${customers.geofenceName})) = UPPER(TRIM(${geofenceZones.geofenceName}))`,
+    )
+    .where(
+      and(
+        eq(customers.isActive, true),
+        eq(geofenceZones.type, 'customer'),
+        isNotNull(geofenceZones.geofenceName),
+        sql`TRIM(${geofenceZones.geofenceName}) <> ''`,
+      ),
+    );
+
+  const candidates = rows.flatMap((row) =>
+    row.geofenceName?.trim()
+      ? [{ ...row, geofenceName: row.geofenceName.trim() }]
+      : [],
+  );
+  return Array.from(
+    new Map(
+      candidates.map((candidate) => [candidate.customerId, candidate]),
+    ).values(),
   );
 }
 
@@ -271,6 +360,301 @@ export async function rejectDispatchMessage(
         .where(eq(processedMessages.messageId, messageId));
 
       return { alreadyRejected: false };
+    });
+  } catch (error) {
+    if (isActionError(error)) throw error;
+    const formatted = formatDbError(error);
+    throw Object.assign(new Error(formatted.message), {
+      ...(formatted.code ? { code: formatted.code } : {}),
+    });
+  }
+}
+
+export type ResolveDispatchMessageEditInput =
+  | {
+      messageId: string;
+      decision: 'apply_destination';
+      customerId: string;
+    }
+  | { messageId: string; decision: 'reject'; reason: string };
+
+export async function resolveDispatchMessageEdit(
+  input: ResolveDispatchMessageEditInput,
+  reviewerId: string,
+): Promise<{
+  movementId: string;
+  decision: 'accepted_destination_change' | 'rejected';
+  destination: string | null;
+}> {
+  try {
+    return await db.transaction(async (tx) => {
+      const [message] = await tx
+        .select({
+          messageType: messages.type,
+          text: messages.text,
+          pendingEdit: processedMessages.pendingEdit,
+          pendingEditAt: processedMessages.pendingEditAt,
+          reviewStatus: processedMessages.reviewStatus,
+          movementId: processedMessages.movementId,
+          editDecisionHistory: processedMessages.editDecisionHistory,
+          data: processedMessages.data,
+        })
+        .from(processedMessages)
+        .innerJoin(messages, eq(processedMessages.messageId, messages.id))
+        .where(eq(processedMessages.messageId, input.messageId))
+        .for('update');
+
+      if (!message || message.messageType !== 'dispatch') {
+        throw dispatchEditError(
+          'Dispatch message not found',
+          404,
+          'DISPATCH_MESSAGE_NOT_FOUND',
+        );
+      }
+
+      if (message.reviewStatus !== 'approved' || !message.movementId) {
+        throw dispatchEditError(
+          'Only a message linked to an approved dispatch can resolve an edit',
+          409,
+          'DISPATCH_MESSAGE_NOT_APPROVED',
+        );
+      }
+      const movementId = message.movementId;
+
+      if (!message.pendingEdit || !message.pendingEditAt) {
+        throw dispatchEditError(
+          'There is no pending edit for this dispatch message',
+          409,
+          'DISPATCH_MESSAGE_EDIT_NOT_PENDING',
+        );
+      }
+
+      const now = new Date().toISOString();
+      const existingHistory = message.editDecisionHistory ?? [];
+      const [linkedMovement] = await tx
+        .select({ customerId: movements.customerId })
+        .from(movements)
+        .where(eq(movements.id, movementId))
+        .limit(1);
+      const previousDataCustomerId =
+        message.data &&
+        'customerResolution' in message.data &&
+        message.data.customerResolution?.status === 'matched'
+          ? message.data.customerResolution.customerId
+          : null;
+      const previousCustomerId =
+        linkedMovement?.customerId ?? previousDataCustomerId;
+
+      if (input.decision === 'reject') {
+        if (!input.reason?.trim()) {
+          throw dispatchEditError(
+            'Provide a reason for rejecting the edit',
+            400,
+            'EDIT_REJECTION_REASON_REQUIRED',
+          );
+        }
+
+        const decision: DispatchMessageEditDecision = {
+          decision: 'rejected',
+          reviewedAt: now,
+          reviewedBy: reviewerId,
+          previousText: message.text,
+          editedText: message.pendingEdit.text,
+          fromCustomerId: previousCustomerId,
+          toCustomerId: null,
+          reason: input.reason.trim(),
+        };
+
+        await tx
+          .update(processedMessages)
+          .set({
+            pendingEdit: null,
+            pendingEditAt: null,
+            processedAt: sql`now()`,
+            editDecisionHistory: getEditDecisionHistory(
+              existingHistory,
+              decision,
+            ),
+          })
+          .where(eq(processedMessages.messageId, input.messageId));
+
+        return {
+          movementId,
+          decision: 'rejected',
+          destination: null,
+        };
+      }
+
+      if (!input.customerId) {
+        throw dispatchEditError(
+          'Choose a destination customer',
+          400,
+          'DESTINATION_CUSTOMER_REQUIRED',
+        );
+      }
+
+      if (
+        classifyIncomingMessageType(message.pendingEdit.text) !== 'dispatch'
+      ) {
+        throw dispatchEditError(
+          'The edited text is no longer a dispatch-details message',
+          422,
+          'EDITED_MESSAGE_NOT_DISPATCH',
+        );
+      }
+
+      const parsed = parseDispatchDetails(message.pendingEdit.text, {
+        receivedAt: message.pendingEditAt,
+      });
+      if (
+        !parsed.data.truckNumber ||
+        !parsed.data.skidNumber ||
+        !parsed.data.customerName
+      ) {
+        throw dispatchEditError(
+          'The edited message must include a recognizable truck, skid, and customer',
+          422,
+          'EDITED_DISPATCH_FIELDS_REQUIRED',
+        );
+      }
+
+      const [movement] = await tx
+        .select({
+          id: movements.id,
+          customerId: movements.customerId,
+          truckId: movements.truckId,
+          skidIdOut: movements.skidIdOut,
+          truckNum: trucks.truckNum,
+          skidNum: skids.skidNum,
+        })
+        .from(movements)
+        .innerJoin(trucks, eq(movements.truckId, trucks.id))
+        .innerJoin(skids, eq(movements.skidIdOut, skids.id))
+        .where(eq(movements.id, movementId))
+        .for('update');
+
+      if (!movement) {
+        throw dispatchEditError(
+          'The linked dispatch movement could not be found',
+          409,
+          'LINKED_MOVEMENT_NOT_FOUND',
+        );
+      }
+      if (!movement.skidIdOut) {
+        throw dispatchEditError(
+          'The linked dispatch has no outgoing skid',
+          409,
+          'LINKED_MOVEMENT_SKID_NOT_FOUND',
+        );
+      }
+
+      const truckMatch = matchDispatchAssetNumber(parsed.data.truckNumber, [
+        { id: movement.truckId, number: movement.truckNum },
+      ]);
+      const skidMatch = matchDispatchAssetNumber(parsed.data.skidNumber, [
+        { id: movement.skidIdOut, number: movement.skidNum },
+      ]);
+      if (truckMatch.status !== 'matched' || skidMatch.status !== 'matched') {
+        throw dispatchEditError(
+          'Only the destination may change; the edited truck and skid must match the existing dispatch',
+          409,
+          'EDITED_DISPATCH_ASSETS_CHANGED',
+        );
+      }
+
+      const candidates = await findDispatchCustomerCandidates(tx);
+      const selectedCustomer = candidates.find(
+        (candidate) => candidate.customerId === input.customerId,
+      );
+      if (!selectedCustomer) {
+        throw dispatchEditError(
+          'Choose an active customer geofence',
+          400,
+          'INVALID_DESTINATION_CUSTOMER',
+        );
+      }
+      if (!selectedCustomer.geofenceName?.trim()) {
+        throw dispatchEditError(
+          'Choose an active customer geofence',
+          400,
+          'INVALID_DESTINATION_CUSTOMER',
+        );
+      }
+
+      const customerMatch = matchCustomerGeofence(
+        parsed.data.customerName,
+        candidates,
+      );
+      if (
+        customerMatch.status === 'matched' &&
+        customerMatch.candidate.customerId !== input.customerId
+      ) {
+        throw dispatchEditError(
+          `The edited customer matches ${customerMatch.candidate.geofenceName}; choose that destination or reject the edit`,
+          409,
+          'EDITED_DESTINATION_MISMATCH',
+        );
+      }
+
+      const destinationUpdate = await changeDispatchDestinationInTransaction(
+        tx,
+        { movementId, customerId: input.customerId },
+      );
+      const customerResolution: NonNullable<
+        ProcessedDispatchDetails['customerResolution']
+      > = {
+        status: 'matched',
+        matchType:
+          customerMatch.status === 'matched'
+            ? customerMatch.matchType
+            : 'manual',
+        customerId: selectedCustomer.customerId,
+        customerName: selectedCustomer.customerName,
+        geofenceName: selectedCustomer.geofenceName.trim(),
+      };
+      const decision: DispatchMessageEditDecision = {
+        decision: 'accepted_destination_change',
+        reviewedAt: now,
+        reviewedBy: reviewerId,
+        previousText: message.text,
+        editedText: message.pendingEdit.text,
+        fromCustomerId: movement.customerId ?? previousCustomerId,
+        toCustomerId: destinationUpdate.customerId,
+        reason: null,
+      };
+      const updatedData: ProcessedDispatchDetails = {
+        ...parsed.data,
+        customerResolution,
+      };
+
+      await tx
+        .update(messages)
+        .set({
+          text: message.pendingEdit.text,
+          metadata: message.pendingEdit.metadata,
+        })
+        .where(eq(messages.id, input.messageId));
+      await tx
+        .update(processedMessages)
+        .set({
+          data: updatedData,
+          status: parsed.status,
+          warnings: parsed.warnings,
+          pendingEdit: null,
+          pendingEditAt: null,
+          processedAt: sql`now()`,
+          editDecisionHistory: getEditDecisionHistory(
+            existingHistory,
+            decision,
+          ),
+        })
+        .where(eq(processedMessages.messageId, input.messageId));
+
+      return {
+        movementId,
+        decision: 'accepted_destination_change',
+        destination: destinationUpdate.destination,
+      };
     });
   } catch (error) {
     if (isActionError(error)) throw error;

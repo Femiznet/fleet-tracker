@@ -128,8 +128,12 @@ messages are not accepted. Creates and deletes are applied to the stored
 dispatch message. Edits to messages without a created dispatch replace the
 stored text and are reprocessed. Edits to messages linked to a created dispatch
 are held separately for review, preserving the original message and movement.
-The `/messages` review page displays the edited text and confirms that the
-existing dispatch has not been changed.
+The `/messages` review page lets an operator reject an edit with a reason or
+apply a destination change. Applying an edit is limited to the destination and
+requires the dispatch to remain in transit with the same truck and skid. Edit
+decisions and before/after message text are retained for review. The active
+movement workspace also allows a guarded destination change while a dispatch
+is in transit.
 
 `GET /api/cron/process-messages` parses unprocessed saved messages into
 `processed_messages` records. Dispatch-details messages are parsed into truck,

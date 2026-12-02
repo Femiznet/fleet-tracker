@@ -7,6 +7,22 @@ export type MovementActionError = ApiErrorInfo & {
   requiresOverride?: boolean;
 };
 
+function getExplicitStatus(error: unknown): number | undefined {
+  if (
+    typeof error !== 'object' ||
+    error === null ||
+    !('status' in error) ||
+    typeof error.status !== 'number' ||
+    !Number.isInteger(error.status) ||
+    error.status < 400 ||
+    error.status > 599
+  ) {
+    return undefined;
+  }
+
+  return error.status;
+}
+
 export function getMovementActionError(
   error: unknown,
   fallback: string,
@@ -14,10 +30,14 @@ export function getMovementActionError(
 ): MovementActionError {
   const info = getApiErrorInfo(error, fallback);
   const requiresOverride = info.error.includes('Use manual override');
-  let status = 500;
+  const explicitStatus = getExplicitStatus(error);
+  let status = explicitStatus ?? 500;
   if (requiresOverride || info.code === '23505') {
     status = 409;
-  } else if (['P0001', '22P02', '23503', '23514'].includes(info.code ?? '')) {
+  } else if (
+    explicitStatus === undefined &&
+    ['P0001', '22P02', '23503', '23514'].includes(info.code ?? '')
+  ) {
     status = 400;
   }
 

@@ -125,6 +125,7 @@ const featureAvailable = isFeatureAvailable('movements');
 
 const featureExports = featureAvailable
   ? `export {
+    changeDispatchDestination,
   cancelMovement,
   cancelTrip,
   completeMovement,

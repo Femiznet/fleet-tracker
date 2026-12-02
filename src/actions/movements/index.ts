@@ -1,14 +1,15 @@
 'use server';
 
-import { and, asc, isNotNull, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, ne, sql } from 'drizzle-orm';
 import {
   invalidActionInput,
   type ActionResult,
   unavailableAction,
 } from '@/actions/action-result';
 import { db } from '@fleet/database';
-import { geofenceZones } from '@fleet/database/schema';
+import { customers, geofenceZones } from '@fleet/database/schema';
 import {
+  changeDispatchDestination,
   cancelMovement,
   cancelTrip,
   movementsFeatureAvailable,
@@ -27,6 +28,7 @@ import { getMovementActionError } from '@/lib/movement-api-errors';
 import {
   completeMovementRequestSchema,
   cancelMovementRequestSchema,
+  changeDispatchDestinationRequestSchema,
   createDispatchRequestSchema,
   createServiceOrOthersRequestSchema,
   createPickupRequestSchema,
@@ -122,6 +124,46 @@ export async function listReturnOriginGeofencesAction(): Promise<
 
       return rows.flatMap(({ id, name }) =>
         name?.trim() ? [{ id, name: name.trim() }] : [],
+      );
+    },
+  );
+}
+
+export async function listDispatchDestinationCustomersAction(): Promise<
+  ActionResult<{ id: string; name: string; geofenceName: string }[]>
+> {
+  if (!movementsFeatureAvailable) {
+    return unavailableAction(movementsFeatureUnavailableResponse);
+  }
+
+  return runMovementQuery(
+    'Failed to fetch active customer geofences',
+    async () => {
+      const rows = await db
+        .select({
+          id: customers.id,
+          name: customers.name,
+          geofenceName: customers.geofenceName,
+        })
+        .from(customers)
+        .innerJoin(
+          geofenceZones,
+          sql`UPPER(TRIM(${customers.geofenceName})) = UPPER(TRIM(${geofenceZones.geofenceName}))`,
+        )
+        .where(
+          and(
+            eq(customers.isActive, true),
+            eq(geofenceZones.type, 'customer'),
+            isNotNull(geofenceZones.geofenceName),
+            sql`TRIM(${geofenceZones.geofenceName}) <> ''`,
+          ),
+        )
+        .orderBy(asc(customers.name));
+
+      return rows.flatMap(({ id, name, geofenceName }) =>
+        geofenceName?.trim()
+          ? [{ id, name, geofenceName: geofenceName.trim() }]
+          : [],
       );
     },
   );
@@ -279,6 +321,43 @@ export async function cancelMovementAction(
     },
     false,
     ['/plant-status'],
+  );
+}
+
+export async function changeDispatchDestinationAction(
+  id: unknown,
+  input: unknown,
+): Promise<
+  ActionResult<{
+    movementId: string;
+    customerId: string;
+    customerName: string;
+    destination: string;
+  }>
+> {
+  if (!movementsFeatureAvailable) {
+    return unavailableAction(movementsFeatureUnavailableResponse);
+  }
+
+  const parsedId = movementIdSchema.safeParse(id);
+  if (!parsedId.success) {
+    return invalidActionInput(parsedId.error, 'Invalid movement ID');
+  }
+
+  const parsed = changeDispatchDestinationRequestSchema.safeParse(input);
+  if (!parsed.success) {
+    return invalidActionInput(parsed.error, 'Invalid destination change');
+  }
+
+  return runMovement(
+    'Failed to change dispatch destination',
+    () =>
+      changeDispatchDestination({
+        movementId: parsedId.data,
+        customerId: parsed.data.customerId,
+      }),
+    false,
+    ['/movements', '/messages', '/plant-status'],
   );
 }
 

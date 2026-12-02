@@ -43,6 +43,13 @@
       "when": 1796222328117,
       "tag": "0005_misty_sally_floyd",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796223265344,
+      "tag": "0006_gray_mister_fear",
+      "breakpoints": true
     }
   ]
 }

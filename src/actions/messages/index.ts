@@ -12,6 +12,7 @@ import {
   listDispatchMessagesForReview,
   messagesFeatureAvailable,
   rejectDispatchMessage,
+  resolveDispatchMessageEdit,
 } from '@/generated/messages-feature';
 import { requireAuthenticatedUser } from '@/lib/supabase/auth';
 import { revalidatePath } from 'next/cache';
@@ -33,6 +34,23 @@ const rejectDispatchMessageSchema = z
     reason: z.string().trim().min(1).max(500),
   })
   .strict();
+
+const resolveDispatchMessageEditSchema = z.discriminatedUnion('decision', [
+  z
+    .object({
+      messageId: z.string().uuid(),
+      decision: z.literal('apply_destination'),
+      customerId: z.string().uuid(),
+    })
+    .strict(),
+  z
+    .object({
+      messageId: z.string().uuid(),
+      decision: z.literal('reject'),
+      reason: z.string().trim().min(1).max(500),
+    })
+    .strict(),
+]);
 
 export async function listDispatchMessagesForReviewAction(): Promise<
   ActionResult<Awaited<ReturnType<typeof listDispatchMessagesForReview>>>
@@ -120,6 +138,40 @@ export async function rejectDispatchMessageAction(
     return {
       success: false,
       error: actionError(error, 'Failed to reject dispatch message'),
+    };
+  }
+}
+
+export async function resolveDispatchMessageEditAction(input: unknown): Promise<
+  ActionResult<{
+    movementId: string;
+    decision: 'accepted_destination_change' | 'rejected';
+    destination: string | null;
+  }>
+> {
+  if (!messagesFeatureAvailable) {
+    return unavailableAction({
+      error: 'MESSAGES_FEATURE_UNAVAILABLE',
+      message: 'The messages feature is not installed',
+    });
+  }
+
+  const parsed = resolveDispatchMessageEditSchema.safeParse(input);
+  if (!parsed.success) {
+    return invalidActionInput(parsed.error, 'Invalid edited-message decision');
+  }
+
+  try {
+    const user = await requireAuthenticatedUser();
+    const data = await resolveDispatchMessageEdit(parsed.data, user.id);
+    revalidatePath('/messages');
+    revalidatePath('/movements');
+    revalidatePath('/plant-status');
+    return { success: true, data };
+  } catch (error) {
+    return {
+      success: false,
+      error: actionError(error, 'Failed to resolve dispatch message edit'),
     };
   }
 }

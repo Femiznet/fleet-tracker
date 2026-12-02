@@ -4,5 +4,9 @@ export {
   approveDispatchMessage,
   listDispatchMessagesForReview,
   rejectDispatchMessage,
+  resolveDispatchMessageEdit,
 } from './lib/review-repository';
-export type { ApproveDispatchMessageInput } from './lib/review-repository';
+export type {
+  ApproveDispatchMessageInput,
+  ResolveDispatchMessageEditInput,
+} from './lib/review-repository';

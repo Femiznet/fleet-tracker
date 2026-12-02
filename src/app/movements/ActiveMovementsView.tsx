@@ -34,6 +34,7 @@ import {
   getStatusBadgeClasses,
   getTripRouteLabel,
 } from './movement-ui';
+import { ChangeDispatchDestination } from './ChangeDispatchDestination';
 
 const PAGE_SIZE = 25;
 
@@ -1495,6 +1496,16 @@ export function ActiveMovementsView({
                             </ol>
                           </div>
                         )}
+
+                        {movement.type === 'dispatch' &&
+                        outboundTrip?.status === 'in_transit' &&
+                        movement.customer ? (
+                          <ChangeDispatchDestination
+                            movementId={movement.id}
+                            currentCustomerId={movement.customer.id}
+                            currentDestination={outboundTrip.destination}
+                          />
+                        ) : null}
 
                         <div className="mt-5 border-t border-[var(--border)] pt-4">
                           <h4 className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">

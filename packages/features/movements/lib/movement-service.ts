@@ -1,4 +1,4 @@
-import { db } from '@fleet/database';
+import { db, type DbTransaction } from '@fleet/database';
 import { formatDbError } from '@fleet/database/errors';
 import {
   and,
@@ -6,6 +6,7 @@ import {
   eq,
   gte,
   inArray,
+  isNotNull,
   lt,
   or,
   sql,
@@ -13,12 +14,14 @@ import {
 } from 'drizzle-orm';
 import {
   customers,
+  geofenceZones,
   movements,
   skids,
   trips,
   trucks,
 } from '@fleet/database/schema';
 import { alias } from 'drizzle-orm/pg-core';
+import { getDispatchDestinationChangePolicy } from './destination-change-policy';
 
 export type DispatchTrackingMode = 'live' | 'manual';
 
@@ -66,6 +69,11 @@ export interface CancelTripInput {
 export interface CancelMovementInput {
   movementId: string;
   reason: string;
+}
+
+export interface ChangeDispatchDestinationInput {
+  movementId: string;
+  customerId: string;
 }
 
 export interface RestartTripInput {
@@ -135,6 +143,131 @@ export interface MovementListPage {
 
 const outgoingSkids = alias(skids, 'outgoing_skids');
 const incomingSkids = alias(skids, 'incoming_skids');
+
+function movementActionError(message: string, status: number, code: string) {
+  return Object.assign(new Error(message), { status, code });
+}
+
+export async function changeDispatchDestinationInTransaction(
+  tx: DbTransaction,
+  input: ChangeDispatchDestinationInput,
+) {
+  const [movement] = await tx
+    .select({
+      id: movements.id,
+      type: movements.type,
+      status: movements.status,
+    })
+    .from(movements)
+    .where(eq(movements.id, input.movementId))
+    .for('update');
+
+  if (!movement) {
+    throw movementActionError(
+      'Dispatch movement not found',
+      404,
+      'MOVEMENT_NOT_FOUND',
+    );
+  }
+  const [outboundTrip] = await tx
+    .select({ id: trips.id, status: trips.status })
+    .from(trips)
+    .where(
+      and(
+        eq(trips.movementId, input.movementId),
+        eq(trips.direction, 'outbound'),
+        eq(trips.status, 'in_transit'),
+      ),
+    )
+    .for('update');
+
+  const policy = getDispatchDestinationChangePolicy(
+    movement.type,
+    movement.status,
+    outboundTrip?.status,
+  );
+  if (!policy.allowed && policy.reason === 'dispatch_not_active') {
+    throw movementActionError(
+      'Only active dispatches can change destination',
+      409,
+      'DISPATCH_NOT_ACTIVE',
+    );
+  }
+  if (!policy.allowed) {
+    throw movementActionError(
+      'The dispatch is no longer in transit to a customer',
+      409,
+      'OUTBOUND_TRIP_NOT_IN_TRANSIT',
+    );
+  }
+
+  const [customer] = await tx
+    .select({
+      id: customers.id,
+      name: customers.name,
+      geofenceName: customers.geofenceName,
+    })
+    .from(customers)
+    .innerJoin(
+      geofenceZones,
+      sql`UPPER(TRIM(${customers.geofenceName})) = UPPER(TRIM(${geofenceZones.geofenceName}))`,
+    )
+    .where(
+      and(
+        eq(customers.id, input.customerId),
+        eq(customers.isActive, true),
+        eq(geofenceZones.type, 'customer'),
+        isNotNull(geofenceZones.geofenceName),
+        sql`TRIM(${geofenceZones.geofenceName}) <> ''`,
+      ),
+    )
+    .limit(1);
+
+  if (!customer?.geofenceName?.trim()) {
+    throw movementActionError(
+      'Choose an active customer geofence',
+      400,
+      'INVALID_DESTINATION_CUSTOMER',
+    );
+  }
+
+  const destination = customer.geofenceName.trim();
+  await tx
+    .update(movements)
+    .set({ customerId: customer.id })
+    .where(eq(movements.id, input.movementId));
+  await tx
+    .update(trips)
+    .set({ destination })
+    .where(eq(trips.id, outboundTrip.id));
+
+  return {
+    movementId: input.movementId,
+    customerId: customer.id,
+    customerName: customer.name,
+    destination,
+  };
+}
+
+export async function changeDispatchDestination(
+  input: ChangeDispatchDestinationInput,
+): Promise<Awaited<ReturnType<typeof changeDispatchDestinationInTransaction>>> {
+  try {
+    return await db.transaction((tx) =>
+      changeDispatchDestinationInTransaction(tx, input),
+    );
+  } catch (error) {
+    if (
+      typeof error === 'object' &&
+      error !== null &&
+      'status' in error &&
+      typeof error.status === 'number'
+    ) {
+      throw error;
+    }
+    throw formatDbError(error);
+  }
+}
 
 function movementProgressCondition(status: MovementProgressStatus): SQL {
   const hasInTransitTrip = sql`EXISTS (

@@ -193,6 +193,13 @@ async function DispatchMessageReviewContent() {
                   The existing dispatch has not been changed. Edited at{' '}
                   {formatReceivedAt(message.pendingEditAt)}.
                 </p>
+                <p className="mt-2 text-xs text-[var(--muted)]">
+                  Parsed truck:{' '}
+                  {message.pendingEditData?.truckNumber ?? 'Not parsed'} · skid:{' '}
+                  {message.pendingEditData?.skidNumber ?? 'Not parsed'} ·
+                  customer:{' '}
+                  {message.pendingEditData?.customerName ?? 'Not parsed'}
+                </p>
                 <details className="mt-3">
                   <summary className="cursor-pointer text-sm font-semibold">
                     Edited WhatsApp message
@@ -204,11 +211,54 @@ async function DispatchMessageReviewContent() {
               </section>
             ) : null}
 
+            {message.editDecisionHistory.length > 0 ? (
+              <details className="mt-3 rounded-xl border border-[var(--border)] p-3">
+                <summary className="cursor-pointer text-sm font-semibold">
+                  Previous edit decisions ({message.editDecisionHistory.length})
+                </summary>
+                <ol className="mt-3 grid gap-3">
+                  {message.editDecisionHistory.map((decision, index) => (
+                    <li
+                      key={`${decision.reviewedAt}-${index}`}
+                      className="rounded-lg bg-[var(--bg)] p-3"
+                    >
+                      <p className="text-sm font-semibold">
+                        {decision.decision === 'accepted_destination_change'
+                          ? 'Destination change applied'
+                          : 'Edit rejected'}{' '}
+                        · {formatReceivedAt(decision.reviewedAt)}
+                      </p>
+                      {decision.reason ? (
+                        <p className="mt-1 text-sm text-[var(--muted)]">
+                          {decision.reason}
+                        </p>
+                      ) : null}
+                      <details className="mt-2">
+                        <summary className="cursor-pointer text-xs font-semibold">
+                          Compare message text
+                        </summary>
+                        <p className="mt-2 text-xs font-medium">Before</p>
+                        <pre className="mt-1 whitespace-pre-wrap break-words text-xs text-[var(--muted)]">
+                          {decision.previousText}
+                        </pre>
+                        <p className="mt-2 text-xs font-medium">Edited</p>
+                        <pre className="mt-1 whitespace-pre-wrap break-words text-xs text-[var(--muted)]">
+                          {decision.editedText}
+                        </pre>
+                      </details>
+                    </li>
+                  ))}
+                </ol>
+              </details>
+            ) : null}
+
             <DispatchMessageDecision
               messageId={message.messageId}
               reviewStatus={message.reviewStatus}
               movementId={message.movementId}
               rejectionReason={message.rejectionReason}
+              hasPendingEdit={Boolean(message.pendingEditText)}
+              suggestedEditCustomerId={message.pendingEditCustomerId}
               suggestedTruckId={
                 result.data.options.trucks.find(
                   (truck) =>

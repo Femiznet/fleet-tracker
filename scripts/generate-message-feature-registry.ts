@@ -19,6 +19,14 @@ export interface ApproveDispatchMessageInput {
   trackingMode: 'live' | 'manual';
 }
 
+export type ResolveDispatchMessageEditInput =
+  | {
+      messageId: string;
+      decision: 'apply_destination';
+      customerId: string;
+    }
+  | { messageId: string; decision: 'reject'; reason: string };
+
 `;
 
 const featureAvailable = isFeatureAvailable('messages');
@@ -31,6 +39,7 @@ import {
   listDispatchMessagesForReview as listInstalledDispatchMessagesForReview,
   processPendingMessages as processInstalledMessages,
   rejectDispatchMessage as rejectInstalledDispatchMessage,
+  resolveDispatchMessageEdit as resolveInstalledDispatchMessageEdit,
 } from '../../packages/features/messages/index';
 
 export const messagesFeatureAvailable: boolean = true;
@@ -63,6 +72,13 @@ export function rejectDispatchMessage(
 ) {
   return rejectInstalledDispatchMessage(messageId, reason, reviewerId);
 }
+
+export function resolveDispatchMessageEdit(
+  input: ResolveDispatchMessageEditInput,
+  reviewerId: string
+) {
+  return resolveInstalledDispatchMessageEdit(input, reviewerId);
+}
 `
   : `export const messagesFeatureAvailable: boolean = false;
 
@@ -92,6 +108,17 @@ export async function rejectDispatchMessage(
   _reason: string,
   _reviewerId: string
 ): Promise<{ alreadyRejected: boolean }> {
+  throw new Error('The messages feature is not installed');
+}
+
+export async function resolveDispatchMessageEdit(
+  _input: ResolveDispatchMessageEditInput,
+  _reviewerId: string
+): Promise<{
+  movementId: string;
+  decision: 'accepted_destination_change' | 'rejected';
+  destination: string | null;
+}> {
   throw new Error('The messages feature is not installed');
 }
 `;

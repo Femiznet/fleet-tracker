@@ -67,6 +67,12 @@ export const cancelMovementRequestSchema = z
   })
   .strict();
 
+export const changeDispatchDestinationRequestSchema = z
+  .object({
+    customerId: uuidSchema,
+  })
+  .strict();
+
 export const manualDispatchActionRequestSchema = z
   .object({
     action: z.enum(['arrived_customer', 'returning']),

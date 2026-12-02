@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import {
   approveDispatchMessageAction,
   rejectDispatchMessageAction,
+  resolveDispatchMessageEditAction,
 } from '@/actions/messages';
 
 interface DispatchMessageDecisionProps {
@@ -12,6 +13,8 @@ interface DispatchMessageDecisionProps {
   reviewStatus: 'pending' | 'approved' | 'rejected';
   movementId: string | null;
   rejectionReason: string | null;
+  hasPendingEdit: boolean;
+  suggestedEditCustomerId: string;
   suggestedTruckId: string;
   suggestedCustomerId: string;
   suggestedSkidId: string;
@@ -30,6 +33,8 @@ export function DispatchMessageDecision({
   reviewStatus,
   movementId,
   rejectionReason,
+  hasPendingEdit,
+  suggestedEditCustomerId,
   suggestedTruckId,
   suggestedCustomerId,
   suggestedSkidId,
@@ -41,19 +46,128 @@ export function DispatchMessageDecision({
   const [skidIdOut, setSkidIdOut] = useState(suggestedSkidId);
   const [trackingMode, setTrackingMode] = useState<'live' | 'manual'>('live');
   const [reason, setReason] = useState('');
+  const [editCustomerId, setEditCustomerId] = useState(suggestedEditCustomerId);
+  const [editRejectionReason, setEditRejectionReason] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
+  const [isEditSubmitting, setIsEditSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  async function resolveMessageEdit(
+    input:
+      | {
+          messageId: string;
+          decision: 'apply_destination';
+          customerId: string;
+        }
+      | { messageId: string; decision: 'reject'; reason: string },
+  ) {
+    setEditError(null);
+    setIsEditSubmitting(true);
+
+    try {
+      const result = await resolveDispatchMessageEditAction(input);
+      if (!result.success) {
+        setEditError(result.error.error);
+        return;
+      }
+
+      router.refresh();
+    } catch (caught) {
+      setEditError(
+        caught instanceof Error
+          ? caught.message
+          : 'Could not resolve the edited message.',
+      );
+    } finally {
+      setIsEditSubmitting(false);
+    }
+  }
+
   if (reviewStatus === 'approved') {
     return (
-      <section className="mt-5 rounded-xl border border-[var(--success)]/40 p-3">
-        <h3 className="text-sm font-bold text-[var(--success)]">
-          Dispatch created
-        </h3>
-        <p className="mt-1 break-all text-xs text-[var(--muted)]">
-          Movement {movementId}
-        </p>
-      </section>
+      <>
+        <section className="mt-5 rounded-xl border border-[var(--success)]/40 p-3">
+          <h3 className="text-sm font-bold text-[var(--success)]">
+            Dispatch created
+          </h3>
+          <p className="mt-1 break-all text-xs text-[var(--muted)]">
+            Movement {movementId}
+          </p>
+        </section>
+        {hasPendingEdit ? (
+          <section className="mt-3 rounded-xl border border-[var(--warning)]/50 p-3">
+            <h3 className="text-sm font-bold">Resolve edited message</h3>
+            <p className="mt-1 text-xs text-[var(--muted)]">
+              Applying changes only the destination. The linked dispatch must
+              still be in transit, and the edited truck and skid must match.
+            </p>
+            <label className="mt-3 block text-xs font-semibold">
+              Updated customer destination
+              <select
+                className={fieldClassName}
+                value={editCustomerId}
+                onChange={(event) => setEditCustomerId(event.target.value)}
+                disabled={isEditSubmitting}
+              >
+                <option value="">Choose customer geofence</option>
+                {options.customers.map((customer) => (
+                  <option key={customer.id} value={customer.id}>
+                    {customer.geofenceName} ({customer.name})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-end">
+              <label className="text-xs font-semibold">
+                Reason for rejecting the edit
+                <input
+                  className={fieldClassName}
+                  value={editRejectionReason}
+                  onChange={(event) =>
+                    setEditRejectionReason(event.target.value)
+                  }
+                  maxLength={500}
+                  disabled={isEditSubmitting}
+                />
+              </label>
+              <button
+                type="button"
+                className="min-h-10 rounded-lg bg-[var(--brand)] px-4 py-2 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                onClick={() =>
+                  void resolveMessageEdit({
+                    messageId,
+                    decision: 'apply_destination',
+                    customerId: editCustomerId,
+                  })
+                }
+                disabled={isEditSubmitting || !editCustomerId}
+              >
+                {isEditSubmitting ? 'Saving…' : 'Apply destination change'}
+              </button>
+              <button
+                type="button"
+                className="min-h-10 rounded-lg border border-[var(--critical)]/50 px-4 py-2 text-sm font-bold text-[var(--critical)] disabled:cursor-not-allowed disabled:opacity-50"
+                onClick={() =>
+                  void resolveMessageEdit({
+                    messageId,
+                    decision: 'reject',
+                    reason: editRejectionReason.trim(),
+                  })
+                }
+                disabled={isEditSubmitting || !editRejectionReason.trim()}
+              >
+                Reject edit
+              </button>
+            </div>
+            {editError ? (
+              <p role="alert" className="mt-3 text-sm text-[var(--critical)]">
+                {editError}
+              </p>
+            ) : null}
+          </section>
+        ) : null}
+      </>
     );
   }
 
