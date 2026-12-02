@@ -36,7 +36,7 @@ function rowFromMessage(
   customerCandidates: CustomerGeofenceCandidate[],
 ): NewProcessedMessage | null {
   try {
-    const result = parse(message.text);
+    const result = parse(message.text, { receivedAt: message.createdAt });
     const customerMatch = result.data.customerName
       ? matchCustomerGeofence(result.data.customerName, customerCandidates)
       : { status: 'not_found' as const };

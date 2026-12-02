@@ -1,6 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { classifyIncomingMessageType } from './dispatch-parser';
+import {
+  classifyIncomingMessageType,
+  parseDispatchDetails,
+} from './dispatch-parser';
+
+const dispatchMessage = (dateOut: string) =>
+  `Dispatch Details
+Truck Number: T123
+Skid Number: SKD123
+Driver Name: Test Driver
+Customer: Sumal
+Date Out: ${dateOut}
+Time Out: 9:56Pm`;
 
 test('classifies dispatch details regardless of label casing', () => {
   assert.equal(
@@ -13,10 +25,38 @@ test('classifies dispatch details regardless of label casing', () => {
 
 test('does not classify update messages or unrelated text as dispatches', () => {
   assert.equal(
-    classifyIncomingMessageType(
-      'Pressure: 10\nFlow Rate: 20\nTotal Flow: 100',
-    ),
+    classifyIncomingMessageType('Pressure: 10\nFlow Rate: 20\nTotal Flow: 100'),
     null,
   );
   assert.equal(classifyIncomingMessageType('Truck Number: T123'), null);
+});
+
+test('keeps dispatch date and time when the date matches the received Lagos day', () => {
+  const result = parseDispatchDetails(dispatchMessage('02/12/2026'), {
+    receivedAt: new Date('2026-12-01T23:30:00.000Z'),
+  });
+
+  assert.equal(result.status, 'ok');
+  assert.equal(result.data.dateOut, '2026-12-02');
+  assert.equal(result.data.timeOut, '21:56');
+});
+
+test('ignores dispatch date and time when the date differs from the received day', () => {
+  const result = parseDispatchDetails(dispatchMessage('01/12/2026'), {
+    receivedAt: new Date('2026-12-02T10:00:00.000Z'),
+  });
+
+  assert.equal(result.status, 'needs_review');
+  assert.equal(result.data.dateOut, null);
+  assert.equal(result.data.timeOut, null);
+  assert.ok(result.warnings.includes('date_not_same_as_received_day'));
+});
+
+test('ignores dispatch date and time when the received timestamp is unavailable', () => {
+  const result = parseDispatchDetails(dispatchMessage('02/12/2026'));
+
+  assert.equal(result.status, 'needs_review');
+  assert.equal(result.data.dateOut, null);
+  assert.equal(result.data.timeOut, null);
+  assert.ok(result.warnings.includes('received_at_unavailable'));
 });

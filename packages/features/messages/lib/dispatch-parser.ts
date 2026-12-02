@@ -95,6 +95,22 @@ function readDate(v?: string): string | null {
   return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
 
+function dateInLagos(date?: Date | null): string | null {
+  if (!date || Number.isNaN(date.getTime())) return null;
+
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Lagos',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date);
+  const year = parts.find((part) => part.type === 'year')?.value;
+  const month = parts.find((part) => part.type === 'month')?.value;
+  const day = parts.find((part) => part.type === 'day')?.value;
+
+  return year && month && day ? `${year}-${month}-${day}` : null;
+}
+
 /** "9:56Pm" -> "21:56". Returns null when it can't be read for sure ("10:48m", "10:48"). */
 function readTime(v?: string): string | null {
   const m = /^(\d{1,2})[:.](\d{2})\s*(?:([ap])\.?m\.?)?$/i.exec(tidy(v) ?? '');
@@ -138,14 +154,19 @@ export function parseDispatchDetails(
 ): DispatchParseResult {
   const f = extractFields(text);
   const skid = readSkid(f.skidNumber);
+  const parsedDateOut = readDate(f.dateOut);
+  const parsedTimeOut = readTime(f.timeOut);
+  const receivedDay = dateInLagos(opts.receivedAt);
+  const dispatchDateIsToday =
+    parsedDateOut !== null && parsedDateOut === receivedDay;
 
   const data = DispatchDetailsSchema.parse({
     truckNumber: readTruck(f.truckNumber),
     skidNumber: skid.id,
     driverName: tidy(f.driverName),
     customerName: tidy(f.customerName),
-    dateOut: readDate(f.dateOut),
-    timeOut: readTime(f.timeOut),
+    dateOut: dispatchDateIsToday ? parsedDateOut : null,
+    timeOut: dispatchDateIsToday ? parsedTimeOut : null,
     driverContact: readContact(f.driverContact),
   });
 
@@ -158,22 +179,18 @@ export function parseDispatchDetails(
   ).forEach(need);
 
   // dates/times: say whether it was missing or written but unreadable
-  if (data.dateOut === null)
+  if (parsedDateOut === null) {
     w.push(tidy(f.dateOut) ? 'invalid_dateOut' : 'missing_dateOut');
-  if (data.timeOut === null)
+  } else if (!receivedDay) {
+    w.push('received_at_unavailable');
+  } else if (!dispatchDateIsToday) {
+    w.push('date_not_same_as_received_day');
+  }
+  if (parsedTimeOut === null)
     w.push(tidy(f.timeOut) ? 'unreadable_timeOut' : 'missing_timeOut');
   if (tidy(f.driverContact) && data.driverContact === null)
     w.push('invalid_driverContact');
   if (skid.many) w.push('multiple_skidNumbers');
-
-  // a mistyped date is common: flag one that is far from when the message arrived
-  if (data.dateOut && opts.receivedAt) {
-    const days =
-      Math.abs(
-        Date.parse(`${data.dateOut}T00:00:00Z`) - opts.receivedAt.getTime(),
-      ) / 86_400_000;
-    if (days > 3) w.push('date_far_from_received');
-  }
 
   return { status: w.length ? 'needs_review' : 'ok', data, warnings: w };
 }

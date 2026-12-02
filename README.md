@@ -134,6 +134,9 @@ when data is missing or unclear. The parsed customer name is matched against
 active customer geofences; case/spacing variants and unique token-prefix
 matches are accepted, while missing or ambiguous matches need review. The
 canonical match is saved separately from the original message fields.
+The parsed dispatch date and time are retained only when the date matches the
+message's received day in `Africa/Lagos`; otherwise they are cleared and the
+record needs review.
 Previously saved pending update messages are ignored by this job.
 
 Parsing a dispatch-details message does **not** create a fleet movement or
