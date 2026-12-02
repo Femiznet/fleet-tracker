@@ -3,6 +3,7 @@
 import { useOptimistic, useState, useTransition } from 'react';
 import type { FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
+import { SearchableSelect } from '@/components/SearchableSelect';
 
 type MessageReviewStatus =
   | 'all'
@@ -225,56 +226,57 @@ function MessageReviewFilterForm({
       </label>
       <label className="text-xs font-semibold">
         Customer
-        <select
-          className={`${inputClassName} mt-1`}
-          name="customerId"
+        <SearchableSelect
+          id="message-customer-filter"
+          label="Customer"
+          options={[
+            { value: '', label: 'All customers' },
+            ...customers.map((customer) => ({
+              value: customer.id,
+              label: customer.name,
+            })),
+          ]}
           value={draftFilters.customerId}
-          onChange={(event) =>
+          placeholder="All customers"
+          onChange={(customerId) =>
             setDraftFilters((current) => ({
               ...current,
-              customerId: event.target.value,
+              customerId,
             }))
           }
-        >
-          <option value="">All customers</option>
-          {customers.map((customer) => (
-            <option key={customer.id} value={customer.id}>
-              {customer.name}
-            </option>
-          ))}
-        </select>
+        />
       </label>
       <label className="text-xs font-semibold">
         Status
-        <select
-          className={`${inputClassName} mt-1`}
-          name="status"
+        <SearchableSelect
+          id="message-status-filter"
+          label="Status"
+          options={queueStatuses.map(({ value, label }) => ({ value, label }))}
           value={draftFilters.status}
-          onChange={(event) => {
+          placeholder="All messages"
+          clearable={false}
+          onChange={(selectedValue) => {
             const status = queueStatuses.find(
-              (item) => item.value === event.target.value,
+              (item) => item.value === selectedValue,
             )?.value;
             if (status) {
               setDraftFilters((current) => ({ ...current, status }));
             }
           }}
-        >
-          {queueStatuses.map(({ value, label }) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
+        />
       </label>
       <label className="col-span-2 text-xs font-semibold lg:col-span-1">
         Received
-        <select
-          className={`${inputClassName} mt-1`}
-          name="timeRange"
+        <SearchableSelect
+          id="message-time-range-filter"
+          label="Received time"
+          options={timeRanges.map(({ value, label }) => ({ value, label }))}
           value={draftFilters.timeRange}
-          onChange={(event) => {
+          placeholder="Any time"
+          clearable={false}
+          onChange={(selectedValue) => {
             const timeRange = timeRanges.find(
-              (item) => item.value === event.target.value,
+              (item) => item.value === selectedValue,
             )?.value;
             if (timeRange) {
               setDraftFilters((current) => ({
@@ -283,13 +285,7 @@ function MessageReviewFilterForm({
               }));
             }
           }}
-        >
-          {timeRanges.map(({ value, label }) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
+        />
       </label>
       <button
         type="submit"

@@ -7,6 +7,8 @@ import {
   rejectDispatchMessageAction,
   resolveDispatchMessageEditAction,
 } from '@/actions/messages';
+import { SearchableSelect } from '@/components/SearchableSelect';
+import { useToastStore } from '@/stores/toasts';
 
 interface DispatchMessageDecisionProps {
   messageId: string;
@@ -52,6 +54,7 @@ export function DispatchMessageDecision({
   const [isEditSubmitting, setIsEditSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const notify = useToastStore((state) => state.showToast);
 
   async function resolveMessageEdit(
     input:
@@ -104,19 +107,19 @@ export function DispatchMessageDecision({
             </p>
             <label className="mt-3 block text-xs font-semibold">
               Updated customer destination
-              <select
-                className={fieldClassName}
+              <SearchableSelect
+                id={`edit-customer-${messageId}`}
+                label="Updated customer destination"
+                options={options.customers.map((customer) => ({
+                  value: customer.id,
+                  label: `${customer.geofenceName} (${customer.name})`,
+                }))}
                 value={editCustomerId}
-                onChange={(event) => setEditCustomerId(event.target.value)}
+                placeholder="Choose customer geofence"
+                className="mt-1 w-full"
+                onChange={setEditCustomerId}
                 disabled={isEditSubmitting}
-              >
-                <option value="">Choose customer geofence</option>
-                {options.customers.map((customer) => (
-                  <option key={customer.id} value={customer.id}>
-                    {customer.geofenceName} ({customer.name})
-                  </option>
-                ))}
-              </select>
+              />
             </label>
             <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-end">
               <label className="text-xs font-semibold">
@@ -202,6 +205,20 @@ export function DispatchMessageDecision({
         return;
       }
 
+      const truckNumber = options.trucks.find(
+        (truck) => truck.id === truckId,
+      )?.truckNum;
+      const destination = options.customers.find(
+        (customer) => customer.id === customerId,
+      )?.geofenceName;
+      notify(
+        'success',
+        result.data.alreadyApproved
+          ? 'This WhatsApp message already has a dispatch.'
+          : `Dispatch created for truck ${truckNumber ?? truckId}${
+              destination ? ` to ${destination}` : ''
+            }.`,
+      );
       router.refresh();
     } catch (caught) {
       setError(
@@ -249,70 +266,73 @@ export function DispatchMessageDecision({
       <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <label className="text-xs font-semibold">
           Truck
-          <select
-            className={fieldClassName}
+          <SearchableSelect
+            id={`dispatch-truck-${messageId}`}
+            label="Truck"
+            options={options.trucks.map((truck) => ({
+              value: truck.id,
+              label: truck.truckNum,
+            }))}
             value={truckId}
-            onChange={(event) => setTruckId(event.target.value)}
+            placeholder="Choose truck"
+            className="mt-1 w-full"
+            onChange={setTruckId}
             disabled={isSubmitting}
-          >
-            <option value="">Choose truck</option>
-            {options.trucks.map((truck) => (
-              <option key={truck.id} value={truck.id}>
-                {truck.truckNum}
-              </option>
-            ))}
-          </select>
+          />
         </label>
 
         <label className="text-xs font-semibold">
           Customer geofence
-          <select
-            className={fieldClassName}
+          <SearchableSelect
+            id={`dispatch-customer-${messageId}`}
+            label="Customer geofence"
+            options={options.customers.map((customer) => ({
+              value: customer.id,
+              label: `${customer.geofenceName} (${customer.name})`,
+            }))}
             value={customerId}
-            onChange={(event) => setCustomerId(event.target.value)}
+            placeholder="Choose customer"
+            className="mt-1 w-full"
+            onChange={setCustomerId}
             disabled={isSubmitting}
-          >
-            <option value="">Choose customer</option>
-            {options.customers.map((customer) => (
-              <option key={customer.id} value={customer.id}>
-                {customer.geofenceName} ({customer.name})
-              </option>
-            ))}
-          </select>
+          />
         </label>
 
         <label className="text-xs font-semibold">
           Skid
-          <select
-            className={fieldClassName}
+          <SearchableSelect
+            id={`dispatch-skid-${messageId}`}
+            label="Skid"
+            options={options.skids.map((skid) => ({
+              value: skid.id,
+              label: skid.skidNum,
+            }))}
             value={skidIdOut}
-            onChange={(event) => setSkidIdOut(event.target.value)}
+            placeholder="Choose skid"
+            className="mt-1 w-full"
+            onChange={setSkidIdOut}
             disabled={isSubmitting}
-          >
-            <option value="">Choose skid</option>
-            {options.skids.map((skid) => (
-              <option key={skid.id} value={skid.id}>
-                {skid.skidNum}
-              </option>
-            ))}
-          </select>
+          />
         </label>
 
         <label className="text-xs font-semibold">
           Tracking
-          <select
-            className={fieldClassName}
+          <SearchableSelect
+            id={`dispatch-tracking-${messageId}`}
+            label="Tracking"
+            options={[
+              { value: 'live', label: 'Live' },
+              { value: 'manual', label: 'Manual' },
+            ]}
             value={trackingMode}
-            onChange={(event) =>
-              setTrackingMode(
-                event.target.value === 'manual' ? 'manual' : 'live',
-              )
+            placeholder="Live"
+            clearable={false}
+            className="mt-1 w-full"
+            onChange={(value) =>
+              setTrackingMode(value === 'manual' ? 'manual' : 'live')
             }
             disabled={isSubmitting}
-          >
-            <option value="live">Live</option>
-            <option value="manual">Manual</option>
-          </select>
+          />
         </label>
       </div>
 

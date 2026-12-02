@@ -33,6 +33,15 @@ export interface DispatchMessageReviewFilters {
   page: number;
 }
 
+export interface DispatchAssetCandidate {
+  id: string;
+  number: string;
+}
+
+export type DispatchAssetMatch =
+  | { status: 'matched'; id: string }
+  | { status: 'not_found' | 'ambiguous' };
+
 export type ResolveDispatchMessageEditInput =
   | {
       messageId: string;
@@ -51,6 +60,7 @@ import {
   approveDispatchMessage as approveInstalledDispatchMessage,
   handleIncomingMessage as handleInstalledMessages,
   listDispatchMessagesForReview as listInstalledDispatchMessagesForReview,
+  matchDispatchAssetNumber as matchInstalledDispatchAssetNumber,
   processPendingMessages as processInstalledMessages,
   rejectDispatchMessage as rejectInstalledDispatchMessage,
   resolveDispatchMessageEdit as resolveInstalledDispatchMessageEdit,
@@ -72,6 +82,13 @@ export function listDispatchMessagesForReview(
   filters: DispatchMessageReviewFilters
 ) {
   return listInstalledDispatchMessagesForReview(filters);
+}
+
+export function matchDispatchAssetNumber(
+  input: string | null,
+  candidates: DispatchAssetCandidate[]
+): DispatchAssetMatch {
+  return matchInstalledDispatchAssetNumber(input, candidates);
 }
 
 export function approveDispatchMessage(
@@ -112,6 +129,13 @@ export async function listDispatchMessagesForReview(
   _filters: DispatchMessageReviewFilters
 ): Promise<never> {
   throw new Error('The messages feature is not installed');
+}
+
+export function matchDispatchAssetNumber(
+  _input: string | null,
+  _candidates: DispatchAssetCandidate[]
+): DispatchAssetMatch {
+  return { status: 'not_found' };
 }
 
 export async function approveDispatchMessage(

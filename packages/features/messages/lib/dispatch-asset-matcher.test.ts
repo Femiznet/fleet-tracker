@@ -30,3 +30,40 @@ test('does not use a partial asset-number match', () => {
     { status: 'not_found' },
   );
 });
+
+test('matches a bare numeric asset number to a uniquely tagged asset number', () => {
+  assert.deepEqual(
+    matchDispatchAssetNumber('32868', [
+      { id: 'truck-id', number: 'T-32868LA' },
+      { id: 'other-truck-id', number: 'T-32869LA' },
+    ]),
+    { status: 'matched', id: 'truck-id' },
+  );
+});
+
+test('does not choose between tagged asset numbers with the same numeric core', () => {
+  assert.deepEqual(
+    matchDispatchAssetNumber('5308', [
+      { id: 'first', number: 'SKID-5308A' },
+      { id: 'second', number: 'SKID-5308B' },
+    ]),
+    { status: 'ambiguous' },
+  );
+});
+
+test('does not combine separate numeric groups when matching', () => {
+  assert.deepEqual(
+    matchDispatchAssetNumber('1234', [{ id: 'truck-id', number: 'T-12-34LA' }]),
+    { status: 'not_found' },
+  );
+});
+
+test('preserves exact matches when a tagged number shares the numeric core', () => {
+  assert.deepEqual(
+    matchDispatchAssetNumber('5308', [
+      { id: 'exact', number: '5308' },
+      { id: 'tagged', number: 'SKID-5308A' },
+    ]),
+    { status: 'matched', id: 'exact' },
+  );
+});

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { AlertCircle, ChevronDown, MessageSquareText } from 'lucide-react';
 import { z } from 'zod';
 import { listDispatchMessagesForReviewAction } from '@/actions/messages';
+import { matchDispatchAssetNumber } from '@/generated/messages-feature';
 import { DispatchMessageDecision } from './DispatchMessageDecision';
 import {
   MessageReviewFilters,
@@ -52,6 +53,15 @@ function formatReceivedAt(value: string | null) {
         timeZone: 'Africa/Lagos',
       }).format(new Date(value))
     : 'Received time unavailable';
+}
+
+function getSuggestedAssetId(
+  input: string | null | undefined,
+  candidates: { id: string; number: string }[],
+) {
+  if (!input) return '';
+  const match = matchDispatchAssetNumber(input, candidates);
+  return match.status === 'matched' ? match.id : '';
 }
 
 type MessageReviewSearchParams = Promise<
@@ -169,6 +179,14 @@ async function DispatchMessageReviewContent({
     );
   }
 
+  const truckCandidates = result.data.options.trucks.map((truck) => ({
+    id: truck.id,
+    number: truck.truckNum,
+  }));
+  const skidCandidates = result.data.options.skids.map((skid) => ({
+    id: skid.id,
+    number: skid.skidNum,
+  }));
   const filterState = {
     query: filters.query,
     customerId: filters.customerId ?? '',
@@ -420,25 +438,19 @@ async function DispatchMessageReviewContent({
                     rejectionReason={message.rejectionReason}
                     hasPendingEdit={Boolean(message.pendingEditText)}
                     suggestedEditCustomerId={message.pendingEditCustomerId}
-                    suggestedTruckId={
-                      result.data.options.trucks.find(
-                        (truck) =>
-                          truck.truckNum.trim().toUpperCase() ===
-                          details?.truckNumber?.trim().toUpperCase(),
-                      )?.id ?? ''
-                    }
+                    suggestedTruckId={getSuggestedAssetId(
+                      details?.truckNumber,
+                      truckCandidates,
+                    )}
                     suggestedCustomerId={
                       details?.customerResolution?.status === 'matched'
                         ? details.customerResolution.customerId
                         : ''
                     }
-                    suggestedSkidId={
-                      result.data.options.skids.find(
-                        (skid) =>
-                          skid.skidNum.trim().toUpperCase() ===
-                          details?.skidNumber?.trim().toUpperCase(),
-                      )?.id ?? ''
-                    }
+                    suggestedSkidId={getSuggestedAssetId(
+                      details?.skidNumber,
+                      skidCandidates,
+                    )}
                     options={result.data.options}
                   />
                 </div>
