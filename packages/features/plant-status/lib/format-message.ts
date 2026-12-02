@@ -34,6 +34,13 @@ function wrapText(
   });
 }
 
+function wrapLabeledText(label: string, value: string) {
+  const firstLinePrefix = `${label} `;
+  return wrapText(value, REPORT_LINE_WIDTH - firstLinePrefix.length).map(
+    (line, index) => (index === 0 ? `${firstLinePrefix}${line}` : `  ${line}`),
+  );
+}
+
 function formatSkidStatus(skidNum: string, state: string, details: string[]) {
   const stateLabel =
     state === 'on_hold'
@@ -87,10 +94,10 @@ function formatReportFields(fields: ReportField[]) {
     const header = field.header?.trim().toUpperCase() || undefined;
     if (header !== previousHeader) {
       if (lines.length) lines.push('');
-      if (header) lines.push(`\`${header}\`\n`);
+      if (header) lines.push(`\`${header}\``);
       previousHeader = header;
     }
-    
+
     lines.push(...wrapText(`*${field.name.toUpperCase()}*: ${field.value}`));
   }
 
@@ -117,9 +124,12 @@ export function formatPlantStatusMessage(
       .trim()
       .replace(/^\(|\)$/g, '');
     const number = String(index + 1).padStart(2, ' ');
-    return `*COMPRESSOR ${number}:* ${state}${note ? ` (${note})` : ''}`;
+    return wrapLabeledText(
+      `*COMPRESSOR ${number}:*`,
+      `${state}${note ? ` (${note})` : ''}`,
+    );
   })
-    .flatMap((line) => wrapText(line))
+    .flat()
     .join('\n');
 
   const extraLines = formatReportFields(reportFields(metrics));
@@ -192,7 +202,7 @@ export function formatPlantStatusMessage(
     '`MAINTENANCE`',
     '',
     '*[SKIDS]*:',
-    formatWrappedList(
+    formatWrappedEntries(
       snapshot.maintenance.skids.map((skid) =>
         formatSkidStatus(skid.skidNum, skid.state, [
           ...(skid.isForWashing ? ['Washing'] : []),
@@ -203,7 +213,7 @@ export function formatPlantStatusMessage(
     ),
     '',
     '*[TRUCKS]*:',
-    formatWrappedList(
+    formatWrappedEntries(
       snapshot.maintenance.trucks.map(
         (truck) =>
           `${truck.truckNum}${truck.maintenanceNote ? ` (${truck.maintenanceNote})` : ''}`,
@@ -227,8 +237,6 @@ export function formatPlantStatusMessage(
 
     ...(notes?.trim() ? ['', '`NOTES`', ...wrapText(notes.trim())] : []),
     '',
-    ...(extraLines.length ? ['',  ...extraLines,] : []),
-    '',
 
     '*WORKING COMPRESSORS*',
     '',
@@ -237,6 +245,7 @@ export function formatPlantStatusMessage(
     '',
     '*LOGISTICS OFFICER ON DUTY*:',
     `\`${officersOnDuty.toUpperCase()}\``,
+    ...(extraLines.length ? ['', ...extraLines] : []),
   ]
     .join('\n')
     .trim();
