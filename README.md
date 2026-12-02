@@ -139,9 +139,14 @@ message's received day in `Africa/Lagos`; otherwise they are cleared and the
 record needs review.
 Each customer has a WhatsApp dispatch mode that defaults to `manual`.
 Selecting `automatic` requires administrator access; automatic movement
-creation is not enabled yet.
-Authenticated users can inspect processed dispatch messages at `/messages`;
-review decisions and movement creation are not available in this read-only view.
+creation is not enabled yet. Authenticated users can review processed dispatch
+messages at `/messages`, confirm the truck, customer geofence, skid, and
+tracking mode, then create a dispatch through the existing fleet validation
+rules, or reject the message with a reason. Review decisions and created
+movements are linked so retrying an approval cannot create a duplicate
+movement. A valid dispatch time from the message is used only when it matches
+the received day in `Africa/Lagos`; otherwise movement creation uses the
+current time.
 Previously saved pending update messages are ignored by this job.
 
 Parsing a dispatch-details message does **not** create a fleet movement or

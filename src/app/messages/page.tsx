@@ -2,6 +2,7 @@ import { Suspense } from 'react';
 import { connection } from 'next/server';
 import { AlertCircle, MessageSquareText } from 'lucide-react';
 import { listDispatchMessagesForReviewAction } from '@/actions/messages';
+import { DispatchMessageDecision } from './DispatchMessageDecision';
 
 const statusLabels = {
   ok: 'Parsed',
@@ -43,8 +44,8 @@ export default function DispatchMessageReviewPage() {
           </h1>
           <p className="mt-2 max-w-3xl text-sm text-[var(--muted)]">
             Inspect the original message, parsed dispatch fields, and validation
-            warnings. This view is read-only; approvals and movement creation
-            are not available yet.
+            warnings. Confirm the fleet selections to approve and create a
+            dispatch, or reject the message.
           </p>
         </header>
 
@@ -88,7 +89,7 @@ async function DispatchMessageReviewContent() {
     );
   }
 
-  if (result.data.length === 0) {
+  if (result.data.messages.length === 0) {
     return (
       <section className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-6 shadow-md">
         <h2 className="text-lg font-bold">No processed dispatch messages</h2>
@@ -101,7 +102,7 @@ async function DispatchMessageReviewContent() {
 
   return (
     <div className="grid gap-4">
-      {result.data.map((message) => {
+      {result.data.messages.map((message) => {
         const details =
           message.data && 'truckNumber' in message.data ? message.data : null;
         const resolvedCustomer =
@@ -179,6 +180,33 @@ async function DispatchMessageReviewContent() {
                 {message.text}
               </pre>
             </details>
+
+            <DispatchMessageDecision
+              messageId={message.messageId}
+              reviewStatus={message.reviewStatus}
+              movementId={message.movementId}
+              rejectionReason={message.rejectionReason}
+              suggestedTruckId={
+                result.data.options.trucks.find(
+                  (truck) =>
+                    truck.truckNum.trim().toUpperCase() ===
+                    details?.truckNumber?.trim().toUpperCase(),
+                )?.id ?? ''
+              }
+              suggestedCustomerId={
+                details?.customerResolution?.status === 'matched'
+                  ? details.customerResolution.customerId
+                  : ''
+              }
+              suggestedSkidId={
+                result.data.options.skids.find(
+                  (skid) =>
+                    skid.skidNum.trim().toUpperCase() ===
+                    details?.skidNumber?.trim().toUpperCase(),
+                )?.id ?? ''
+              }
+              options={result.data.options}
+            />
           </article>
         );
       })}

@@ -4,9 +4,11 @@ import {
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 import { customers } from './customers';
+import { movements } from './movements';
 import type {
   CustomerUpdateMessage,
   GreenApiSenderData,
@@ -27,20 +29,39 @@ export const messages = pgTable('messages', {
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
 });
 
-export const processedMessages = pgTable('processed_messages', {
-  id: uuid('id').defaultRandom().primaryKey(),
-  messageId: uuid('message_id')
-    .references(() => messages.id, { onDelete: 'cascade' })
-    .notNull()
-    .unique(),
-  customerId: uuid('customer_id')
-    .references(() => customers.id)
-    .notNull(),
-  status: text('status', { enum: ['ok', 'needs_review', 'failed'] }).notNull(),
-  warnings: jsonb('warnings').$type<string[]>().notNull().default([]),
-  data: jsonb('data').$type<CustomerUpdateMessage | ProcessedDispatchDetails>(),
-  processedAt: timestamp('processed_at').defaultNow(),
-});
+export const processedMessages = pgTable(
+  'processed_messages',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    messageId: uuid('message_id')
+      .references(() => messages.id, { onDelete: 'cascade' })
+      .notNull()
+      .unique(),
+    customerId: uuid('customer_id')
+      .references(() => customers.id)
+      .notNull(),
+    status: text('status', {
+      enum: ['ok', 'needs_review', 'failed'],
+    }).notNull(),
+    warnings: jsonb('warnings').$type<string[]>().notNull().default([]),
+    data: jsonb('data').$type<
+      CustomerUpdateMessage | ProcessedDispatchDetails
+    >(),
+    reviewStatus: text('review_status', {
+      enum: ['pending', 'approved', 'rejected'],
+    })
+      .notNull()
+      .default('pending'),
+    movementId: uuid('movement_id').references(() => movements.id),
+    reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
+    reviewedBy: text('reviewed_by'),
+    rejectionReason: text('rejection_reason'),
+    processedAt: timestamp('processed_at').defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('processed_messages_movement_id_unique').on(table.movementId),
+  ],
+);
 
 export type ProcessedMessage = typeof processedMessages.$inferSelect;
 export type NewProcessedMessage = typeof processedMessages.$inferInsert;

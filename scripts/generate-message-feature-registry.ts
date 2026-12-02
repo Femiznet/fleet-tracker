@@ -11,6 +11,14 @@ const sharedExports = `export type IncomingMessageResult =
   | { status: 'processed' }
   | { status: 'unavailable' };
 
+export interface ApproveDispatchMessageInput {
+  messageId: string;
+  truckId: string;
+  customerId: string;
+  skidIdOut: string;
+  trackingMode: 'live' | 'manual';
+}
+
 `;
 
 const featureAvailable = isFeatureAvailable('messages');
@@ -18,9 +26,11 @@ const featureAvailable = isFeatureAvailable('messages');
 const featureExports = featureAvailable
   ? `import { findCustomerByGeofenceName } from './customers-feature';
 import {
+  approveDispatchMessage as approveInstalledDispatchMessage,
   handleIncomingMessage as handleInstalledMessages,
   listDispatchMessagesForReview as listInstalledDispatchMessagesForReview,
   processPendingMessages as processInstalledMessages,
+  rejectDispatchMessage as rejectInstalledDispatchMessage,
 } from '../../packages/features/messages/index';
 
 export const messagesFeatureAvailable: boolean = true;
@@ -38,6 +48,21 @@ export function processPendingMessages() {
 export function listDispatchMessagesForReview() {
   return listInstalledDispatchMessagesForReview();
 }
+
+export function approveDispatchMessage(
+  input: ApproveDispatchMessageInput,
+  reviewerId: string
+) {
+  return approveInstalledDispatchMessage(input, reviewerId);
+}
+
+export function rejectDispatchMessage(
+  messageId: string,
+  reason: string,
+  reviewerId: string
+) {
+  return rejectInstalledDispatchMessage(messageId, reason, reviewerId);
+}
 `
   : `export const messagesFeatureAvailable: boolean = false;
 
@@ -52,6 +77,21 @@ export async function processPendingMessages(): Promise<never> {
 }
 
 export async function listDispatchMessagesForReview(): Promise<never> {
+  throw new Error('The messages feature is not installed');
+}
+
+export async function approveDispatchMessage(
+  _input: ApproveDispatchMessageInput,
+  _reviewerId: string
+): Promise<{ movementId: string; alreadyApproved: boolean }> {
+  throw new Error('The messages feature is not installed');
+}
+
+export async function rejectDispatchMessage(
+  _messageId: string,
+  _reason: string,
+  _reviewerId: string
+): Promise<{ alreadyRejected: boolean }> {
   throw new Error('The messages feature is not installed');
 }
 `;
