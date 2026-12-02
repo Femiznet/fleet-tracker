@@ -234,8 +234,7 @@ export function formatPlantStatusMessage(
       ),
     ),
     '',
-
-    ...(notes?.trim() ? ['', '`NOTES`', ...wrapText(notes.trim())] : []),
+    ...(extraLines.length ? ['', ...extraLines] : []),
     '',
 
     '*WORKING COMPRESSORS*',
@@ -245,7 +244,6 @@ export function formatPlantStatusMessage(
     '',
     '*LOGISTICS OFFICER ON DUTY*:',
     `\`${officersOnDuty.toUpperCase()}\``,
-    ...(extraLines.length ? ['', ...extraLines] : []),
   ]
     .join('\n')
     .trim();
