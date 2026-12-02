@@ -197,7 +197,7 @@ export function formatPlantStatusMessage(
         formatSkidStatus(skid.skidNum, skid.state, [
           ...(skid.isForWashing ? ['Washing'] : []),
           ...(skid.isNew ? ['New'] : []),
-          ...(skid.maintenanceNote ? [`Note: ${skid.maintenanceNote}`] : []),
+          ...(skid.maintenanceNote ? [`(${skid.maintenanceNote})`] : []),
         ]),
       ),
     ),
@@ -206,7 +206,7 @@ export function formatPlantStatusMessage(
     formatWrappedList(
       snapshot.maintenance.trucks.map(
         (truck) =>
-          `${truck.truckNum}${truck.maintenanceNote ? ` (Note: ${truck.maintenanceNote})` : ''}`,
+          `${truck.truckNum}${truck.maintenanceNote ? ` (${truck.maintenanceNote})` : ''}`,
       ),
     ),
     '',
