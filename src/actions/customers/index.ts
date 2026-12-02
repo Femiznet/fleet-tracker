@@ -27,7 +27,21 @@ import {
   type Customer,
 } from '@fleet/database/schema';
 import { revalidatePath } from 'next/cache';
-import { requireAuthenticatedUser } from '@/lib/supabase/auth';
+import {
+  requireAdminUser,
+  requireAuthenticatedUser,
+} from '@/lib/supabase/auth';
+
+async function requireCustomerWriteAccess(
+  mode: Customer['whatsappDispatchMode'] | undefined,
+) {
+  if (mode === 'automatic') {
+    await requireAdminUser();
+    return;
+  }
+
+  await requireAuthenticatedUser();
+}
 
 export async function listCustomersAction(): Promise<ActionResult<Customer[]>> {
   if (!customersFeatureAvailable) {
@@ -86,7 +100,7 @@ export async function createCustomerAction(
   }
 
   try {
-    await requireAuthenticatedUser();
+    await requireCustomerWriteAccess(parsed.data.whatsappDispatchMode);
     const data = await createCustomer(parsed.data);
     if (!data) {
       return failedAction('Customer was not created', 500);
@@ -121,7 +135,7 @@ export async function updateCustomerAction(
   }
 
   try {
-    await requireAuthenticatedUser();
+    await requireCustomerWriteAccess(parsed.data.whatsappDispatchMode);
     const data = await updateCustomer(parsedId.data, parsed.data);
     if (!data) {
       return failedAction('Customer not found', 404);

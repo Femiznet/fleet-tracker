@@ -6,6 +6,11 @@ export const customerType = pgEnum('customer_type', [
   'self-pick',
 ]);
 
+export const whatsappDispatchModeEnum = pgEnum('whatsapp_dispatch_mode', [
+  'manual',
+  'automatic',
+]);
+
 export const messageTypeEnum = pgEnum('message_type', ['update', 'dispatch']);
 
 export const geofenceZoneType = pgEnum('geofence_zone_type', [

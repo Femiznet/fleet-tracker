@@ -15,6 +15,13 @@
       "when": 1796216174941,
       "tag": "0001_dashing_corsair",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796217464392,
+      "tag": "0002_noisy_amphibian",
+      "breakpoints": true
     }
   ]
 }

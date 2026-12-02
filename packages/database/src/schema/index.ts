@@ -14,6 +14,7 @@ export {
   tripStatusEnum,
   truckLocationSourceEnum,
   truckStatusEnum,
+  whatsappDispatchModeEnum,
 } from './enums';
 export { aiConfigurations } from './ai-configuration';
 export { cronJobs, cronJobNameEnum, type CronJobName } from './cron-jobs';
@@ -22,6 +23,7 @@ export {
   type Customer,
   type NewCustomer,
   type CustomerType,
+  type WhatsAppDispatchMode,
 } from './customers';
 export {
   arrivalNotifications,

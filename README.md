@@ -137,6 +137,9 @@ canonical match is saved separately from the original message fields.
 The parsed dispatch date and time are retained only when the date matches the
 message's received day in `Africa/Lagos`; otherwise they are cleared and the
 record needs review.
+Each customer has a WhatsApp dispatch mode that defaults to `manual`.
+Selecting `automatic` requires administrator access; automatic movement
+creation is not enabled yet.
 Previously saved pending update messages are ignored by this job.
 
 Parsing a dispatch-details message does **not** create a fleet movement or
