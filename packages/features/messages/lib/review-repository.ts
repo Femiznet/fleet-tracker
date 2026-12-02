@@ -28,6 +28,8 @@ export async function listDispatchMessagesForReview() {
         movementId: processedMessages.movementId,
         reviewedAt: processedMessages.reviewedAt,
         rejectionReason: processedMessages.rejectionReason,
+        pendingEdit: processedMessages.pendingEdit,
+        pendingEditAt: processedMessages.pendingEditAt,
       })
       .from(processedMessages)
       .innerJoin(messages, eq(processedMessages.messageId, messages.id))
@@ -98,6 +100,8 @@ export async function listDispatchMessagesForReview() {
       movementId: row.movementId,
       reviewedAt: row.reviewedAt?.toISOString() ?? null,
       rejectionReason: row.rejectionReason,
+      pendingEditText: row.pendingEdit?.text ?? null,
+      pendingEditAt: row.pendingEditAt?.toISOString() ?? null,
     })),
     options: {
       trucks: truckRows,

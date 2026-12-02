@@ -12,6 +12,7 @@ import { movements } from './movements';
 import type {
   CustomerUpdateMessage,
   GreenApiSenderData,
+  PendingDispatchMessageEdit,
   ProcessedDispatchDetails,
 } from './message-types';
 import { messageTypeEnum } from './enums';
@@ -57,6 +58,8 @@ export const processedMessages = pgTable(
     reviewedBy: text('reviewed_by'),
     rejectionReason: text('rejection_reason'),
     processedAt: timestamp('processed_at').defaultNow(),
+    pendingEdit: jsonb('pending_edit').$type<PendingDispatchMessageEdit>(),
+    pendingEditAt: timestamp('pending_edit_at', { withTimezone: true }),
   },
   (table) => [
     uniqueIndex('processed_messages_movement_id_unique').on(table.movementId),

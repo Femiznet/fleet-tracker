@@ -181,6 +181,29 @@ async function DispatchMessageReviewContent() {
               </pre>
             </details>
 
+            {message.pendingEditText ? (
+              <section
+                role="alert"
+                className="mt-5 rounded-xl border border-[var(--warning)]/50 bg-[var(--warning)]/5 p-3"
+              >
+                <h3 className="text-sm font-bold text-[var(--warning)]">
+                  Edited message pending review
+                </h3>
+                <p className="mt-1 text-xs text-[var(--muted)]">
+                  The existing dispatch has not been changed. Edited at{' '}
+                  {formatReceivedAt(message.pendingEditAt)}.
+                </p>
+                <details className="mt-3">
+                  <summary className="cursor-pointer text-sm font-semibold">
+                    Edited WhatsApp message
+                  </summary>
+                  <pre className="mt-2 whitespace-pre-wrap break-words text-sm text-[var(--muted)]">
+                    {message.pendingEditText}
+                  </pre>
+                </details>
+              </section>
+            ) : null}
+
             <DispatchMessageDecision
               messageId={message.messageId}
               reviewStatus={message.reviewStatus}

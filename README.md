@@ -122,10 +122,14 @@ numbers are ignored by the insert.
 `POST /api/messages` accepts the supported Green API incoming-message
 structures: text, extended text, quoted text, edits, and deletes. A statically
 configured chat allowlist maps chat IDs to customer geofence names. Messages
-from unknown chats, unknown customers, or text that is not recognized as an
+from unknown chats, unknown customers, or text that is not recognized as a
 dispatch-details message are not saved as normal message records. Update
-messages are not accepted. Creates, edits, and deletes are applied to the
-stored dispatch message.
+messages are not accepted. Creates and deletes are applied to the stored
+dispatch message. Edits to messages without a created dispatch replace the
+stored text and are reprocessed. Edits to messages linked to a created dispatch
+are held separately for review, preserving the original message and movement.
+The `/messages` review page displays the edited text and confirms that the
+existing dispatch has not been changed.
 
 `GET /api/cron/process-messages` parses unprocessed saved messages into
 `processed_messages` records. Dispatch-details messages are parsed into truck,

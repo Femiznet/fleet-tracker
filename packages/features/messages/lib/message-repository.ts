@@ -1,10 +1,12 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { db } from '@fleet/database';
 import {
   messages,
+  processedMessages,
   type GreenApiSenderData,
   type Message,
 } from '@fleet/database/schema';
+import { getDispatchMessageEditDisposition } from './message-edit-policy';
 
 export type MessageWriteResult =
   { success: true; data: Message } | { success: false; message: string };
@@ -62,21 +64,80 @@ export async function createMessage(
 export async function editMessage(
   message: MessageMetadata & MessageContent,
 ): Promise<MessageWriteResult> {
-  const [updatedMessage] = await db
-    .update(messages)
-    .set({
-      text: message.textMessage,
-      metadata: message.senderData,
-      type: message.messageType,
-      isProcessed: false,
-    })
-    .where(
-      and(
-        eq(messages.customerId, message.customerId),
-        eq(messages.externalId, message.messageId),
-      ),
-    )
-    .returning();
+  const updatedMessage = await db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select({ id: messages.id })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.customerId, message.customerId),
+          eq(messages.externalId, message.messageId),
+        ),
+      )
+      .limit(1);
+
+    if (!existing) return null;
+
+    const [processed] = await tx
+      .select({
+        reviewStatus: processedMessages.reviewStatus,
+        movementId: processedMessages.movementId,
+      })
+      .from(processedMessages)
+      .where(eq(processedMessages.messageId, existing.id))
+      .for('update');
+    const [originalMessage] = await tx
+      .select()
+      .from(messages)
+      .where(eq(messages.id, existing.id))
+      .for('update');
+
+    if (!originalMessage) return null;
+
+    const editDisposition = getDispatchMessageEditDisposition(
+      processed?.reviewStatus,
+      processed?.movementId,
+    );
+
+    if (editDisposition === 'hold_for_review') {
+      await tx
+        .update(processedMessages)
+        .set({
+          pendingEdit: {
+            text: message.textMessage,
+            metadata: message.senderData,
+          },
+          pendingEditAt: sql`now()`,
+        })
+        .where(eq(processedMessages.messageId, existing.id));
+      return originalMessage;
+    }
+
+    const [updated] = await tx
+      .update(messages)
+      .set({
+        text: message.textMessage,
+        metadata: message.senderData,
+        type: message.messageType,
+        isProcessed: false,
+      })
+      .where(eq(messages.id, existing.id))
+      .returning();
+
+    if (editDisposition === 'reopen_rejected') {
+      await tx
+        .update(processedMessages)
+        .set({
+          reviewStatus: 'pending',
+          reviewedAt: null,
+          reviewedBy: null,
+          rejectionReason: null,
+        })
+        .where(eq(processedMessages.messageId, existing.id));
+    }
+
+    return updated ?? null;
+  });
 
   if (!updatedMessage) {
     return {

@@ -6,6 +6,11 @@ export interface GreenApiSenderData {
   chatName?: string;
 }
 
+export interface PendingDispatchMessageEdit {
+  text: string;
+  metadata: GreenApiSenderData;
+}
+
 export type Skids = string | string[] | null;
 
 export interface CustomerUpdateMessage {
