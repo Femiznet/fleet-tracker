@@ -1,6 +1,8 @@
-import { asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { db } from '@fleet/database';
 import {
+  customers,
+  geofenceZones,
   messages,
   processedMessages,
   type Message,
@@ -11,6 +13,10 @@ import {
   classifyIncomingMessageType,
   parseDispatchDetails,
 } from './dispatch-parser';
+import {
+  matchCustomerGeofence,
+  type CustomerGeofenceCandidate,
+} from './customer-geofence-matcher';
 import { parseGreenApiMessage } from './webhook-validator';
 import {
   createMessage,
@@ -27,15 +33,39 @@ export type CustomerGeofenceLookup = (
 function rowFromMessage(
   message: Message,
   parse: typeof parseDispatchDetails,
+  customerCandidates: CustomerGeofenceCandidate[],
 ): NewProcessedMessage | null {
   try {
     const result = parse(message.text);
+    const customerMatch = result.data.customerName
+      ? matchCustomerGeofence(result.data.customerName, customerCandidates)
+      : { status: 'not_found' as const };
+    const warnings = [...result.warnings];
+
+    if (customerMatch.status === 'not_found' && result.data.customerName) {
+      warnings.push('customer_geofence_not_found');
+    } else if (customerMatch.status === 'ambiguous') {
+      warnings.push('ambiguous_customer_geofence');
+    }
+
+    const customerResolution =
+      customerMatch.status === 'matched'
+        ? {
+            status: customerMatch.status,
+            matchType: customerMatch.matchType,
+            customerId: customerMatch.candidate.customerId,
+            customerName: customerMatch.candidate.customerName,
+            geofenceName: customerMatch.candidate.geofenceName,
+          }
+        : customerMatch;
+    const needsReview = result.status === 'needs_review' || warnings.length > 0;
+
     return {
       messageId: message.id,
       customerId: message.customerId,
-      status: result.status,
-      warnings: result.warnings,
-      data: result.data,
+      status: needsReview ? 'needs_review' : 'ok',
+      warnings,
+      data: { ...result.data, customerResolution },
     };
   } catch (error) {
     return {
@@ -151,6 +181,37 @@ export async function processPendingMessages() {
   };
   const rows: NewProcessedMessage[] = [];
   const skippedIds: string[] = [];
+  const hasPendingDispatches = pending.some(
+    (message) => message.type === 'dispatch',
+  );
+  const customerCandidates: CustomerGeofenceCandidate[] = hasPendingDispatches
+    ? await db
+        .select({
+          customerId: customers.id,
+          customerName: customers.name,
+          geofenceName: geofenceZones.geofenceName,
+        })
+        .from(customers)
+        .innerJoin(
+          geofenceZones,
+          sql`UPPER(TRIM(${customers.geofenceName})) = UPPER(TRIM(${geofenceZones.geofenceName}))`,
+        )
+        .where(
+          and(
+            eq(customers.isActive, true),
+            eq(geofenceZones.type, 'customer'),
+            isNotNull(geofenceZones.geofenceName),
+          ),
+        )
+        .then((matches) =>
+          matches.flatMap(({ geofenceName, ...candidate }) => {
+            const canonicalName = geofenceName?.trim();
+            return canonicalName
+              ? [{ ...candidate, geofenceName: canonicalName }]
+              : [];
+          }),
+        )
+    : [];
 
   for (const message of pending) {
     const parse = message.type === 'dispatch' ? parseDispatchDetails : null;
@@ -161,7 +222,7 @@ export async function processPendingMessages() {
       continue;
     }
 
-    const row = rowFromMessage(message, parse);
+    const row = rowFromMessage(message, parse, customerCandidates);
     if (row) {
       rows.push(row);
       summary[row.status]++;

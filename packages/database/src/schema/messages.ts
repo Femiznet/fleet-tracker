@@ -9,8 +9,8 @@ import {
 import { customers } from './customers';
 import type {
   CustomerUpdateMessage,
-  DispatchDetails,
   GreenApiSenderData,
+  ProcessedDispatchDetails,
 } from './message-types';
 import { messageTypeEnum } from './enums';
 
@@ -38,7 +38,7 @@ export const processedMessages = pgTable('processed_messages', {
     .notNull(),
   status: text('status', { enum: ['ok', 'needs_review', 'failed'] }).notNull(),
   warnings: jsonb('warnings').$type<string[]>().notNull().default([]),
-  data: jsonb('data').$type<CustomerUpdateMessage | DispatchDetails>(),
+  data: jsonb('data').$type<CustomerUpdateMessage | ProcessedDispatchDetails>(),
   processedAt: timestamp('processed_at').defaultNow(),
 });
 

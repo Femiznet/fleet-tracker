@@ -32,3 +32,21 @@ export interface DispatchDetails {
   timeOut: string | null;
   driverContact: string | null;
 }
+
+export interface DispatchCustomerCandidate {
+  customerId: string;
+  customerName: string;
+  geofenceName: string;
+}
+
+export type DispatchCustomerResolution =
+  | ({
+      status: 'matched';
+      matchType: 'exact' | 'prefix';
+    } & DispatchCustomerCandidate)
+  | { status: 'ambiguous'; candidates: DispatchCustomerCandidate[] }
+  | { status: 'not_found' };
+
+export interface ProcessedDispatchDetails extends DispatchDetails {
+  customerResolution?: DispatchCustomerResolution;
+}

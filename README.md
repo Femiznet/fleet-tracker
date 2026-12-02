@@ -129,8 +129,11 @@ stored dispatch message.
 `GET /api/cron/process-messages` parses unprocessed saved messages into
 `processed_messages` records. Dispatch-details messages are parsed into truck,
 skid, driver, customer, date, time, and contact fields with review warnings
-when data is missing or unclear. Previously saved pending update messages are
-ignored by this job.
+when data is missing or unclear. The parsed customer name is matched against
+active customer geofences; case/spacing variants and unique token-prefix
+matches are accepted, while missing or ambiguous matches need review. The
+canonical match is saved separately from the original message fields.
+Previously saved pending update messages are ignored by this job.
 
 Parsing a dispatch-details message does **not** create a fleet movement or
 dispatch. It only stores the parsed message data and its processing status.

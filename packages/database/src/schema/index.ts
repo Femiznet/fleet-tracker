@@ -54,8 +54,11 @@ export {
 export { trucks, type Truck, type NewTruck } from './trucks';
 export type {
   CustomerUpdateMessage,
+  DispatchCustomerCandidate,
+  DispatchCustomerResolution,
   DispatchDetails,
   GreenApiSenderData,
+  ProcessedDispatchDetails,
   Skids,
 } from './message-types';
 export { movements } from './movements';
