@@ -1,5 +1,17 @@
 import { formatDbError } from '@fleet/database/errors';
-import { and, asc, desc, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  ilike,
+  isNotNull,
+  isNull,
+  ne,
+  or,
+  sql,
+} from 'drizzle-orm';
 import { db, type DbTransaction } from '@fleet/database';
 import { changeDispatchDestinationInTransaction } from '@fleet/movements';
 import {
@@ -21,31 +33,140 @@ import {
   parseDispatchDetails,
 } from './dispatch-parser';
 
-export async function listDispatchMessagesForReview() {
-  const [rows, truckRows, customerRows, skidRows] = await Promise.all([
+type MessageReviewFilterStatus =
+  | 'all'
+  | 'needs_review'
+  | 'pending_edit'
+  | 'dispatched'
+  | 'rejected'
+  | 'failed';
+
+type MessageReviewTimeRange = 'all' | '24h' | '7d' | '30d';
+
+type MessageReviewFilters = {
+  query: string;
+  customerId?: string;
+  status: MessageReviewFilterStatus;
+  timeRange: MessageReviewTimeRange;
+  page: number;
+};
+
+const MESSAGE_REVIEW_PAGE_SIZE = 25;
+
+function getMessageReviewConditions(
+  filters: MessageReviewFilters,
+  includeStatus = true,
+) {
+  const conditions = [eq(messages.type, 'dispatch')];
+
+  if (filters.customerId) {
+    conditions.push(eq(messages.customerId, filters.customerId));
+  }
+
+  const timeRangeInHours = {
+    '24h': 24,
+    '7d': 24 * 7,
+    '30d': 24 * 30,
+  } as const;
+  if (filters.timeRange !== 'all') {
+    conditions.push(
+      gte(
+        messages.createdAt,
+        new Date(
+          Date.now() - timeRangeInHours[filters.timeRange] * 60 * 60 * 1000,
+        ),
+      ),
+    );
+  }
+
+  if (filters.query) {
+    const pattern = `%${filters.query}%`;
+    const searchCondition = or(
+      ilike(customers.name, pattern),
+      ilike(customers.geofenceName, pattern),
+      ilike(messages.text, pattern),
+      sql`COALESCE(${messages.metadata}->>'senderName', '') ILIKE ${pattern}`,
+      sql`COALESCE(${processedMessages.data}->>'truckNumber', '') ILIKE ${pattern}`,
+      sql`COALESCE(${processedMessages.data}->>'skidNumber', '') ILIKE ${pattern}`,
+      sql`COALESCE(${processedMessages.data}->>'customerName', '') ILIKE ${pattern}`,
+      sql`COALESCE(${processedMessages.pendingEdit}->>'text', '') ILIKE ${pattern}`,
+    );
+    if (searchCondition) conditions.push(searchCondition);
+  }
+
+  if (!includeStatus) return and(...conditions);
+
+  switch (filters.status) {
+    case 'needs_review':
+      conditions.push(
+        eq(processedMessages.reviewStatus, 'pending'),
+        isNull(processedMessages.pendingEdit),
+        ne(processedMessages.status, 'failed'),
+      );
+      break;
+    case 'pending_edit':
+      conditions.push(isNotNull(processedMessages.pendingEdit));
+      break;
+    case 'dispatched':
+      conditions.push(eq(processedMessages.reviewStatus, 'approved'));
+      break;
+    case 'rejected':
+      conditions.push(eq(processedMessages.reviewStatus, 'rejected'));
+      break;
+    case 'failed':
+      conditions.push(eq(processedMessages.status, 'failed'));
+      break;
+    case 'all':
+      break;
+  }
+
+  return and(...conditions);
+}
+
+export async function listDispatchMessagesForReview(
+  filters: MessageReviewFilters,
+) {
+  const where = getMessageReviewConditions(filters);
+  const countWhere = getMessageReviewConditions(filters, false);
+  const [
+    countRows,
+    matchingCountRows,
+    truckRows,
+    customerRows,
+    skidRows,
+    filterCustomerRows,
+  ] = await Promise.all([
     db
       .select({
-        messageId: messages.id,
-        sourceCustomerName: customers.name,
-        senderData: messages.metadata,
-        text: messages.text,
-        receivedAt: messages.createdAt,
-        status: processedMessages.status,
-        warnings: processedMessages.warnings,
-        data: processedMessages.data,
-        reviewStatus: processedMessages.reviewStatus,
-        movementId: processedMessages.movementId,
-        reviewedAt: processedMessages.reviewedAt,
-        rejectionReason: processedMessages.rejectionReason,
-        pendingEdit: processedMessages.pendingEdit,
-        pendingEditAt: processedMessages.pendingEditAt,
-        editDecisionHistory: processedMessages.editDecisionHistory,
+        total: sql<number>`count(*)::int`,
+        needsReview: sql<number>`count(*) FILTER (
+          WHERE ${processedMessages.reviewStatus} = 'pending'
+            AND ${processedMessages.pendingEdit} IS NULL
+            AND ${processedMessages.status} <> 'failed'
+        )::int`,
+        pendingEdits: sql<number>`count(*) FILTER (
+          WHERE ${processedMessages.pendingEdit} IS NOT NULL
+        )::int`,
+        dispatched: sql<number>`count(*) FILTER (
+          WHERE ${processedMessages.reviewStatus} = 'approved'
+        )::int`,
+        rejected: sql<number>`count(*) FILTER (
+          WHERE ${processedMessages.reviewStatus} = 'rejected'
+        )::int`,
+        failed: sql<number>`count(*) FILTER (
+          WHERE ${processedMessages.status} = 'failed'
+        )::int`,
       })
       .from(processedMessages)
       .innerJoin(messages, eq(processedMessages.messageId, messages.id))
       .innerJoin(customers, eq(messages.customerId, customers.id))
-      .where(eq(messages.type, 'dispatch'))
-      .orderBy(desc(messages.createdAt), desc(processedMessages.processedAt)),
+      .where(countWhere),
+    db
+      .select({ total: sql<number>`count(*)::int` })
+      .from(processedMessages)
+      .innerJoin(messages, eq(processedMessages.messageId, messages.id))
+      .innerJoin(customers, eq(messages.customerId, customers.id))
+      .where(where),
     db
       .select({ id: trucks.id, truckNum: trucks.truckNum })
       .from(trucks)
@@ -94,7 +215,48 @@ export async function listDispatchMessagesForReview() {
         ),
       )
       .orderBy(asc(skids.skidNum)),
+    db
+      .select({ id: customers.id, name: customers.name })
+      .from(customers)
+      .innerJoin(messages, eq(messages.customerId, customers.id))
+      .where(eq(messages.type, 'dispatch'))
+      .groupBy(customers.id, customers.name)
+      .orderBy(asc(customers.name)),
   ]);
+  const totalCount = matchingCountRows[0]?.total ?? 0;
+  const totalPages = Math.max(
+    1,
+    Math.ceil(totalCount / MESSAGE_REVIEW_PAGE_SIZE),
+  );
+  const page = Math.min(filters.page, totalPages);
+  const rows = await db
+    .select({
+      messageId: messages.id,
+      sourceCustomerName: customers.name,
+      senderData: messages.metadata,
+      text: messages.text,
+      receivedAt: messages.createdAt,
+      status: processedMessages.status,
+      warnings: processedMessages.warnings,
+      data: processedMessages.data,
+      reviewStatus: processedMessages.reviewStatus,
+      movementId: processedMessages.movementId,
+      reviewedAt: processedMessages.reviewedAt,
+      rejectionReason: processedMessages.rejectionReason,
+      pendingEdit: processedMessages.pendingEdit,
+      pendingEditAt: processedMessages.pendingEditAt,
+      editDecisionHistory: processedMessages.editDecisionHistory,
+    })
+    .from(processedMessages)
+    .innerJoin(messages, eq(processedMessages.messageId, messages.id))
+    .innerJoin(customers, eq(messages.customerId, customers.id))
+    .where(where)
+    .orderBy(
+      sql`COALESCE(${processedMessages.pendingEditAt}, ${messages.createdAt}) DESC`,
+      desc(processedMessages.processedAt),
+    )
+    .limit(MESSAGE_REVIEW_PAGE_SIZE)
+    .offset((page - 1) * MESSAGE_REVIEW_PAGE_SIZE);
   const uniqueCustomerRows = Array.from(
     new Map(customerRows.map((customer) => [customer.id, customer])).values(),
   );
@@ -148,8 +310,23 @@ export async function listDispatchMessagesForReview() {
         editDecisionHistory: row.editDecisionHistory,
       };
     }),
+    counts: {
+      all: countRows[0]?.total ?? 0,
+      needsReview: countRows[0]?.needsReview ?? 0,
+      pendingEdits: countRows[0]?.pendingEdits ?? 0,
+      dispatched: countRows[0]?.dispatched ?? 0,
+      rejected: countRows[0]?.rejected ?? 0,
+      failed: countRows[0]?.failed ?? 0,
+    },
+    pagination: {
+      page,
+      pageSize: MESSAGE_REVIEW_PAGE_SIZE,
+      totalCount,
+      totalPages,
+    },
     options: {
       trucks: truckRows,
+      customersForFilter: filterCustomerRows,
       customers: uniqueCustomerRows.flatMap(({ id, name, geofenceName }) =>
         geofenceName?.trim()
           ? [{ id, name, geofenceName: geofenceName.trim() }]

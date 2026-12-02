@@ -1,19 +1,47 @@
 import { Suspense } from 'react';
 import { connection } from 'next/server';
-import { AlertCircle, MessageSquareText } from 'lucide-react';
+import Link from 'next/link';
+import { AlertCircle, ChevronDown, MessageSquareText } from 'lucide-react';
+import { z } from 'zod';
 import { listDispatchMessagesForReviewAction } from '@/actions/messages';
 import { DispatchMessageDecision } from './DispatchMessageDecision';
+import {
+  MessageReviewFilters,
+  MessageReviewPagination,
+} from './MessageReviewFilters';
+import {
+  getDispatchReviewBadge,
+  type DispatchReviewBadge,
+} from './review-status';
 
-const statusLabels = {
-  ok: 'Parsed',
+const queueStatusSchema = z.enum([
+  'all',
+  'needs_review',
+  'pending_edit',
+  'dispatched',
+  'rejected',
+  'failed',
+]);
+
+const timeRangeSchema = z.enum(['all', '24h', '7d', '30d']);
+
+const badgeLabels: Record<DispatchReviewBadge, string> = {
   needs_review: 'Needs review',
+  pending_edit: 'Edit pending',
+  dispatched: 'Dispatch created',
+  rejected: 'Rejected',
   failed: 'Failed',
-} as const;
+  parsed: 'Parsed',
+};
 
-const statusClasses = {
-  ok: 'border-[var(--success)]/40 text-[var(--success)]',
+const badgeClasses: Record<DispatchReviewBadge, string> = {
   needs_review: 'border-[var(--warning)]/40 text-[var(--warning)]',
+  pending_edit:
+    'border-[var(--warning)]/50 bg-[var(--warning)]/10 text-[var(--warning)]',
+  dispatched: 'border-[var(--success)]/40 text-[var(--success)]',
+  rejected: 'border-[var(--critical)]/40 text-[var(--critical)]',
   failed: 'border-[var(--critical)]/40 text-[var(--critical)]',
+  parsed: 'border-[var(--success)]/40 text-[var(--success)]',
 } as const;
 
 function formatReceivedAt(value: string | null) {
@@ -26,11 +54,58 @@ function formatReceivedAt(value: string | null) {
     : 'Received time unavailable';
 }
 
-export default function DispatchMessageReviewPage() {
+type MessageReviewSearchParams = Promise<
+  Record<string, string | string[] | undefined>
+>;
+
+type MessageReviewPageFilters = {
+  query: string;
+  customerId?: string;
+  status: z.infer<typeof queueStatusSchema>;
+  timeRange: z.infer<typeof timeRangeSchema>;
+  page: number;
+};
+
+function firstSearchValue(value: string | string[] | undefined) {
+  return Array.isArray(value) ? (value[0] ?? '') : (value ?? '');
+}
+
+function parsePageFilters(
+  searchParams: Record<string, string | string[] | undefined>,
+): MessageReviewPageFilters {
+  const parsedCustomerId = z
+    .string()
+    .uuid()
+    .safeParse(firstSearchValue(searchParams.customerId));
+  const parsedPage = z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(100000)
+    .safeParse(firstSearchValue(searchParams.page));
+
+  return {
+    query: firstSearchValue(searchParams.q).trim().slice(0, 120),
+    customerId: parsedCustomerId.success ? parsedCustomerId.data : undefined,
+    status: queueStatusSchema
+      .catch('all')
+      .parse(firstSearchValue(searchParams.status)),
+    timeRange: timeRangeSchema
+      .catch('all')
+      .parse(firstSearchValue(searchParams.timeRange)),
+    page: parsedPage.success ? parsedPage.data : 1,
+  };
+}
+
+export default function DispatchMessageReviewPage({
+  searchParams,
+}: {
+  searchParams: MessageReviewSearchParams;
+}) {
   return (
-    <main className="min-h-screen px-3 py-4 text-[var(--fg)] sm:px-6 sm:py-10">
-      <div className="mx-auto max-w-6xl">
-        <header className="mb-6">
+    <main className="px-3 py-3 text-[var(--fg)] sm:px-6 sm:py-6">
+      <div className="mx-auto w-full max-w-[1600px]">
+        <header className="mb-4 sm:mb-5">
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--brand)]">
             Operations
           </p>
@@ -42,7 +117,7 @@ export default function DispatchMessageReviewPage() {
             />
             WhatsApp dispatch review
           </h1>
-          <p className="mt-2 max-w-3xl text-sm text-[var(--muted)]">
+          <p className="mt-2 hidden max-w-3xl text-sm text-[var(--muted)] sm:block">
             Inspect the original message, parsed dispatch fields, and validation
             warnings. Confirm the fleet selections to approve and create a
             dispatch, or reject the message.
@@ -59,16 +134,21 @@ export default function DispatchMessageReviewPage() {
             </section>
           }
         >
-          <DispatchMessageReviewContent />
+          <DispatchMessageReviewContent searchParams={searchParams} />
         </Suspense>
       </div>
     </main>
   );
 }
 
-async function DispatchMessageReviewContent() {
+async function DispatchMessageReviewContent({
+  searchParams,
+}: {
+  searchParams: MessageReviewSearchParams;
+}) {
   await connection();
-  const result = await listDispatchMessagesForReviewAction();
+  const filters = parsePageFilters(await searchParams);
+  const result = await listDispatchMessagesForReviewAction(filters);
 
   if (!result.success) {
     return (
@@ -89,200 +169,321 @@ async function DispatchMessageReviewContent() {
     );
   }
 
+  const filterState = {
+    query: filters.query,
+    customerId: filters.customerId ?? '',
+    status: filters.status,
+    timeRange: filters.timeRange,
+  };
+  const filterControls = (
+    <MessageReviewFilters
+      filters={filterState}
+      counts={result.data.counts}
+      customers={result.data.options.customersForFilter}
+      pagination={result.data.pagination}
+    />
+  );
+  const hasActiveFilters = Boolean(
+    filters.query ||
+    filters.customerId ||
+    filters.status !== 'all' ||
+    filters.timeRange !== 'all',
+  );
+
   if (result.data.messages.length === 0) {
     return (
-      <section className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-6 shadow-md">
-        <h2 className="text-lg font-bold">No processed dispatch messages</h2>
-        <p className="mt-1 text-sm text-[var(--muted)]">
-          Messages appear here after the message processor has parsed them.
-        </p>
-      </section>
+      <>
+        {filterControls}
+        <section className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-6 shadow-sm">
+          <h2 className="text-lg font-bold">
+            {hasActiveFilters
+              ? 'No messages match these filters'
+              : 'No dispatch messages yet'}
+          </h2>
+          <p className="mt-1 text-sm text-[var(--muted)]">
+            {hasActiveFilters
+              ? 'Try a different search, customer, status, or date range.'
+              : 'New dispatch messages will appear here after processing.'}
+          </p>
+          {hasActiveFilters ? (
+            <Link
+              href="/messages"
+              className="mt-4 inline-flex text-sm font-semibold text-[var(--brand)]"
+            >
+              Clear filters
+            </Link>
+          ) : null}
+        </section>
+      </>
     );
   }
 
   return (
-    <div className="grid gap-4">
-      {result.data.messages.map((message) => {
-        const details =
-          message.data && 'truckNumber' in message.data ? message.data : null;
-        const resolvedCustomer =
-          details?.customerResolution?.status === 'matched'
-            ? details.customerResolution.geofenceName
-            : null;
-        const fields = [
-          ['Truck', details?.truckNumber],
-          ['Skid', details?.skidNumber],
-          ['Driver', details?.driverName],
-          ['Customer in message', details?.customerName],
-          ['Matched customer geofence', resolvedCustomer],
-          ['Dispatch date', details?.dateOut],
-          ['Dispatch time', details?.timeOut],
-          ['Driver contact', details?.driverContact],
-        ] as const;
+    <>
+      {filterControls}
+      <div className="grid gap-3">
+        {result.data.messages.map((message) => {
+          const details =
+            message.data && 'truckNumber' in message.data ? message.data : null;
+          const resolvedCustomer =
+            details?.customerResolution?.status === 'matched'
+              ? details.customerResolution.geofenceName
+              : null;
+          const fields = [
+            ['Truck', details?.truckNumber],
+            ['Skid', details?.skidNumber],
+            ['Driver', details?.driverName],
+            ['Customer in message', details?.customerName],
+            ['Matched customer geofence', resolvedCustomer],
+            ['Dispatch date', details?.dateOut],
+            ['Dispatch time', details?.timeOut],
+            ['Driver contact', details?.driverContact],
+          ] as const;
+          const badge = getDispatchReviewBadge({
+            status: message.status,
+            reviewStatus: message.reviewStatus,
+            hasPendingEdit: Boolean(message.pendingEditText),
+          });
 
-        return (
-          <article
-            key={message.messageId}
-            className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-sm sm:p-5"
-          >
-            <header className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h2 className="text-lg font-bold">
-                  {message.sourceCustomerName}
-                </h2>
-                <p className="mt-1 text-sm text-[var(--muted)]">
-                  {message.senderName} · {formatReceivedAt(message.receivedAt)}
-                </p>
-              </div>
-              <span
-                className={`rounded-full border px-3 py-1 text-xs font-bold ${statusClasses[message.status]}`}
+          return (
+            <article
+              key={message.messageId}
+              className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card)] shadow-sm"
+            >
+              <details
+                className="group"
+                open={Boolean(message.pendingEditText)}
               >
-                {statusLabels[message.status]}
-              </span>
-            </header>
-
-            <dl className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {fields.map(([label, value]) => (
-                <div
-                  key={label}
-                  className="min-w-0 rounded-xl bg-[var(--bg)] p-3"
-                >
-                  <dt className="text-xs font-semibold text-[var(--muted)]">
-                    {label}
-                  </dt>
-                  <dd className="mt-1 break-words text-sm font-medium">
-                    {value || 'Not parsed'}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-
-            <section className="mt-5">
-              <h3 className="text-sm font-bold">Validation warnings</h3>
-              {message.warnings.length ? (
-                <ul className="mt-2 list-inside list-disc space-y-1 text-sm text-[var(--warning)]">
-                  {message.warnings.map((warning) => (
-                    <li key={warning}>{warning}</li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="mt-2 text-sm text-[var(--muted)]">
-                  No parsing warnings.
-                </p>
-              )}
-            </section>
-
-            <details className="mt-5 rounded-xl border border-[var(--border)] p-3">
-              <summary className="cursor-pointer text-sm font-semibold">
-                Original WhatsApp message
-              </summary>
-              <pre className="mt-3 whitespace-pre-wrap break-words text-sm text-[var(--muted)]">
-                {message.text}
-              </pre>
-            </details>
-
-            {message.pendingEditText ? (
-              <section
-                role="alert"
-                className="mt-5 rounded-xl border border-[var(--warning)]/50 bg-[var(--warning)]/5 p-3"
-              >
-                <h3 className="text-sm font-bold text-[var(--warning)]">
-                  Edited message pending review
-                </h3>
-                <p className="mt-1 text-xs text-[var(--muted)]">
-                  The existing dispatch has not been changed. Edited at{' '}
-                  {formatReceivedAt(message.pendingEditAt)}.
-                </p>
-                <p className="mt-2 text-xs text-[var(--muted)]">
-                  Parsed truck:{' '}
-                  {message.pendingEditData?.truckNumber ?? 'Not parsed'} · skid:{' '}
-                  {message.pendingEditData?.skidNumber ?? 'Not parsed'} ·
-                  customer:{' '}
-                  {message.pendingEditData?.customerName ?? 'Not parsed'}
-                </p>
-                <details className="mt-3">
-                  <summary className="cursor-pointer text-sm font-semibold">
-                    Edited WhatsApp message
-                  </summary>
-                  <pre className="mt-2 whitespace-pre-wrap break-words text-sm text-[var(--muted)]">
-                    {message.pendingEditText}
-                  </pre>
-                </details>
-              </section>
-            ) : null}
-
-            {message.editDecisionHistory.length > 0 ? (
-              <details className="mt-3 rounded-xl border border-[var(--border)] p-3">
-                <summary className="cursor-pointer text-sm font-semibold">
-                  Previous edit decisions ({message.editDecisionHistory.length})
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 p-4 sm:p-5">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-base font-bold sm:text-lg">
+                        {message.sourceCustomerName}
+                      </h2>
+                      <span
+                        className={`rounded-full border px-2.5 py-1 text-xs font-bold ${badgeClasses[badge]}`}
+                      >
+                        {badgeLabels[badge]}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-sm text-[var(--muted)]">
+                      {formatReceivedAt(message.receivedAt)} ·{' '}
+                      {message.senderName}
+                    </p>
+                    <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--muted)]">
+                      <span>
+                        Truck{' '}
+                        <strong className="font-semibold text-[var(--fg)]">
+                          {details?.truckNumber ?? 'Not parsed'}
+                        </strong>
+                      </span>
+                      <span>
+                        Skid{' '}
+                        <strong className="font-semibold text-[var(--fg)]">
+                          {details?.skidNumber ?? 'Not parsed'}
+                        </strong>
+                      </span>
+                      <span>
+                        Customer{' '}
+                        <strong className="font-semibold text-[var(--fg)]">
+                          {resolvedCustomer ??
+                            details?.customerName ??
+                            'Unmatched'}
+                        </strong>
+                      </span>
+                    </div>
+                  </div>
+                  <ChevronDown
+                    aria-hidden="true"
+                    size={20}
+                    className="shrink-0 text-[var(--muted)] transition-transform group-open:rotate-180"
+                  />
                 </summary>
-                <ol className="mt-3 grid gap-3">
-                  {message.editDecisionHistory.map((decision, index) => (
-                    <li
-                      key={`${decision.reviewedAt}-${index}`}
-                      className="rounded-lg bg-[var(--bg)] p-3"
-                    >
-                      <p className="text-sm font-semibold">
-                        {decision.decision === 'accepted_destination_change'
-                          ? 'Destination change applied'
-                          : 'Edit rejected'}{' '}
-                        · {formatReceivedAt(decision.reviewedAt)}
-                      </p>
-                      {decision.reason ? (
-                        <p className="mt-1 text-sm text-[var(--muted)]">
-                          {decision.reason}
-                        </p>
-                      ) : null}
-                      <details className="mt-2">
-                        <summary className="cursor-pointer text-xs font-semibold">
-                          Compare message text
-                        </summary>
-                        <p className="mt-2 text-xs font-medium">Before</p>
-                        <pre className="mt-1 whitespace-pre-wrap break-words text-xs text-[var(--muted)]">
-                          {decision.previousText}
-                        </pre>
-                        <p className="mt-2 text-xs font-medium">Edited</p>
-                        <pre className="mt-1 whitespace-pre-wrap break-words text-xs text-[var(--muted)]">
-                          {decision.editedText}
-                        </pre>
-                      </details>
-                    </li>
-                  ))}
-                </ol>
-              </details>
-            ) : null}
 
-            <DispatchMessageDecision
-              messageId={message.messageId}
-              reviewStatus={message.reviewStatus}
-              movementId={message.movementId}
-              rejectionReason={message.rejectionReason}
-              hasPendingEdit={Boolean(message.pendingEditText)}
-              suggestedEditCustomerId={message.pendingEditCustomerId}
-              suggestedTruckId={
-                result.data.options.trucks.find(
-                  (truck) =>
-                    truck.truckNum.trim().toUpperCase() ===
-                    details?.truckNumber?.trim().toUpperCase(),
-                )?.id ?? ''
-              }
-              suggestedCustomerId={
-                details?.customerResolution?.status === 'matched'
-                  ? details.customerResolution.customerId
-                  : ''
-              }
-              suggestedSkidId={
-                result.data.options.skids.find(
-                  (skid) =>
-                    skid.skidNum.trim().toUpperCase() ===
-                    details?.skidNumber?.trim().toUpperCase(),
-                )?.id ?? ''
-              }
-              options={result.data.options}
-            />
-          </article>
-        );
-      })}
+                <div className="border-t border-[var(--border)] px-4 pb-4 pt-4 sm:px-5 sm:pb-5">
+                  <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    {fields.map(([label, value]) => (
+                      <div
+                        key={label}
+                        className="min-w-0 rounded-xl bg-[var(--bg)] p-3"
+                      >
+                        <dt className="text-xs font-semibold text-[var(--muted)]">
+                          {label}
+                        </dt>
+                        <dd className="mt-1 break-words text-sm font-medium">
+                          {value || 'Not parsed'}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+
+                  <section className="mt-5">
+                    <h3 className="text-sm font-bold">Validation warnings</h3>
+                    {message.warnings.length ? (
+                      <ul className="mt-2 list-inside list-disc space-y-1 text-sm text-[var(--warning)]">
+                        {message.warnings.map((warning) => (
+                          <li key={warning}>{warning}</li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="mt-2 text-sm text-[var(--muted)]">
+                        No parsing warnings.
+                      </p>
+                    )}
+                  </section>
+
+                  {!message.pendingEditText ? (
+                    <details className="mt-5 rounded-xl border border-[var(--border)] p-3">
+                      <summary className="cursor-pointer text-sm font-semibold">
+                        Original WhatsApp message
+                      </summary>
+                      <pre className="mt-3 whitespace-pre-wrap break-words text-sm text-[var(--muted)]">
+                        {message.text}
+                      </pre>
+                    </details>
+                  ) : null}
+
+                  {message.pendingEditText ? (
+                    <section
+                      role="alert"
+                      className="mt-5 rounded-xl border border-[var(--warning)]/50 bg-[var(--warning)]/5 p-3"
+                    >
+                      <h3 className="text-sm font-bold text-[var(--warning)]">
+                        Edited message pending review
+                      </h3>
+                      <p className="mt-1 text-xs text-[var(--muted)]">
+                        The existing dispatch has not been changed. Edited at{' '}
+                        {formatReceivedAt(message.pendingEditAt)}.
+                      </p>
+                      <p className="mt-2 text-xs text-[var(--muted)]">
+                        Parsed truck:{' '}
+                        {message.pendingEditData?.truckNumber ?? 'Not parsed'} ·
+                        skid:{' '}
+                        {message.pendingEditData?.skidNumber ?? 'Not parsed'} ·
+                        customer:{' '}
+                        {message.pendingEditData?.customerName ?? 'Not parsed'}
+                      </p>
+                      <MessageTextComparison
+                        beforeLabel="Original WhatsApp message"
+                        afterLabel="Edited WhatsApp message"
+                        beforeText={message.text}
+                        afterText={message.pendingEditText}
+                      />
+                    </section>
+                  ) : null}
+
+                  {message.editDecisionHistory.length > 0 ? (
+                    <details className="mt-3 rounded-xl border border-[var(--border)] p-3">
+                      <summary className="cursor-pointer text-sm font-semibold">
+                        Previous edit decisions (
+                        {message.editDecisionHistory.length})
+                      </summary>
+                      <ol className="mt-3 grid gap-3">
+                        {message.editDecisionHistory.map((decision, index) => (
+                          <li
+                            key={`${decision.reviewedAt}-${index}`}
+                            className="rounded-lg bg-[var(--bg)] p-3"
+                          >
+                            <p className="text-sm font-semibold">
+                              {decision.decision ===
+                              'accepted_destination_change'
+                                ? 'Destination change applied'
+                                : 'Edit rejected'}{' '}
+                              · {formatReceivedAt(decision.reviewedAt)}
+                            </p>
+                            {decision.reason ? (
+                              <p className="mt-1 text-sm text-[var(--muted)]">
+                                {decision.reason}
+                              </p>
+                            ) : null}
+                            <details className="mt-2">
+                              <summary className="cursor-pointer text-xs font-semibold">
+                                Compare message text
+                              </summary>
+                              <MessageTextComparison
+                                beforeLabel="Before"
+                                afterLabel="Edited"
+                                beforeText={decision.previousText}
+                                afterText={decision.editedText}
+                              />
+                            </details>
+                          </li>
+                        ))}
+                      </ol>
+                    </details>
+                  ) : null}
+
+                  <DispatchMessageDecision
+                    messageId={message.messageId}
+                    reviewStatus={message.reviewStatus}
+                    movementId={message.movementId}
+                    rejectionReason={message.rejectionReason}
+                    hasPendingEdit={Boolean(message.pendingEditText)}
+                    suggestedEditCustomerId={message.pendingEditCustomerId}
+                    suggestedTruckId={
+                      result.data.options.trucks.find(
+                        (truck) =>
+                          truck.truckNum.trim().toUpperCase() ===
+                          details?.truckNumber?.trim().toUpperCase(),
+                      )?.id ?? ''
+                    }
+                    suggestedCustomerId={
+                      details?.customerResolution?.status === 'matched'
+                        ? details.customerResolution.customerId
+                        : ''
+                    }
+                    suggestedSkidId={
+                      result.data.options.skids.find(
+                        (skid) =>
+                          skid.skidNum.trim().toUpperCase() ===
+                          details?.skidNumber?.trim().toUpperCase(),
+                      )?.id ?? ''
+                    }
+                    options={result.data.options}
+                  />
+                </div>
+              </details>
+            </article>
+          );
+        })}
+      </div>
+      <MessageReviewPagination
+        filters={filterState}
+        pagination={result.data.pagination}
+      />
+    </>
+  );
+}
+
+function MessageTextComparison({
+  beforeLabel,
+  afterLabel,
+  beforeText,
+  afterText,
+}: {
+  beforeLabel: string;
+  afterLabel: string;
+  beforeText: string;
+  afterText: string;
+}) {
+  return (
+    <div className="mt-3 grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2">
+      <section className="min-w-0 rounded-lg border border-[var(--border)] bg-[var(--bg)] p-3">
+        <h4 className="text-xs font-bold uppercase tracking-wide text-[var(--muted)]">
+          {beforeLabel}
+        </h4>
+        <pre className="mt-2 max-h-72 overflow-y-auto whitespace-pre-wrap break-words text-xs leading-relaxed text-[var(--fg)] sm:text-sm">
+          {beforeText}
+        </pre>
+      </section>
+      <section className="min-w-0 rounded-lg border border-[var(--warning)]/40 bg-[var(--bg)] p-3">
+        <h4 className="text-xs font-bold uppercase tracking-wide text-[var(--warning)]">
+          {afterLabel}
+        </h4>
+        <pre className="mt-2 max-h-72 overflow-y-auto whitespace-pre-wrap break-words text-xs leading-relaxed text-[var(--fg)] sm:text-sm">
+          {afterText}
+        </pre>
+      </section>
     </div>
   );
 }

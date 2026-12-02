@@ -19,6 +19,20 @@ export interface ApproveDispatchMessageInput {
   trackingMode: 'live' | 'manual';
 }
 
+export interface DispatchMessageReviewFilters {
+  query: string;
+  customerId?: string;
+  status:
+    | 'all'
+    | 'needs_review'
+    | 'pending_edit'
+    | 'dispatched'
+    | 'rejected'
+    | 'failed';
+  timeRange: 'all' | '24h' | '7d' | '30d';
+  page: number;
+}
+
 export type ResolveDispatchMessageEditInput =
   | {
       messageId: string;
@@ -54,8 +68,10 @@ export function processPendingMessages() {
   return processInstalledMessages();
 }
 
-export function listDispatchMessagesForReview() {
-  return listInstalledDispatchMessagesForReview();
+export function listDispatchMessagesForReview(
+  filters: DispatchMessageReviewFilters
+) {
+  return listInstalledDispatchMessagesForReview(filters);
 }
 
 export function approveDispatchMessage(
@@ -92,7 +108,9 @@ export async function processPendingMessages(): Promise<never> {
   throw new Error('The messages feature is not installed');
 }
 
-export async function listDispatchMessagesForReview(): Promise<never> {
+export async function listDispatchMessagesForReview(
+  _filters: DispatchMessageReviewFilters
+): Promise<never> {
   throw new Error('The messages feature is not installed');
 }
 

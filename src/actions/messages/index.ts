@@ -28,6 +28,25 @@ const approveDispatchMessageSchema = z
   })
   .strict();
 
+const listDispatchMessagesForReviewSchema = z
+  .object({
+    query: z.string().trim().max(120).default(''),
+    customerId: z.string().uuid().optional(),
+    status: z
+      .enum([
+        'all',
+        'needs_review',
+        'pending_edit',
+        'dispatched',
+        'rejected',
+        'failed',
+      ])
+      .default('all'),
+    timeRange: z.enum(['all', '24h', '7d', '30d']).default('all'),
+    page: z.number().int().min(1).max(100000).default(1),
+  })
+  .strict();
+
 const rejectDispatchMessageSchema = z
   .object({
     messageId: z.string().uuid(),
@@ -52,7 +71,9 @@ const resolveDispatchMessageEditSchema = z.discriminatedUnion('decision', [
     .strict(),
 ]);
 
-export async function listDispatchMessagesForReviewAction(): Promise<
+export async function listDispatchMessagesForReviewAction(
+  input: unknown = {},
+): Promise<
   ActionResult<Awaited<ReturnType<typeof listDispatchMessagesForReview>>>
 > {
   if (!messagesFeatureAvailable) {
@@ -62,11 +83,16 @@ export async function listDispatchMessagesForReviewAction(): Promise<
     });
   }
 
+  const parsed = listDispatchMessagesForReviewSchema.safeParse(input);
+  if (!parsed.success) {
+    return invalidActionInput(parsed.error, 'Invalid message review filters');
+  }
+
   try {
     await requireAuthenticatedUser();
     return {
       success: true,
-      data: await listDispatchMessagesForReview(),
+      data: await listDispatchMessagesForReview(parsed.data),
     };
   } catch (error) {
     return {
