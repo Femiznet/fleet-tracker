@@ -278,12 +278,13 @@ export async function handleIncomingMessage(
   return { status: 'processed' as const };
 }
 
-export async function processPendingMessages() {
+export async function processPendingMessages(limit = 500) {
   const pending = await db
     .select()
     .from(messages)
     .where(eq(messages.isProcessed, false))
-    .orderBy(asc(messages.createdAt));
+    .orderBy(asc(messages.createdAt))
+    .limit(limit);
 
   if (pending.length === 0) {
     return { ok: 0, needs_review: 0, failed: 0, ignored: 0 };
