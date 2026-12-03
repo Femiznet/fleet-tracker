@@ -38,6 +38,7 @@ export const skids = pgTable(
     isNew: boolean('is_new').default(false).notNull(),
   },
   (table) => [
+    index('skids_status_location_idx').on(table.status, table.currentLoc),
     index('skids_location_verification_status_status_idx').on(
       table.locationVerificationStatus,
       table.status,

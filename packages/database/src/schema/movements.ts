@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import {
   check,
+  index,
   pgTable,
   text,
   timestamp,
@@ -40,6 +41,12 @@ export const movements = pgTable(
     cancellationReason: text('cancellation_reason'),
   },
   (table) => [
+    index('movements_status_created_at_idx').on(table.status, table.createdAt),
+    index('movements_truck_status_idx').on(table.truckId, table.status),
+    index('movements_customer_created_at_idx').on(
+      table.customerId,
+      table.createdAt,
+    ),
     uniqueIndex('unq_active_movement_per_truck')
       .on(table.truckId)
       .where(sql`${table.status} = 'in_progress'`),

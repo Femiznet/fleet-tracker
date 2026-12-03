@@ -1,5 +1,6 @@
 import {
   boolean,
+  index,
   pgTable,
   text,
   timestamp,
@@ -28,6 +29,11 @@ export const trips = pgTable(
     gpsArrivedAt: timestamp('gps_arrived_at', { withTimezone: true }),
   },
   (table) => [
+    index('trips_movement_status_direction_idx').on(
+      table.movementId,
+      table.status,
+      table.direction,
+    ),
     uniqueIndex('unq_active_movement_direction')
       .on(table.movementId, table.direction)
       .where(sql`${table.status} != 'cancelled'`),

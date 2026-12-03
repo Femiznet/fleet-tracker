@@ -1,5 +1,6 @@
 import {
   boolean,
+  index,
   jsonb,
   pgTable,
   text,
@@ -18,18 +19,27 @@ import type {
 } from './message-types';
 import { messageTypeEnum } from './enums';
 
-export const messages = pgTable('messages', {
-  id: uuid('id').defaultRandom().primaryKey(),
-  externalId: text('external_id').notNull().unique(),
-  customerId: uuid('customer_id')
-    .references(() => customers.id)
-    .notNull(),
-  text: text('text').notNull(),
-  metadata: jsonb('metadata').$type<GreenApiSenderData>().notNull(),
-  type: messageTypeEnum('type').notNull(),
-  isProcessed: boolean('is_processed').default(false).notNull(),
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
-});
+export const messages = pgTable(
+  'messages',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    externalId: text('external_id').notNull().unique(),
+    customerId: uuid('customer_id')
+      .references(() => customers.id)
+      .notNull(),
+    text: text('text').notNull(),
+    metadata: jsonb('metadata').$type<GreenApiSenderData>().notNull(),
+    type: messageTypeEnum('type').notNull(),
+    isProcessed: boolean('is_processed').default(false).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+  },
+  (table) => [
+    index('messages_is_processed_created_at_idx').on(
+      table.isProcessed,
+      table.createdAt,
+    ),
+  ],
+);
 
 export const processedMessages = pgTable(
   'processed_messages',
