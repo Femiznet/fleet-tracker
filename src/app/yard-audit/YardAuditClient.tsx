@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, useTransition } from 'react';
+import { useEffect, useMemo, useState, useTransition } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -28,6 +28,17 @@ const STATUS_LABELS: Record<YardAuditSkid['status'], string> = {
   at_customer: 'At customer',
   maintenance: 'Maintenance',
 };
+const STATUS_TAG_CLASSES: Record<YardAuditSkid['status'], string> = {
+  available:
+    'border-emerald-700/40 bg-emerald-100 text-emerald-950 dark:border-emerald-300/40 dark:bg-emerald-950/60 dark:text-emerald-100',
+  in_transit:
+    'border-sky-700/40 bg-sky-100 text-sky-950 dark:border-sky-300/40 dark:bg-sky-950/60 dark:text-sky-100',
+  at_customer:
+    'border-amber-700/40 bg-amber-100 text-amber-950 dark:border-amber-300/40 dark:bg-amber-950/60 dark:text-amber-100',
+  maintenance:
+    'border-rose-700/40 bg-rose-100 text-rose-950 dark:border-rose-300/40 dark:bg-rose-950/60 dark:text-rose-100',
+};
+const PENDING_PAGE_SIZE = 5;
 
 function isConfirmedInPlant(skid: YardAuditSkid) {
   return (
@@ -44,6 +55,7 @@ export default function YardAuditClient({
 }) {
   const [skids, setSkids] = useState(initialSkids);
   const [query, setQuery] = useState('');
+  const [pendingPage, setPendingPage] = useState(1);
   const [resetMode, setResetMode] = useState<ResetMode | null>(null);
   const [isPending, startTransition] = useTransition();
   const showToast = useToastStore((state) => state.showToast);
@@ -66,6 +78,19 @@ export default function YardAuditClient({
       inTransit: matches.filter((skid) => skid.isInTransit),
     };
   }, [query, skids]);
+  const pendingPageCount = Math.max(
+    1,
+    Math.ceil(groups.pending.length / PENDING_PAGE_SIZE),
+  );
+  const currentPendingPage = Math.min(pendingPage, pendingPageCount);
+  const pendingPageSkids = groups.pending.slice(
+    (currentPendingPage - 1) * PENDING_PAGE_SIZE,
+    currentPendingPage * PENDING_PAGE_SIZE,
+  );
+
+  useEffect(() => {
+    if (pendingPage > pendingPageCount) setPendingPage(pendingPageCount);
+  }, [pendingPage, pendingPageCount]);
 
   const allNonTransit = skids.filter((skid) => !skid.isInTransit);
   const confirmedCount = allNonTransit.filter(isConfirmedInPlant).length;
@@ -218,7 +243,10 @@ export default function YardAuditClient({
           <span className="sr-only">Search by skid number or status</span>
           <input
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setPendingPage(1);
+            }}
             placeholder="Search by skid ID or status"
             className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[var(--muted)]"
           />
@@ -226,7 +254,10 @@ export default function YardAuditClient({
             <button
               type="button"
               aria-label="Clear search"
-              onClick={() => setQuery('')}
+              onClick={() => {
+                setQuery('');
+                setPendingPage(1);
+              }}
               className="grid size-8 shrink-0 place-items-center rounded-lg text-[var(--muted)] hover:bg-[var(--surface)]"
             >
               <X aria-hidden="true" size={16} />
@@ -246,8 +277,53 @@ export default function YardAuditClient({
             count={groups.pending.length}
             description="Confirm each skid only after you physically see it in the plant."
             emptyMessage="No pending skids match your search."
+            footer={
+              groups.pending.length > PENDING_PAGE_SIZE ? (
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <p
+                    aria-live="polite"
+                    className="text-xs font-medium text-[var(--muted)]"
+                  >
+                    Showing {(currentPendingPage - 1) * PENDING_PAGE_SIZE + 1}
+                    –
+                    {Math.min(
+                      currentPendingPage * PENDING_PAGE_SIZE,
+                      groups.pending.length,
+                    )}{' '}
+                    of {groups.pending.length}
+                  </p>
+                  <nav
+                    aria-label="Pending verification pages"
+                    className="flex items-center justify-between gap-2 sm:justify-end"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setPendingPage(currentPendingPage - 1)}
+                      disabled={currentPendingPage === 1}
+                      className="min-h-10 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Previous
+                    </button>
+                    <span
+                      aria-current="page"
+                      className="min-w-20 text-center text-xs font-semibold text-[var(--muted)]"
+                    >
+                      Page {currentPendingPage} of {pendingPageCount}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setPendingPage(currentPendingPage + 1)}
+                      disabled={currentPendingPage === pendingPageCount}
+                      className="min-h-10 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Next
+                    </button>
+                  </nav>
+                </div>
+              ) : null
+            }
           >
-            {groups.pending.map((skid) => (
+            {pendingPageSkids.map((skid) => (
               <SkidRow key={skid.id} skid={skid}>
                 <button
                   type="button"
@@ -279,7 +355,7 @@ export default function YardAuditClient({
             {groups.confirmed.map((skid) => (
               <SkidRow key={skid.id} skid={skid}>
                 <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-end">
-                  <span className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-emerald-500/10 px-3 text-sm font-bold text-emerald-800 dark:text-emerald-200">
+                  <span className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-emerald-700/40 bg-emerald-100 px-3 text-sm font-bold text-emerald-950 dark:border-emerald-300/40 dark:bg-emerald-950/60 dark:text-emerald-100">
                     <MapPin aria-hidden="true" size={15} />
                     In plant
                   </span>
@@ -305,7 +381,7 @@ export default function YardAuditClient({
           >
             {groups.inTransit.map((skid) => (
               <SkidRow key={skid.id} skid={skid}>
-                <span className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-sky-500/10 px-3 text-sm font-bold text-sky-800 dark:text-sky-200">
+                <span className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-sky-700/40 bg-sky-100 px-3 text-sm font-bold text-sky-950 dark:border-sky-300/40 dark:bg-sky-950/60 dark:text-sky-100">
                   <Truck aria-hidden="true" size={15} />
                   Movement tracked
                 </span>
@@ -332,12 +408,14 @@ function SkidSection({
   count,
   description,
   emptyMessage,
+  footer,
   children,
 }: {
   title: string;
   count: number;
   description: string;
   emptyMessage: string;
+  footer?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
@@ -345,7 +423,7 @@ function SkidSection({
       <header className="mb-3">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-lg font-bold tracking-tight">{title}</h2>
-          <span className="rounded-full bg-[var(--surface)] px-2.5 py-1 text-xs font-bold text-[var(--muted)]">
+          <span className="rounded-full border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1 text-sm font-bold text-[var(--fg)]">
             {count}
           </span>
         </div>
@@ -360,6 +438,11 @@ function SkidSection({
           </p>
         )}
       </div>
+      {footer ? (
+        <div className="mt-3 border-t border-[var(--border)] pt-3">
+          {footer}
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -375,8 +458,13 @@ function SkidRow({
     <article className="flex flex-col gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-4">
       <div className="min-w-0">
         <h3 className="break-all text-base font-bold">{skid.skidNum}</h3>
-        <p className="mt-1 text-xs font-medium text-[var(--muted)]">
-          Operational status: {STATUS_LABELS[skid.status]}
+        <p className="mt-1">
+          <span
+            className={`inline-flex min-h-7 items-center rounded-full border px-2.5 py-1 text-xs font-bold ${STATUS_TAG_CLASSES[skid.status]}`}
+          >
+            <span className="sr-only">Operational status: </span>
+            {STATUS_LABELS[skid.status]}
+          </span>
         </p>
       </div>
       <div className="flex w-full shrink-0 sm:w-auto">{children}</div>

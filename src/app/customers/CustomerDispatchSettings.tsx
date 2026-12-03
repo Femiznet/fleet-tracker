@@ -88,8 +88,8 @@ export function CustomerDispatchSettings({
   }
 
   return (
-    <div className="grid gap-4">
-      <section className="rounded-2xl border border-[var(--brand)]/25 bg-[var(--brand-soft)] p-4 text-sm">
+    <div className="grid min-w-0 grid-cols-1 gap-4">
+      <section className="order-2 min-w-0 rounded-2xl border border-[var(--brand)]/25 bg-[var(--brand-soft)] p-4 text-sm sm:order-1">
         <h2 className="font-bold">Automatic dispatch rules</h2>
         <p className="mt-1 text-[var(--muted)]">
           Only messages parsed without warnings or errors are auto-created.
@@ -103,7 +103,7 @@ export function CustomerDispatchSettings({
         ) : null}
       </section>
 
-      <section className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-sm sm:p-5">
+      <section className="order-3 min-w-0 rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-sm sm:order-2 sm:p-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-lg font-bold">Dispatch mode controls</h2>
@@ -159,11 +159,11 @@ export function CustomerDispatchSettings({
         ) : null}
       </section>
 
-      <section className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-sm sm:p-5">
+      <section className="order-1 min-w-0 rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-sm sm:order-3 sm:p-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold">Find a customer</h2>
-            <p className="mt-1 text-sm text-[var(--muted)]">
+            <p className="mt-1 hidden text-sm text-[var(--muted)] sm:block">
               Search by customer or geofence, then open a customer to change its
               mode.
             </p>
@@ -211,13 +211,13 @@ export function CustomerDispatchSettings({
             No customers match “{search}”.
           </p>
         ) : (
-          <ul className="mt-3 grid max-h-[55dvh] gap-2 overflow-y-auto sm:grid-cols-2">
+          <ul className="mt-3 grid min-w-0 grid-cols-1 gap-2 sm:max-h-[55dvh] sm:grid-cols-2 sm:overflow-y-auto">
             {filteredCustomers.map((customer) => (
               <li key={customer.id}>
                 <button
                   type="button"
                   onClick={() => setSelectedCustomerId(customer.id)}
-                  className="flex min-h-16 w-full items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-3 text-left transition hover:border-[var(--brand)]/50 hover:bg-[var(--surface)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                  className="grid min-h-16 w-full min-w-0 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-3 text-left transition hover:border-[var(--brand)]/50 hover:bg-[var(--surface)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-bold">

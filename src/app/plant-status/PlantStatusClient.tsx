@@ -1566,7 +1566,7 @@ export default function PlantStatusClient({
       <nav
         role="tablist"
         aria-label="Plant status workspace"
-        className="sticky top-0 z-20 grid grid-cols-3 gap-1 rounded-xl border border-[var(--border)] bg-[var(--card)] p-1 shadow-sm sm:static"
+        className="sticky top-[67px] z-20 grid grid-cols-3 gap-1 rounded-xl border border-[var(--border)] bg-[var(--card)] p-1 shadow-sm sm:static"
       >
         {(
           [
