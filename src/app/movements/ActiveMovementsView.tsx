@@ -37,6 +37,7 @@ import {
 import { ChangeDispatchDestination } from './ChangeDispatchDestination';
 
 const PAGE_SIZE = 25;
+const FLEET_DATA_REFRESH_INTERVAL_MS = 30_000;
 
 type ReturnableSkid = {
   id: string;
@@ -223,14 +224,15 @@ export function ActiveMovementsView({
   const [confirmCancelTripId, setConfirmCancelTripId] = useState<string | null>(
     null,
   );
-  const [confirmCancelMovementId, setConfirmCancelMovementId] = useState<
-    string | null
-  >(null);
-  const [cancelMovementReason, setCancelMovementReason] = useState('');
-  const [pendingAction, setPendingAction] = useState(false);
-  const [pendingTrackingMovementIds, setPendingTrackingMovementIds] = useState<
-    Set<string>
-  >(() => new Set());
+  const [cancelMovementDraft, setCancelMovementDraft] = useState<{
+    movementId: string;
+    reason: string;
+  } | null>(null);
+  const confirmCancelMovementId = cancelMovementDraft?.movementId ?? null;
+  const cancelMovementReason = cancelMovementDraft?.reason ?? '';
+  const [pendingMovementIds, setPendingMovementIds] = useState<Set<string>>(
+    () => new Set(),
+  );
   const notify = useToastStore((state) => state.showToast);
   const [returnTripTrucks, setReturnTripTrucks] = useState<ReturnTripTruck[]>(
     [],
@@ -240,6 +242,10 @@ export function ActiveMovementsView({
   const isMountedRef = useRef(false);
   const movementListPageRef = useRef({ offset, pageNumber });
   const initialMovementIdRef = useRef(initialMovementId);
+  const pendingMovementIdsRef = useRef(new Set<string>());
+  const pendingRefreshRequestedRef = useRef(false);
+  const optimisticMovementVersions = useRef(new Map<string, number>());
+  const movementViewVersion = useRef(0);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -297,6 +303,7 @@ export function ActiveMovementsView({
 
   function beginFilterChange() {
     requestVersion.current += 1;
+    movementViewVersion.current += 1;
     movementListPageRef.current = { offset: 0, pageNumber: 1 };
     setLoading(true);
     setError(null);
@@ -307,8 +314,7 @@ export function ActiveMovementsView({
     setExpandedMovementId(null);
     resetCompletionForm();
     setConfirmCancelTripId(null);
-    setConfirmCancelMovementId(null);
-    setCancelMovementReason('');
+    setCancelMovementDraft(null);
   }
 
   function matchesCurrentFilters(movement: MovementListItem) {
@@ -332,8 +338,15 @@ export function ActiveMovementsView({
     updatedMovement: MovementListItem | null,
   ) {
     requestVersion.current += 1;
-    const requestVersionAtStart = requestVersion.current;
+    const viewVersionAtStart = movementViewVersion.current;
     const previousItems = items;
+    const previousIndex = previousItems.findIndex(
+      (item) => item.id === movement.id,
+    );
+    const previousMovement = previousItems[previousIndex];
+    const version =
+      (optimisticMovementVersions.current.get(movement.id) ?? 0) + 1;
+    optimisticMovementVersions.current.set(movement.id, version);
     const updatedItems = previousItems.flatMap((item) => {
       if (item.id !== movement.id) return [item];
       return updatedMovement && matchesCurrentFilters(updatedMovement)
@@ -346,16 +359,39 @@ export function ActiveMovementsView({
     return {
       rollback: () => {
         if (
-          isMountedRef.current &&
-          requestVersion.current === requestVersionAtStart
+          !isMountedRef.current ||
+          movementViewVersion.current !== viewVersionAtStart ||
+          optimisticMovementVersions.current.get(movement.id) !== version
         ) {
-          setItems(previousItems);
+          return;
         }
+
+        setItems((currentItems) => {
+          const currentIndex = currentItems.findIndex(
+            (item) => item.id === movement.id,
+          );
+          if (!previousMovement) {
+            return currentItems.filter((item) => item.id !== movement.id);
+          }
+          if (currentIndex >= 0) {
+            return currentItems.map((item) =>
+              item.id === movement.id ? previousMovement : item,
+            );
+          }
+
+          const restoredItems = [...currentItems];
+          restoredItems.splice(
+            Math.min(previousIndex, restoredItems.length),
+            0,
+            previousMovement,
+          );
+          return restoredItems;
+        });
       },
       onSuccess: () => {
         if (
           !isMountedRef.current ||
-          requestVersion.current !== requestVersionAtStart
+          movementViewVersion.current !== viewVersionAtStart
         ) {
           return;
         }
@@ -396,15 +432,13 @@ export function ActiveMovementsView({
     successMessage: string,
     rollback: () => void,
     onSuccess: (data: T) => void | Promise<void>,
-    trackingMovementId?: string,
+    movementId: string,
   ) {
-    if (trackingMovementId) {
-      setPendingTrackingMovementIds((current) =>
-        new Set(current).add(trackingMovementId),
-      );
-    } else {
-      setPendingAction(true);
-    }
+    if (pendingMovementIdsRef.current.has(movementId)) return;
+    const nextPendingIds = new Set(pendingMovementIdsRef.current);
+    nextPendingIds.add(movementId);
+    pendingMovementIdsRef.current = nextPendingIds;
+    setPendingMovementIds(nextPendingIds);
 
     try {
       let result: ActionResult<T>;
@@ -413,12 +447,28 @@ export function ActiveMovementsView({
       } catch (caught) {
         rollback();
         notify('error', getErrorMessage(caught, 'Could not update movement.'));
+        pendingRefreshRequestedRef.current = false;
+        try {
+          await refreshVisibleMovements(true, true);
+        } catch (refreshError) {
+          setError(
+            getErrorMessage(refreshError, 'Could not refresh movements.'),
+          );
+        }
         return;
       }
 
       if (!result.success) {
         rollback();
         notify('error', result.error.error);
+        pendingRefreshRequestedRef.current = false;
+        try {
+          await refreshVisibleMovements(true, true);
+        } catch (refreshError) {
+          setError(
+            getErrorMessage(refreshError, 'Could not refresh movements.'),
+          );
+        }
         return;
       }
 
@@ -432,21 +482,38 @@ export function ActiveMovementsView({
           `Movement saved, but the view could not update: ${getErrorMessage(caught)}`,
         );
       }
+      pendingRefreshRequestedRef.current = false;
+      try {
+        await refreshVisibleMovements(true, true);
+      } catch (caught) {
+        notify(
+          'error',
+          `Movement saved, but the view could not update: ${getErrorMessage(caught)}`,
+        );
+      }
     } finally {
-      if (trackingMovementId) {
-        setPendingTrackingMovementIds((current) => {
-          const next = new Set(current);
-          next.delete(trackingMovementId);
-          return next;
+      const nextPendingIds = new Set(pendingMovementIdsRef.current);
+      nextPendingIds.delete(movementId);
+      pendingMovementIdsRef.current = nextPendingIds;
+      setPendingMovementIds(nextPendingIds);
+      if (nextPendingIds.size === 0 && pendingRefreshRequestedRef.current) {
+        pendingRefreshRequestedRef.current = false;
+        void refreshVisibleMovements().catch((caught: unknown) => {
+          if (isMountedRef.current) {
+            setError(getErrorMessage(caught, 'Could not refresh movements.'));
+          }
         });
-      } else {
-        setPendingAction(false);
       }
     }
   }
 
   const refreshVisibleMovements = useCallback(
-    async (refreshReturnTrips = true) => {
+    async (refreshReturnTrips = true, allowPendingMutation = false) => {
+      if (pendingMovementIdsRef.current.size > 0 && !allowPendingMutation) {
+        pendingRefreshRequestedRef.current = true;
+        return;
+      }
+
       const requestVersionAtStart = ++requestVersion.current;
       const movementId = initialMovementIdRef.current;
       const { offset: currentOffset } = movementListPageRef.current;
@@ -497,25 +564,38 @@ export function ActiveMovementsView({
   useEffect(() => {
     if (!hasHydrated) return;
 
-    return subscribeToFleetDataChanges(() => {
-      if (pendingAction || pendingTrackingMovementIds.size > 0) return;
+    function refreshWhenReady() {
+      if (document.visibilityState !== 'visible') return;
+      if (pendingMovementIdsRef.current.size > 0) {
+        pendingRefreshRequestedRef.current = true;
+        return;
+      }
       void refreshVisibleMovements().catch((caught: unknown) => {
         if (isMountedRef.current) {
           setError(getErrorMessage(caught, 'Could not refresh movements.'));
         }
       });
-    });
-  }, [
-    hasHydrated,
-    pendingAction,
-    pendingTrackingMovementIds,
-    refreshVisibleMovements,
-  ]);
+    }
+
+    const unsubscribe = subscribeToFleetDataChanges(refreshWhenReady);
+    const refreshInterval = window.setInterval(
+      refreshWhenReady,
+      FLEET_DATA_REFRESH_INTERVAL_MS,
+    );
+    window.addEventListener('focus', refreshWhenReady);
+
+    return () => {
+      unsubscribe();
+      window.clearInterval(refreshInterval);
+      window.removeEventListener('focus', refreshWhenReady);
+    };
+  }, [hasHydrated, refreshVisibleMovements]);
 
   function runManualDispatch(
     movement: MovementListItem,
     action: 'arrived_customer' | 'returning',
   ) {
+    if (pendingMovementIdsRef.current.has(movement.id)) return;
     const outboundTrip = getActiveTrip(movement, 'outbound');
     if (!outboundTrip) return;
 
@@ -577,10 +657,12 @@ export function ActiveMovementsView({
         }
         optimistic.onSuccess();
       },
+      movement.id,
     );
   }
 
   function runCancelTrip(movement: MovementListItem, tripId: string) {
+    if (pendingMovementIdsRef.current.has(movement.id)) return;
     const trip = movement.trips.find((item) => item.id === tripId);
     if (!trip) return;
 
@@ -607,14 +689,21 @@ export function ActiveMovementsView({
         : 'Trip to the plant canceled; movement remains active.',
       optimistic.rollback,
       () => {
-        setConfirmCancelTripId(null);
+        setConfirmCancelTripId((current) =>
+          current === trip.id ? null : current,
+        );
         optimistic.onSuccess();
       },
+      movement.id,
     );
   }
 
   function runCancelMovement(movement: MovementListItem) {
-    const reason = cancelMovementReason.trim();
+    if (pendingMovementIdsRef.current.has(movement.id)) return;
+    const reason =
+      cancelMovementDraft?.movementId === movement.id
+        ? cancelMovementDraft.reason.trim()
+        : '';
     if (!reason) return;
 
     const optimistic = applyOptimisticMovement(movement, null);
@@ -623,8 +712,9 @@ export function ActiveMovementsView({
       'Movement canceled.',
       optimistic.rollback,
       async () => {
-        setConfirmCancelMovementId(null);
-        setCancelMovementReason('');
+        setCancelMovementDraft((current) =>
+          current?.movementId === movement.id ? null : current,
+        );
         if (
           useMovementFormDraftStore.getState().completionForm.movementId ===
           movement.id
@@ -632,12 +722,13 @@ export function ActiveMovementsView({
           resetCompletionForm();
         }
         optimistic.onSuccess();
-        if (isMountedRef.current) await refreshReturnTripTrucks();
       },
+      movement.id,
     );
   }
 
   function runRestartTrip(movement: MovementListItem, tripId: string) {
+    if (pendingMovementIdsRef.current.has(movement.id)) return;
     const previousTrip = movement.trips.find((trip) => trip.id === tripId);
     if (!previousTrip) return;
 
@@ -662,12 +753,12 @@ export function ActiveMovementsView({
       'Trip restarted.',
       optimistic.rollback,
       optimistic.onSuccess,
+      movement.id,
     );
   }
 
   function openCompletionForm(movement: MovementListItem) {
-    setConfirmCancelMovementId(null);
-    setCancelMovementReason('');
+    setCancelMovementDraft(null);
     updateCompletionForm({
       movementId: movement.id,
       skidId: movement.skidIn?.id ?? '',
@@ -761,8 +852,7 @@ export function ActiveMovementsView({
       setExpandedMovementId(null);
       resetCompletionForm();
       setConfirmCancelTripId(null);
-      setConfirmCancelMovementId(null);
-      setCancelMovementReason('');
+      setCancelMovementDraft(null);
     }
 
     document.addEventListener('pointerdown', handleOutsidePointerDown);
@@ -802,6 +892,7 @@ export function ActiveMovementsView({
 
   function changePage(nextPageOffset: number, nextPageNumber: number) {
     requestVersion.current += 1;
+    movementViewVersion.current += 1;
     movementListPageRef.current = {
       offset: nextPageOffset,
       pageNumber: nextPageNumber,
@@ -815,8 +906,7 @@ export function ActiveMovementsView({
     setExpandedMovementId(null);
     resetCompletionForm();
     setConfirmCancelTripId(null);
-    setConfirmCancelMovementId(null);
-    setCancelMovementReason('');
+    setCancelMovementDraft(null);
   }
 
   const hasFilters =
@@ -1229,8 +1319,7 @@ export function ActiveMovementsView({
                               setExpandedMovementId(null);
                               resetCompletionForm();
                               setConfirmCancelTripId(null);
-                              setConfirmCancelMovementId(null);
-                              setCancelMovementReason('');
+                              setCancelMovementDraft(null);
                             } else {
                               setExpandedMovementId(movement.id);
                             }
@@ -1323,11 +1412,13 @@ export function ActiveMovementsView({
                             aria-checked={movement.trackingMode === 'live'}
                             aria-label={`Live tracking ${movement.trackingMode === 'live' ? 'on' : 'off'}. Switch to ${movement.trackingMode === 'live' ? 'manual' : 'live'} tracking.`}
                             title={`Switch to ${movement.trackingMode === 'live' ? 'manual' : 'live'} tracking`}
-                            disabled={
-                              pendingAction ||
-                              pendingTrackingMovementIds.has(movement.id)
-                            }
+                            disabled={pendingMovementIds.has(movement.id)}
                             onClick={() => {
+                              if (
+                                pendingMovementIdsRef.current.has(movement.id)
+                              ) {
+                                return;
+                              }
                               const nextMode =
                                 movement.trackingMode === 'live'
                                   ? 'manual'
@@ -1352,12 +1443,6 @@ export function ActiveMovementsView({
                                     resetCompletionForm();
                                   }
                                   optimistic.onSuccess();
-                                  if (
-                                    isMountedRef.current &&
-                                    nextMode === 'live'
-                                  ) {
-                                    await refreshVisibleMovements(false);
-                                  }
                                 },
                                 movement.id,
                               );
@@ -1517,7 +1602,9 @@ export function ActiveMovementsView({
                                           </span>
                                           <button
                                             type="button"
-                                            disabled={pendingAction}
+                                            disabled={pendingMovementIds.has(
+                                              movement.id,
+                                            )}
                                             onClick={() =>
                                               runCancelTrip(movement, trip.id)
                                             }
@@ -1532,15 +1619,15 @@ export function ActiveMovementsView({
                                             }
                                             className="min-h-9 cursor-pointer rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 py-1.5 text-xs font-medium transition-all hover:bg-[var(--bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed disabled:opacity-60"
                                           >
-                                            {pendingAction
-                                              ? 'Close'
-                                              : 'Keep trip'}
+                                            Keep trip
                                           </button>
                                         </div>
                                       ) : (
                                         <button
                                           type="button"
-                                          disabled={pendingAction}
+                                          disabled={pendingMovementIds.has(
+                                            movement.id,
+                                          )}
                                           onClick={() =>
                                             setConfirmCancelTripId(trip.id)
                                           }
@@ -1577,7 +1664,7 @@ export function ActiveMovementsView({
                               outboundTrip?.status === 'in_transit' && (
                                 <button
                                   type="button"
-                                  disabled={pendingAction}
+                                  disabled={pendingMovementIds.has(movement.id)}
                                   onClick={() =>
                                     runManualDispatch(
                                       movement,
@@ -1596,7 +1683,7 @@ export function ActiveMovementsView({
                               !inboundTrip && (
                                 <button
                                   type="button"
-                                  disabled={pendingAction}
+                                  disabled={pendingMovementIds.has(movement.id)}
                                   onClick={() => {
                                     if (cancelledInboundTrip) {
                                       runRestartTrip(
@@ -1618,7 +1705,7 @@ export function ActiveMovementsView({
                               !inboundTrip && (
                                 <button
                                   type="button"
-                                  disabled={pendingAction}
+                                  disabled={pendingMovementIds.has(movement.id)}
                                   onClick={() =>
                                     runRestartTrip(
                                       movement,
@@ -1636,7 +1723,7 @@ export function ActiveMovementsView({
                               <button
                                 type="button"
                                 disabled={
-                                  pendingAction ||
+                                  pendingMovementIds.has(movement.id) ||
                                   completionMovementId === movement.id ||
                                   !canFinishMovement
                                 }
@@ -1653,11 +1740,13 @@ export function ActiveMovementsView({
                             {confirmCancelMovementId !== movement.id && (
                               <button
                                 type="button"
-                                disabled={pendingAction}
+                                disabled={pendingMovementIds.has(movement.id)}
                                 onClick={() => {
                                   resetCompletionForm();
-                                  setConfirmCancelMovementId(movement.id);
-                                  setCancelMovementReason('');
+                                  setCancelMovementDraft({
+                                    movementId: movement.id,
+                                    reason: '',
+                                  });
                                 }}
                                 className="min-h-10 cursor-pointer rounded-lg border border-[var(--destructive)]/40 px-4 py-2 text-sm font-medium text-[var(--destructive)] transition-all hover:bg-[var(--destructive)]/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
                               >
@@ -1689,11 +1778,14 @@ export function ActiveMovementsView({
                                     type="text"
                                     maxLength={500}
                                     value={cancelMovementReason}
-                                    onChange={(event) =>
-                                      setCancelMovementReason(
-                                        event.target.value,
-                                      )
-                                    }
+                                    onChange={(event) => {
+                                      const reason = event.target.value;
+                                      setCancelMovementDraft((current) =>
+                                        current?.movementId === movement.id
+                                          ? { ...current, reason }
+                                          : current,
+                                      );
+                                    }}
                                     placeholder="Enter a reason"
                                     className="min-h-10 w-full rounded-lg border border-[var(--border)] bg-[var(--input-bg)] px-3 pr-10 text-sm font-normal text-[var(--fg)] placeholder:text-[var(--muted)]"
                                   />
@@ -1702,7 +1794,11 @@ export function ActiveMovementsView({
                                       label="Clear cancellation reason"
                                       className="right-1 top-1/2 -translate-y-1/2"
                                       onClick={() =>
-                                        setCancelMovementReason('')
+                                        setCancelMovementDraft((current) =>
+                                          current?.movementId === movement.id
+                                            ? { ...current, reason: '' }
+                                            : current,
+                                        )
                                       }
                                     />
                                   )}
@@ -1712,7 +1808,7 @@ export function ActiveMovementsView({
                                 <button
                                   type="button"
                                   disabled={
-                                    pendingAction ||
+                                    pendingMovementIds.has(movement.id) ||
                                     !cancelMovementReason.trim()
                                   }
                                   onClick={() => runCancelMovement(movement)}
@@ -1723,12 +1819,15 @@ export function ActiveMovementsView({
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    setConfirmCancelMovementId(null);
-                                    setCancelMovementReason('');
+                                    setCancelMovementDraft((current) =>
+                                      current?.movementId === movement.id
+                                        ? null
+                                        : current,
+                                    );
                                   }}
                                   className="min-h-9 cursor-pointer rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 py-1.5 text-sm font-medium transition-all hover:bg-[var(--bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed disabled:opacity-60"
                                 >
-                                  {pendingAction ? 'Close' : 'Keep movement'}
+                                  Keep movement
                                 </button>
                               </div>
                             </div>
@@ -1771,6 +1870,11 @@ export function ActiveMovementsView({
                               className="mt-4 grid gap-3 rounded-lg bg-[var(--bg)] p-4 sm:max-w-xl"
                               onSubmit={(event) => {
                                 event.preventDefault();
+                                if (
+                                  pendingMovementIdsRef.current.has(movement.id)
+                                ) {
+                                  return;
+                                }
                                 if (completionSkidId && !completionSkidState) {
                                   notify(
                                     'error',
@@ -1820,6 +1924,7 @@ export function ActiveMovementsView({
                                     }
                                     await optimistic.onSuccess();
                                   },
+                                  movement.id,
                                 );
                               }}
                             >
@@ -2106,7 +2211,7 @@ export function ActiveMovementsView({
                               <div className="flex flex-wrap gap-2">
                                 <button
                                   type="submit"
-                                  disabled={pendingAction}
+                                  disabled={pendingMovementIds.has(movement.id)}
                                   className="min-h-10 cursor-pointer rounded-lg bg-[var(--brand)] px-4 py-2 text-sm font-medium text-white transition-all hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
                                 >
                                   Finish movement
@@ -2116,9 +2221,7 @@ export function ActiveMovementsView({
                                   onClick={resetCompletionForm}
                                   className="min-h-10 cursor-pointer rounded-lg border border-[var(--border)] bg-[var(--card)] px-4 py-2 text-sm font-medium transition-all hover:bg-[var(--bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed disabled:opacity-60"
                                 >
-                                  {pendingAction
-                                    ? 'Close'
-                                    : 'Keep movement active'}
+                                  Keep movement active
                                 </button>
                               </div>
                             </form>

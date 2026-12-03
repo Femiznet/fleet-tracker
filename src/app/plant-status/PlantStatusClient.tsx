@@ -84,6 +84,7 @@ type SkidDraft = {
   maintenanceNote: string;
   plantStatusPriority: 'washing' | 'maintenance';
 };
+const FLEET_DATA_REFRESH_INTERVAL_MS = 30_000;
 
 function compressorEntries(values?: Record<string, string>): CompressorEntry[] {
   return Array.from({ length: 10 }, (_, index) => {
@@ -454,7 +455,9 @@ export default function PlantStatusClient({
 
   const [lastCustomerName, setLastCustomerName] = useState<string | null>(null);
   const [addingCustomerSkid, setAddingCustomerSkid] = useState(false);
-  const [customerActionId, setCustomerActionId] = useState<string | null>(null);
+  const [customerActionIds, setCustomerActionIds] = useState<Set<string>>(
+    () => new Set(),
+  );
 
   const customerNumberRef = useRef<HTMLInputElement>(null);
   const assetPanelRef = useRef<HTMLElement>(null);
@@ -462,6 +465,8 @@ export default function PlantStatusClient({
   const assetEditorDialogRef = useRef<HTMLDialogElement>(null);
   const assetSelectionVersion = useRef(0);
   const pendingAssetScrollId = useRef<string | null>(null);
+  const dashboardRequestVersion = useRef(0);
+  const customerActionIdsRef = useRef(new Set<string>());
   const compressorDetailsRef = useRef<HTMLDetailsElement>(null);
   const extraFieldsDetailsRef = useRef<HTMLDetailsElement>(null);
   const previewDetailsRef = useRef<HTMLDetailsElement>(null);
@@ -553,6 +558,7 @@ export default function PlantStatusClient({
 
   const refreshDashboard = useCallback(
     async (preserveReportDraft = false) => {
+      const requestVersion = ++dashboardRequestVersion.current;
       setRefreshing(true);
       try {
         const [dashboardResult, dispatchResult] = await Promise.all([
@@ -560,6 +566,7 @@ export default function PlantStatusClient({
           listDispatchSkidsAction(),
         ]);
 
+        if (dashboardRequestVersion.current !== requestVersion) return false;
         if (!dashboardResult.success) {
           setErrorMessage(dashboardResult.error.error);
           return false;
@@ -601,6 +608,7 @@ export default function PlantStatusClient({
         setErrorMessage(null);
         return true;
       } catch (error) {
+        if (dashboardRequestVersion.current !== requestVersion) return false;
         setErrorMessage(
           error instanceof Error
             ? error.message
@@ -608,7 +616,9 @@ export default function PlantStatusClient({
         );
         return false;
       } finally {
-        setRefreshing(false);
+        if (dashboardRequestVersion.current === requestVersion) {
+          setRefreshing(false);
+        }
       }
     },
     [setErrorMessage],
@@ -624,28 +634,47 @@ export default function PlantStatusClient({
       void refreshDashboard();
     }
     function refreshAfterFleetDataChange() {
-      if (savingAsset || addingCustomerSkid || customerActionId !== null) {
+      if (
+        savingAsset ||
+        addingCustomerSkid ||
+        customerActionIdsRef.current.size > 0
+      ) {
         return;
       }
       refreshWhenVisible();
     }
+    const refreshInterval = window.setInterval(() => {
+      if (
+        document.visibilityState === 'visible' &&
+        !savingAsset &&
+        !addingCustomerSkid &&
+        customerActionIdsRef.current.size === 0
+      ) {
+        refreshWhenVisible();
+      }
+    }, FLEET_DATA_REFRESH_INTERVAL_MS);
 
     window.addEventListener('focus', refreshWhenVisible);
     document.addEventListener('visibilitychange', refreshWhenVisible);
     const unsubscribeFromDataChanges = subscribeToFleetDataChanges(
       refreshAfterFleetDataChange,
     );
-    const initialRefreshId = window.setTimeout(() => {
-      void refreshDashboard(true);
-    }, 0);
 
     return () => {
-      window.clearTimeout(initialRefreshId);
+      window.clearInterval(refreshInterval);
       window.removeEventListener('focus', refreshWhenVisible);
       document.removeEventListener('visibilitychange', refreshWhenVisible);
       unsubscribeFromDataChanges();
     };
-  }, [addingCustomerSkid, customerActionId, refreshDashboard, savingAsset]);
+  }, [addingCustomerSkid, refreshDashboard, savingAsset]);
+
+  useEffect(() => {
+    const initialRefreshId = window.setTimeout(() => {
+      void refreshDashboard(true);
+    }, 0);
+
+    return () => window.clearTimeout(initialRefreshId);
+  }, [refreshDashboard]);
 
   useEffect(() => {
     const number = customerSkidNum.trim();
@@ -1183,7 +1212,7 @@ export default function PlantStatusClient({
   }
 
   async function updateCustomerState(id: string, state: CustomerSkidState) {
-    setCustomerActionId(id);
+    if (!beginCustomerAction(id)) return;
     setErrorMessage(null);
     try {
       const result = await updateCustomerSkidLoadingAction(id, { state });
@@ -1201,7 +1230,7 @@ export default function PlantStatusClient({
           : 'Could not update the customer skid status.',
       );
     } finally {
-      setCustomerActionId(null);
+      endCustomerAction(id);
     }
   }
 
@@ -1217,7 +1246,7 @@ export default function PlantStatusClient({
     if (!window.confirm(`Remove customer skid ${skidNum} from this report?`)) {
       return;
     }
-    setCustomerActionId(id);
+    if (!beginCustomerAction(id)) return;
     setErrorMessage(null);
     try {
       const result = await deleteCustomerSkidLoadingAction(id);
@@ -1235,7 +1264,7 @@ export default function PlantStatusClient({
           : 'Could not remove the customer skid.',
       );
     } finally {
-      setCustomerActionId(null);
+      endCustomerAction(id);
     }
   }
 
@@ -1247,7 +1276,7 @@ export default function PlantStatusClient({
     ) {
       return;
     }
-    setCustomerActionId(id);
+    if (!beginCustomerAction(id)) return;
     setErrorMessage(null);
     try {
       const result = await dispatchCustomerSkidLoadingAction(id);
@@ -1267,8 +1296,25 @@ export default function PlantStatusClient({
           : 'Could not dispatch the customer skid.',
       );
     } finally {
-      setCustomerActionId(null);
+      endCustomerAction(id);
     }
+  }
+
+  function beginCustomerAction(id: string) {
+    if (customerActionIdsRef.current.has(id)) return false;
+
+    const next = new Set(customerActionIdsRef.current);
+    next.add(id);
+    customerActionIdsRef.current = next;
+    setCustomerActionIds(next);
+    return true;
+  }
+
+  function endCustomerAction(id: string) {
+    const next = new Set(customerActionIdsRef.current);
+    next.delete(id);
+    customerActionIdsRef.current = next;
+    setCustomerActionIds(next);
   }
 
   function updateSkidDraft<K extends keyof SkidDraft>(
@@ -2748,7 +2794,7 @@ export default function PlantStatusClient({
                             <select
                               className={`${readInputClass()} min-h-9 py-1.5 text-xs`}
                               value={loading.state}
-                              disabled={customerActionId === loading.id}
+                              disabled={customerActionIds.has(loading.id)}
                               onChange={(event) => {
                                 if (isCustomerSkidState(event.target.value)) {
                                   void updateCustomerState(
@@ -2774,7 +2820,7 @@ export default function PlantStatusClient({
                                     loading.skidNum,
                                   )
                                 }
-                                disabled={customerActionId === loading.id}
+                                disabled={customerActionIds.has(loading.id)}
                                 className="min-h-8 rounded-lg bg-emerald-700 px-2.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
                               >
                                 Dispatch &amp; record history
@@ -2789,7 +2835,7 @@ export default function PlantStatusClient({
                                     loading.state,
                                   )
                                 }
-                                disabled={customerActionId === loading.id}
+                                disabled={customerActionIds.has(loading.id)}
                                 className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-[var(--critical)]/30 px-2.5 text-xs font-semibold text-[var(--critical)] hover:bg-[var(--critical)]/5 disabled:opacity-50"
                               >
                                 <Trash2 aria-hidden="true" size={13} />

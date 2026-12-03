@@ -21,6 +21,7 @@ import type {
 } from '@fleet/movements';
 
 const RESULTS_PER_PAGE = 10;
+const FLEET_DATA_REFRESH_INTERVAL_MS = 30_000;
 
 const categoryFilters: {
   value: MovementLocationCategoryFilter;
@@ -84,14 +85,24 @@ export function FleetTrackingView() {
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [isPending, startTransition] = useTransition();
 
-  useEffect(
-    () =>
-      subscribeToFleetDataChanges(() => {
-        setResults(null);
-        setRefreshVersion((version) => version + 1);
-      }),
-    [],
-  );
+  useEffect(() => {
+    function refreshWhenVisible() {
+      if (document.visibilityState !== 'visible') return;
+      setError(null);
+      setRefreshVersion((version) => version + 1);
+    }
+
+    const unsubscribe = subscribeToFleetDataChanges(refreshWhenVisible);
+    const refreshInterval = window.setInterval(
+      refreshWhenVisible,
+      FLEET_DATA_REFRESH_INTERVAL_MS,
+    );
+
+    return () => {
+      unsubscribe();
+      window.clearInterval(refreshInterval);
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;

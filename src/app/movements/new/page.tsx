@@ -25,6 +25,7 @@ const MOVEMENT_TYPES = [
   { value: 'others', label: 'Other' },
   { value: 'pickup', label: 'Return to plant' },
 ] satisfies readonly { value: NewMovementType; label: string }[];
+const FLEET_DATA_REFRESH_INTERVAL_MS = 30_000;
 
 export default function NewMovementPage() {
   return (
@@ -217,13 +218,25 @@ function NewMovementPageContent() {
     };
   }, [hasHydrated, type.value, loadRetryCount]);
 
-  useEffect(
-    () =>
-      subscribeToFleetDataChanges(() => {
-        setLoadRetryCount((count) => count + 1);
-      }),
-    [],
-  );
+  useEffect(() => {
+    function refreshWhenReady() {
+      if (document.visibilityState !== 'visible') return;
+      setLoadRetryCount((count) => count + 1);
+    }
+
+    const unsubscribe = subscribeToFleetDataChanges(refreshWhenReady);
+    const refreshInterval = window.setInterval(
+      refreshWhenReady,
+      FLEET_DATA_REFRESH_INTERVAL_MS,
+    );
+    window.addEventListener('focus', refreshWhenReady);
+
+    return () => {
+      unsubscribe();
+      window.clearInterval(refreshInterval);
+      window.removeEventListener('focus', refreshWhenReady);
+    };
+  }, []);
 
   return (
     <main className="px-3 py-3 text-[var(--fg)] sm:px-6 sm:py-6">

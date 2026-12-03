@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState, useTransition } from 'react';
+import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -39,6 +39,7 @@ const STATUS_TAG_CLASSES: Record<YardAuditSkid['status'], string> = {
     'border-rose-700/40 bg-rose-100 text-rose-950 dark:border-rose-300/40 dark:bg-rose-950/60 dark:text-rose-100',
 };
 const PENDING_PAGE_SIZE = 5;
+const CONFIRMED_ROW_VISIBLE_MS = 30_000;
 
 function isConfirmedInPlant(skid: YardAuditSkid) {
   return (
@@ -61,7 +62,22 @@ export default function YardAuditClient({
   const [pendingSkidIds, setPendingSkidIds] = useState<Set<string>>(
     () => new Set(),
   );
+  const pendingSkidIdsRef = useRef(new Set<string>());
+  const [autoHiddenConfirmedSkidIds, setAutoHiddenConfirmedSkidIds] = useState(
+    () => new Set<string>(),
+  );
+  const confirmedRowTimersRef = useRef(
+    new Map<string, ReturnType<typeof setTimeout>>(),
+  );
   const showToast = useToastStore((state) => state.showToast);
+
+  useEffect(
+    () => () => {
+      confirmedRowTimersRef.current.forEach(clearTimeout);
+      confirmedRowTimersRef.current.clear();
+    },
+    [],
+  );
 
   const groups = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
@@ -74,13 +90,16 @@ export default function YardAuditClient({
     });
 
     return {
-      confirmed: matches.filter(isConfirmedInPlant),
+      confirmed: matches.filter(
+        (skid) =>
+          isConfirmedInPlant(skid) && !autoHiddenConfirmedSkidIds.has(skid.id),
+      ),
       pending: matches.filter(
         (skid) => !skid.isInTransit && !isConfirmedInPlant(skid),
       ),
       inTransit: matches.filter((skid) => skid.isInTransit),
     };
-  }, [query, skids]);
+  }, [autoHiddenConfirmedSkidIds, query, skids]);
   const pendingPageCount = Math.max(
     1,
     Math.ceil(groups.pending.length / PENDING_PAGE_SIZE),
@@ -91,10 +110,6 @@ export default function YardAuditClient({
     currentPendingPage * PENDING_PAGE_SIZE,
   );
 
-  useEffect(() => {
-    if (pendingPage > pendingPageCount) setPendingPage(pendingPageCount);
-  }, [pendingPage, pendingPageCount]);
-
   const allNonTransit = skids.filter((skid) => !skid.isInTransit);
   const confirmedCount = allNonTransit.filter(isConfirmedInPlant).length;
   const progress =
@@ -102,39 +117,48 @@ export default function YardAuditClient({
       ? 0
       : Math.round((confirmedCount / allNonTransit.length) * 100);
 
+  function clearConfirmedRowTimer(skidId: string) {
+    const timer = confirmedRowTimersRef.current.get(skidId);
+    if (timer !== undefined) clearTimeout(timer);
+    confirmedRowTimersRef.current.delete(skidId);
+  }
+
+  function clearConfirmedRowTimers() {
+    confirmedRowTimersRef.current.forEach(clearTimeout);
+    confirmedRowTimersRef.current.clear();
+  }
+
   function applyReset() {
     if (!resetMode) return;
     const mode = resetMode;
-    const previousSkids = skids;
-
-    setSkids((current) =>
-      current.map((skid) => ({
-        ...skid,
-        locationVerificationStatus: 'pending',
-        currentLoc:
-          mode === 'force' && skid.isInTransit ? skid.currentLoc : 'pending',
-      })),
-    );
     setResetMode(null);
 
     startTransition(async () => {
-      const result = await resetYardAuditLocationsAction({
-        force: mode === 'force',
-      });
+      try {
+        const result = await resetYardAuditLocationsAction({
+          force: mode === 'force',
+        });
 
-      if (!result.success) {
-        setSkids(previousSkids);
-        showToast('error', result.error.error);
-        return;
+        if (!result.success) {
+          showToast('error', result.error.error);
+          return;
+        }
+
+        clearConfirmedRowTimers();
+        setAutoHiddenConfirmedSkidIds(new Set());
+        setSkids(result.data);
+        showToast(
+          'success',
+          mode === 'force'
+            ? 'All skid locations reset; active transit locations were preserved.'
+            : 'Non-transit skid locations reset to Pending.',
+        );
+      } catch (error) {
+        showToast(
+          'error',
+          error instanceof Error ? error.message : 'Failed to reset locations.',
+        );
       }
-
-      setSkids(result.data);
-      showToast(
-        'success',
-        mode === 'force'
-          ? 'All skid locations reset; active transit locations were preserved.'
-          : 'Non-transit skid locations reset to Pending.',
-      );
     });
   }
 
@@ -142,20 +166,11 @@ export default function YardAuditClient({
     skid: YardAuditSkid,
     location: 'pending' | 'in_plant',
   ) {
-    if (isPending || pendingSkidIds.has(skid.id)) return;
+    if (isPending || pendingSkidIdsRef.current.has(skid.id)) return;
 
-    setPendingSkidIds((current) => new Set(current).add(skid.id));
-    setSkids((current) =>
-      current.map((item) =>
-        item.id === skid.id
-          ? {
-              ...item,
-              currentLoc: location === 'in_plant' ? 'GASTECH PLANT' : 'pending',
-              locationVerificationStatus: location,
-            }
-          : item,
-      ),
-    );
+    const nextPendingIds = new Set(pendingSkidIdsRef.current).add(skid.id);
+    pendingSkidIdsRef.current = nextPendingIds;
+    setPendingSkidIds(nextPendingIds);
 
     try {
       const result = await updateYardAuditLocationAction({
@@ -164,14 +179,33 @@ export default function YardAuditClient({
       });
 
       if (!result.success) {
-        setSkids((current) =>
-          current.map((item) => (item.id === skid.id ? skid : item)),
-        );
         showToast('error', result.error.error);
         return;
       }
 
-      setSkids(result.data);
+      const updatedSkid = result.data.find((item) => item.id === skid.id);
+      if (!updatedSkid) {
+        throw new Error('The updated skid was missing from the yard audit.');
+      }
+      setSkids((current) =>
+        current.map((item) => (item.id === skid.id ? updatedSkid : item)),
+      );
+      clearConfirmedRowTimer(skid.id);
+      setAutoHiddenConfirmedSkidIds((current) => {
+        if (!current.has(skid.id)) return current;
+        const next = new Set(current);
+        next.delete(skid.id);
+        return next;
+      });
+      if (location === 'in_plant') {
+        const timer = setTimeout(() => {
+          confirmedRowTimersRef.current.delete(skid.id);
+          setAutoHiddenConfirmedSkidIds((current) =>
+            new Set(current).add(skid.id),
+          );
+        }, CONFIRMED_ROW_VISIBLE_MS);
+        confirmedRowTimersRef.current.set(skid.id, timer);
+      }
       showToast(
         'success',
         location === 'in_plant'
@@ -179,9 +213,6 @@ export default function YardAuditClient({
           : `${skid.skidNum} returned to Pending.`,
       );
     } catch (error) {
-      setSkids((current) =>
-        current.map((item) => (item.id === skid.id ? skid : item)),
-      );
       showToast(
         'error',
         error instanceof Error
@@ -189,11 +220,10 @@ export default function YardAuditClient({
           : 'Failed to update skid location.',
       );
     } finally {
-      setPendingSkidIds((current) => {
-        const next = new Set(current);
-        next.delete(skid.id);
-        return next;
-      });
+      const nextPendingIds = new Set(pendingSkidIdsRef.current);
+      nextPendingIds.delete(skid.id);
+      pendingSkidIdsRef.current = nextPendingIds;
+      setPendingSkidIds(nextPendingIds);
     }
   }
 

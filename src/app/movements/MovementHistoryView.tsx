@@ -23,6 +23,7 @@ import {
 import { subscribeToFleetDataChanges } from '@/lib/fleet-data-events';
 
 const PAGE_SIZE = 25;
+const FLEET_DATA_REFRESH_INTERVAL_MS = 30_000;
 
 const movementTypeOptions: {
   value: MovementTypeFilter;
@@ -187,11 +188,25 @@ export function MovementHistoryView() {
   useEffect(() => {
     if (!hasHydrated || invalidDateRange) return;
 
-    return subscribeToFleetDataChanges(() => {
+    function refreshWhenReady() {
+      if (document.visibilityState !== 'visible') return;
       setLoading(true);
       setError(null);
       setRetryCount((count) => count + 1);
-    });
+    }
+
+    const unsubscribe = subscribeToFleetDataChanges(refreshWhenReady);
+    const refreshInterval = window.setInterval(
+      refreshWhenReady,
+      FLEET_DATA_REFRESH_INTERVAL_MS,
+    );
+    window.addEventListener('focus', refreshWhenReady);
+
+    return () => {
+      unsubscribe();
+      window.clearInterval(refreshInterval);
+      window.removeEventListener('focus', refreshWhenReady);
+    };
   }, [hasHydrated, invalidDateRange]);
 
   useEffect(() => {
