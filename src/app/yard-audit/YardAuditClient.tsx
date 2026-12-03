@@ -79,6 +79,26 @@ export default function YardAuditClient({
     [],
   );
 
+  useEffect(() => {
+    skids.forEach((skid) => {
+      if (
+        !isConfirmedInPlant(skid) ||
+        autoHiddenConfirmedSkidIds.has(skid.id) ||
+        confirmedRowTimersRef.current.has(skid.id)
+      ) {
+        return;
+      }
+
+      const timer = setTimeout(() => {
+        confirmedRowTimersRef.current.delete(skid.id);
+        setAutoHiddenConfirmedSkidIds((current) =>
+          new Set(current).add(skid.id),
+        );
+      }, CONFIRMED_ROW_VISIBLE_MS);
+      confirmedRowTimersRef.current.set(skid.id, timer);
+    });
+  }, [autoHiddenConfirmedSkidIds, skids]);
+
   const groups = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
     const matches = skids.filter((skid) => {
@@ -197,15 +217,6 @@ export default function YardAuditClient({
         next.delete(skid.id);
         return next;
       });
-      if (location === 'in_plant') {
-        const timer = setTimeout(() => {
-          confirmedRowTimersRef.current.delete(skid.id);
-          setAutoHiddenConfirmedSkidIds((current) =>
-            new Set(current).add(skid.id),
-          );
-        }, CONFIRMED_ROW_VISIBLE_MS);
-        confirmedRowTimersRef.current.set(skid.id, timer);
-      }
       showToast(
         'success',
         location === 'in_plant'
