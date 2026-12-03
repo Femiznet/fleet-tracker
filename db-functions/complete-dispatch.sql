@@ -17,6 +17,7 @@ DECLARE
   v_skid_in_id UUID;
   v_skid_in_status skid_status;
   v_skid_in_loc VARCHAR;
+  v_skid_in_location_verification skid_location_verification_status;
   v_inbound_origin VARCHAR;
   v_final_note TEXT;
   v_inbound_status trip_status;
@@ -218,8 +219,8 @@ BEGIN
 
   -- 5. Validate skid_id_in against the location where the return trip began.
   IF v_skid_in_id IS NOT NULL THEN
-    SELECT status, current_loc
-    INTO v_skid_in_status, v_skid_in_loc
+    SELECT status, current_loc, location_verification_status
+    INTO v_skid_in_status, v_skid_in_loc, v_skid_in_location_verification
     FROM skids
     WHERE id = v_skid_in_id
     FOR UPDATE;
@@ -233,6 +234,10 @@ BEGIN
         AND NOT (
           v_skid_in_status = 'in_transit'
           AND v_skid_in_id = v_movement.skid_id_out
+        )
+        AND NOT (
+          v_skid_in_location_verification = 'in_plant'
+          AND UPPER(TRIM(v_skid_in_loc)) = 'GASTECH PLANT'
         )
       THEN
         RAISE EXCEPTION 'Returned skid must be at a customer site (Current status: %, Location: %)', v_skid_in_status, v_skid_in_loc;
@@ -250,6 +255,10 @@ BEGIN
 
     IF (v_movement.type = 'dispatch' OR v_skid_in_status = 'at_customer')
       AND UPPER(TRIM(v_skid_in_loc)) IS DISTINCT FROM UPPER(TRIM(v_inbound_origin))
+      AND NOT (
+        v_skid_in_location_verification = 'in_plant'
+        AND UPPER(TRIM(v_skid_in_loc)) = 'GASTECH PLANT'
+      )
     THEN
       RAISE EXCEPTION 'Returned skid is recorded at %, but the truck returned from %', v_skid_in_loc, v_inbound_origin;
     END IF;
@@ -261,18 +270,21 @@ BEGIN
     IF v_skid_in_id IS NOT NULL AND v_skid_in_id = v_movement.skid_id_out THEN
       UPDATE skids
       SET status = 'available',
-          current_loc = 'GASTECH PLANT'
+          current_loc = 'GASTECH PLANT',
+          location_verification_status = 'in_plant'
       WHERE id = v_movement.skid_id_out;
     ELSE
       UPDATE skids
       SET status = 'at_customer',
-          current_loc = COALESCE(v_customer_geofence, 'AT CUSTOMER')
+          current_loc = COALESCE(v_customer_geofence, 'AT CUSTOMER'),
+          location_verification_status = 'pending'
       WHERE id = v_movement.skid_id_out;
 
       IF v_skid_in_id IS NOT NULL THEN
         UPDATE skids
         SET status = 'available',
-            current_loc = 'GASTECH PLANT'
+            current_loc = 'GASTECH PLANT',
+            location_verification_status = 'in_plant'
         WHERE id = v_skid_in_id;
       END IF;
     END IF;
@@ -281,7 +293,8 @@ BEGIN
     IF v_skid_in_id IS NOT NULL THEN
       UPDATE skids
       SET status = 'available',
-          current_loc = 'GASTECH PLANT'
+          current_loc = 'GASTECH PLANT',
+          location_verification_status = 'in_plant'
       WHERE id = v_skid_in_id;
     END IF;
   END IF;

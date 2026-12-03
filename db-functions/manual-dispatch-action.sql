@@ -78,7 +78,8 @@ BEGIN
 
     UPDATE skids
     SET current_loc = v_customer_geofence,
-        status = 'at_customer'
+        status = 'at_customer',
+        location_verification_status = 'pending'
     WHERE id = v_movement.skid_id_out;
 
     RETURN NULL;
@@ -109,7 +110,11 @@ BEGIN
       RAISE EXCEPTION 'An inbound trip is already active or has arrived';
     END IF;
 
-    SELECT current_loc
+    SELECT CASE
+      WHEN current_loc IS NULL OR UPPER(TRIM(current_loc)) = 'PENDING'
+        THEN v_customer_geofence
+      ELSE current_loc
+    END
     INTO v_skid_origin
     FROM skids
     WHERE id = v_movement.skid_id_out

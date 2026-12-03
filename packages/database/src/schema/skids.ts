@@ -11,6 +11,7 @@ import {
 import { customers } from './customers';
 import {
   plantStatusPriorityEnum,
+  skidLocationVerificationEnum,
   skidStateEnum,
   skidStatusEnum,
 } from './enums';
@@ -25,6 +26,9 @@ export const skids = pgTable(
     currentLoc: varchar('current_loc', { length: 255 })
       .notNull()
       .default('pending'),
+    locationVerificationStatus: skidLocationVerificationEnum(
+      'location_verification_status',
+    ),
     status: skidStatusEnum('status').notNull().default('available'),
     state: skidStateEnum('state').notNull().default('empty'),
     isForWashing: boolean('is_for_washing').notNull().default(false),

@@ -55,6 +55,11 @@ export const skidStatusEnum = pgEnum('skid_status', [
   'maintenance',
 ]);
 
+export const skidLocationVerificationEnum = pgEnum(
+  'skid_location_verification_status',
+  ['pending', 'in_plant'],
+);
+
 export const skidStateEnum = pgEnum('skid_state', [
   'empty',
   'loading',

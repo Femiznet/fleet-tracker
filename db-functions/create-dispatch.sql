@@ -19,6 +19,7 @@ DECLARE
   v_skid_state skid_state;
   v_skid_loc VARCHAR;
   v_skid_customer_id UUID;
+  v_skid_location_verification skid_location_verification_status;
   v_customer_geofence VARCHAR;
   v_movement_id UUID;
 BEGIN
@@ -34,8 +35,8 @@ BEGIN
   END IF;
 
   -- 2. Lock and validate the outgoing skid
-  SELECT status, state, current_loc, customer_id
-  INTO v_skid_status, v_skid_state, v_skid_loc, v_skid_customer_id
+  SELECT status, state, current_loc, customer_id, location_verification_status
+  INTO v_skid_status, v_skid_state, v_skid_loc, v_skid_customer_id, v_skid_location_verification
   FROM skids
   WHERE id = p_skid_id_out
   FOR UPDATE;
@@ -102,6 +103,10 @@ BEGIN
       AND UPPER(TRIM(geofence_name)) = UPPER(TRIM(v_skid_loc))
   ) THEN
     RAISE EXCEPTION 'Skid must be at a geofence classified as a plant (Current location: %)', v_skid_loc;
+  END IF;
+
+  IF v_skid_location_verification = 'pending' THEN
+    RAISE EXCEPTION 'Skid location must be confirmed in the plant before dispatch';
   END IF;
 
   -- 4. Fetch and validate the customer geofence for the outbound destination
@@ -188,11 +193,13 @@ BEGIN
   IF p_tracking_mode = 'live' THEN
     UPDATE skids
     SET status = 'in_transit',
-        current_loc = v_truck_loc
+        current_loc = v_truck_loc,
+        location_verification_status = 'pending'
     WHERE id = p_skid_id_out;
   ELSE
     UPDATE skids
-    SET status = 'in_transit'
+    SET status = 'in_transit',
+        location_verification_status = 'pending'
     WHERE id = p_skid_id_out;
   END IF;
 

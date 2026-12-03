@@ -7,6 +7,7 @@ import {
   gte,
   isNull,
   lt,
+  or,
   sql,
 } from 'drizzle-orm';
 import { db } from '@fleet/database';
@@ -117,6 +118,10 @@ export async function getPlantStatusDashboard(date?: string) {
           eq(skids.status, 'available'),
           isNull(skids.customerId),
           sql`TRIM(${skids.currentLoc}) = 'GASTECH PLANT'`,
+          or(
+            eq(skids.locationVerificationStatus, 'in_plant'),
+            isNull(skids.locationVerificationStatus),
+          ),
         ),
       ),
 
@@ -132,7 +137,17 @@ export async function getPlantStatusDashboard(date?: string) {
         isNew: skids.isNew,
       })
       .from(skids)
-      .where(and(eq(skids.status, 'maintenance'), isNull(skids.customerId))),
+      .where(
+        and(
+          eq(skids.status, 'maintenance'),
+          isNull(skids.customerId),
+          sql`TRIM(${skids.currentLoc}) = 'GASTECH PLANT'`,
+          or(
+            eq(skids.locationVerificationStatus, 'in_plant'),
+            isNull(skids.locationVerificationStatus),
+          ),
+        ),
+      ),
 
     db
       .select({

@@ -12,6 +12,7 @@ BEGIN
      )
   THEN
     NEW.status := 'at_customer'::skid_status;
+    NEW.location_verification_status := 'pending'::skid_location_verification_status;
   END IF;
 
   RETURN NEW;

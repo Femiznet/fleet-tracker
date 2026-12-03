@@ -137,7 +137,8 @@ BEGIN
           IF TRIM(NEW.current_loc) = TRIM(v_customer_geofence) THEN
             UPDATE skids
             SET current_loc = v_customer_geofence,
-                status = 'at_customer'
+                status = 'at_customer',
+                location_verification_status = 'pending'
             WHERE id = v_active_skid_id
               AND status = 'in_transit';
           ELSIF EXISTS (
@@ -148,13 +149,15 @@ BEGIN
               AND status = 'in_transit'
           ) THEN
             UPDATE skids
-            SET current_loc = NEW.current_loc
+            SET current_loc = NEW.current_loc,
+                location_verification_status = 'pending'
             WHERE id = v_active_skid_id
               AND status = 'in_transit';
           END IF;
         ELSE
           UPDATE skids
-          SET current_loc = NEW.current_loc
+          SET current_loc = NEW.current_loc,
+              location_verification_status = 'pending'
           WHERE id = v_active_skid_id
             AND status = 'in_transit';
         END IF;

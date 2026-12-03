@@ -41,9 +41,19 @@ export async function getLivePlantFleetSnapshot(
           and(
             isNull(skids.customerId),
             or(
-              eq(skids.status, 'maintenance'),
+              and(
+                eq(skids.status, 'maintenance'),
+                sql`TRIM(${skids.currentLoc}) = 'GASTECH PLANT'`,
+              ),
               and(
                 eq(skids.status, 'available'),
+                sql`TRIM(${skids.currentLoc}) = 'GASTECH PLANT'`,
+              ),
+            ),
+            or(
+              eq(skids.locationVerificationStatus, 'in_plant'),
+              and(
+                isNull(skids.locationVerificationStatus),
                 sql`TRIM(${skids.currentLoc}) = 'GASTECH PLANT'`,
               ),
             ),

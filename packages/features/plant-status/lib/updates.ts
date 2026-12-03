@@ -63,12 +63,23 @@ async function applySkidYardUpdate(update: SkidYardUpdate, tx: DbTransaction) {
     )
     .limit(1);
   const isAtPlant = plantLocation.length > 0;
+  const isLocationVerified =
+    existing.locationVerificationStatus === 'in_plant' ||
+    existing.locationVerificationStatus === null;
 
   if ((activeMovement && !isAtPlant) || existing.status === 'in_transit') {
     throw new SkidYardUpdateError(
       'A skid in an active movement outside the plant or in transit cannot be updated in Plant Status',
       409,
       'SKID_IN_ACTIVE_MOVEMENT',
+    );
+  }
+
+  if (!isAtPlant || !isLocationVerified) {
+    throw new SkidYardUpdateError(
+      'Confirm the skid is in the plant before updating its plant status',
+      409,
+      'SKID_LOCATION_UNVERIFIED',
     );
   }
 

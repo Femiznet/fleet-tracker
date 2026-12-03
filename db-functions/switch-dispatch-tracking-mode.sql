@@ -132,7 +132,8 @@ BEGIN
 
       UPDATE skids
       SET current_loc = v_truck_loc,
-          status = 'in_transit'
+          status = 'in_transit',
+          location_verification_status = 'pending'
       WHERE id = COALESCE(v_movement.skid_id_out, v_movement.skid_id_in)
         AND status = 'in_transit';
 
@@ -241,11 +242,13 @@ BEGIN
       IF v_outbound_status = 'arrived' THEN
         UPDATE skids
         SET current_loc = v_customer_geofence,
-            status = 'at_customer'
+            status = 'at_customer',
+            location_verification_status = 'pending'
         WHERE id = v_movement.skid_id_out;
       ELSE
         UPDATE skids
         SET current_loc = v_truck_loc,
+            location_verification_status = 'pending',
             status = CASE
               WHEN v_at_customer THEN 'at_customer'::skid_status
               ELSE 'in_transit'::skid_status
@@ -287,7 +290,8 @@ BEGIN
 
         UPDATE skids
         SET current_loc = v_customer_geofence,
-            status = 'at_customer'
+            status = 'at_customer',
+            location_verification_status = 'pending'
         WHERE id = v_movement.skid_id_out;
       ELSIF v_at_customer THEN
         UPDATE trucks
@@ -296,7 +300,8 @@ BEGIN
 
         UPDATE skids
         SET current_loc = v_customer_geofence,
-            status = 'at_customer'
+            status = 'at_customer',
+            location_verification_status = 'pending'
         WHERE id = v_movement.skid_id_out;
       ELSE
         SELECT current_loc
@@ -343,7 +348,8 @@ BEGIN
 
         UPDATE skids
         SET current_loc = v_customer_geofence,
-            status = 'at_customer'
+            status = 'at_customer',
+            location_verification_status = 'pending'
         WHERE id = v_movement.skid_id_out;
       END IF;
     END IF;

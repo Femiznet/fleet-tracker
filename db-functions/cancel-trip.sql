@@ -109,7 +109,16 @@ BEGIN
     IF v_skid_id IS NOT NULL THEN
       UPDATE skids
       SET current_loc = v_trip.skid_origin,
-          status = 'available'
+          status = 'available',
+          location_verification_status = CASE
+            WHEN EXISTS (
+              SELECT 1
+              FROM geofence_zones
+              WHERE type = 'plant'
+                AND UPPER(TRIM(geofence_name)) = UPPER(TRIM(v_trip.skid_origin))
+            ) THEN 'in_plant'::skid_location_verification_status
+            ELSE 'pending'::skid_location_verification_status
+          END
       WHERE id = v_skid_id;
     END IF;
   ELSE
@@ -141,7 +150,8 @@ BEGIN
     IF v_skid_id IS NOT NULL THEN
       UPDATE skids
       SET current_loc = v_trip.skid_origin,
-          status = 'at_customer'
+          status = 'at_customer',
+          location_verification_status = 'pending'
       WHERE id = v_skid_id;
     END IF;
   END IF;

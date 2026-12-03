@@ -93,7 +93,16 @@ BEGIN
       AND UPPER(TRIM(current_loc)) != 'PENDING'
     THEN 'available'::skid_status
     ELSE status
-  END
+  END,
+      location_verification_status = CASE
+        WHEN EXISTS (
+          SELECT 1
+          FROM geofence_zones
+          WHERE type = 'plant'
+            AND UPPER(TRIM(geofence_name)) = UPPER(TRIM(skids.current_loc))
+        ) THEN 'in_plant'::skid_location_verification_status
+        ELSE 'pending'::skid_location_verification_status
+      END
   WHERE id IN (v_movement.skid_id_out, v_movement.skid_id_in)
     AND status = 'in_transit';
 END;

@@ -419,6 +419,7 @@ export async function POST(request: Request) {
             slugNum: candidate.slugNum,
             customerId: null,
             currentLoc: candidate.currentLoc,
+            locationVerificationStatus: 'pending' as const,
             status: 'available' as const,
             state: candidate.state,
             isForWashing: false,

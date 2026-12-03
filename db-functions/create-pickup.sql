@@ -21,6 +21,7 @@ DECLARE
   v_return_origin TEXT;
   v_skid_status skid_status;
   v_skid_loc VARCHAR;
+  v_skid_location_verification skid_location_verification_status;
   v_final_note TEXT;
   v_movement_id UUID;
 BEGIN
@@ -114,8 +115,8 @@ BEGIN
 
   -- 3. Validate skid_id_in if already known at pickup time
   IF p_skid_id_in IS NOT NULL THEN
-    SELECT status, current_loc
-    INTO v_skid_status, v_skid_loc
+    SELECT status, current_loc, location_verification_status
+    INTO v_skid_status, v_skid_loc, v_skid_location_verification
     FROM skids
     WHERE id = p_skid_id_in
     FOR UPDATE;
@@ -126,6 +127,10 @@ BEGIN
 
     IF v_skid_status != 'at_customer' THEN
       RAISE EXCEPTION 'Skid must be at a customer site for pickup (Current status: %)', v_skid_status;
+    END IF;
+
+    IF v_skid_location_verification = 'pending' THEN
+      RAISE EXCEPTION 'Skid location must be confirmed before pickup';
     END IF;
 
     IF NOT p_force_override
@@ -191,7 +196,8 @@ BEGIN
   IF p_skid_id_in IS NOT NULL THEN
     UPDATE skids
     SET status = 'in_transit',
-        current_loc = COALESCE(v_return_origin, v_truck_loc)
+        current_loc = COALESCE(v_return_origin, v_truck_loc),
+        location_verification_status = 'pending'
     WHERE id = p_skid_id_in;
   END IF;
 

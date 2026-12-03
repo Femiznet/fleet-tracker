@@ -133,7 +133,8 @@ BEGIN
 
   IF v_skid_id IS NOT NULL AND v_movement.type = 'pickup' THEN
     UPDATE skids
-    SET status = 'in_transit'
+    SET status = 'in_transit',
+        location_verification_status = 'pending'
     WHERE id = v_skid_id;
   END IF;
 

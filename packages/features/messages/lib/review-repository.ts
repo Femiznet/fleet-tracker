@@ -214,6 +214,10 @@ export async function listDispatchMessagesForReview(
           eq(skids.state, 'loaded'),
           isNull(skids.customerId),
           eq(geofenceZones.type, 'plant'),
+          or(
+            eq(skids.locationVerificationStatus, 'in_plant'),
+            isNull(skids.locationVerificationStatus),
+          ),
         ),
       )
       .orderBy(asc(skids.skidNum)),

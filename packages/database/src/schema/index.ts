@@ -7,6 +7,7 @@ export {
   movementTypeEnum,
   plantStatusPriorityEnum,
   processingStatus,
+  skidLocationVerificationEnum,
   skidStateEnum,
   skidStatusEnum,
   trackingModeEnum,

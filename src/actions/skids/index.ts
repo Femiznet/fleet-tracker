@@ -96,10 +96,69 @@ const updateSkidManagementSchema = z
   })
   .strict();
 
+const yardAuditResetSchema = z
+  .object({
+    force: z.boolean().default(false),
+  })
+  .strict();
+const yardAuditLocationSchema = z
+  .object({
+    id: z.string().uuid(),
+    location: z.enum(['pending', 'in_plant']),
+  })
+  .strict();
+
+export type YardAuditSkid = {
+  id: string;
+  skidNum: string;
+  status: Skid['status'];
+  currentLoc: string;
+  locationVerificationStatus: Skid['locationVerificationStatus'];
+  isInTransit: boolean;
+};
+
+function activeSkidTransitCondition() {
+  return sql<boolean>`EXISTS (
+    SELECT 1
+    FROM ${trips}
+    INNER JOIN ${movements} ON ${movements.id} = ${trips.movementId}
+    WHERE ${trips.status} = 'in_transit'
+      AND ${movements.status} = 'in_progress'
+      AND (
+        ${movements.skidIdOut} = ${skids.id}
+        OR ${movements.skidIdIn} = ${skids.id}
+      )
+  )`;
+}
+
+function isSkidInTransitCondition() {
+  return sql<boolean>`(
+    ${skids.status} = 'in_transit'
+    OR ${activeSkidTransitCondition()}
+  )`;
+}
+
+async function getYardAuditSkids(): Promise<YardAuditSkid[]> {
+  return db
+    .select({
+      id: skids.id,
+      skidNum: skids.skidNum,
+      status: skids.status,
+      currentLoc: skids.currentLoc,
+      locationVerificationStatus: skids.locationVerificationStatus,
+      isInTransit: isSkidInTransitCondition(),
+    })
+    .from(skids)
+    .orderBy(asc(skids.skidNum));
+}
+
 function revalidateSkidViews() {
   revalidatePath('/register');
   revalidatePath('/tracking');
   revalidatePath('/plant-status');
+  revalidatePath('/yard-audit');
+  revalidatePath('/movements/new');
+  revalidatePath('/messages');
 }
 
 function databaseErrorCode(error: unknown): string | undefined {
@@ -170,6 +229,7 @@ export async function registerSkidAction(
         slugNum: parsed.data.slugNum?.trim() || null,
         customerId: null,
         currentLoc: location.geofenceName.trim(),
+        locationVerificationStatus: 'pending',
         status: 'available',
         state: parsed.data.state,
         isForWashing: false,
@@ -207,6 +267,158 @@ export async function listSkidsAction(): Promise<ActionResult<Skid[]>> {
     return {
       success: false,
       error: actionError(error, 'Failed to fetch skids'),
+    };
+  }
+}
+
+export async function listYardAuditSkidsAction(): Promise<
+  ActionResult<YardAuditSkid[]>
+> {
+  try {
+    await requireAuthenticatedUser();
+    return { success: true, data: await getYardAuditSkids() };
+  } catch (error) {
+    return {
+      success: false,
+      error: actionError(error, 'Failed to load the yard audit'),
+    };
+  }
+}
+
+export async function resetYardAuditLocationsAction(
+  input: unknown,
+): Promise<ActionResult<YardAuditSkid[]>> {
+  const parsed = yardAuditResetSchema.safeParse(input);
+  if (!parsed.success) {
+    return invalidActionInput(parsed.error, 'Invalid yard audit reset');
+  }
+
+  try {
+    await requireAuthenticatedUser();
+    const inTransit = isSkidInTransitCondition();
+    await db
+      .update(skids)
+      .set({
+        locationVerificationStatus: 'pending',
+        currentLoc: parsed.data.force
+          ? sql`CASE WHEN ${inTransit} THEN ${skids.currentLoc} ELSE 'pending' END`
+          : 'pending',
+      })
+      .where(parsed.data.force ? undefined : sql`NOT ${inTransit}`);
+
+    revalidateSkidViews();
+    return { success: true, data: await getYardAuditSkids() };
+  } catch (error) {
+    return {
+      success: false,
+      error: actionError(error, 'Failed to reset skid locations'),
+    };
+  }
+}
+
+export async function updateYardAuditLocationAction(
+  input: unknown,
+): Promise<ActionResult<YardAuditSkid[]>> {
+  const parsed = yardAuditLocationSchema.safeParse(input);
+  if (!parsed.success) {
+    return invalidActionInput(parsed.error, 'Invalid yard audit location');
+  }
+
+  try {
+    await requireAuthenticatedUser();
+    const result = await db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select({
+          id: skids.id,
+          status: skids.status,
+          locationVerificationStatus: skids.locationVerificationStatus,
+        })
+        .from(skids)
+        .where(eq(skids.id, parsed.data.id))
+        .for('update');
+
+      if (!existing) return { error: 'This skid no longer exists.' };
+
+      const [activeTransit] = await tx
+        .select({ id: trips.id })
+        .from(trips)
+        .innerJoin(movements, eq(movements.id, trips.movementId))
+        .where(
+          and(
+            eq(trips.status, 'in_transit'),
+            eq(movements.status, 'in_progress'),
+            or(
+              eq(movements.skidIdOut, existing.id),
+              eq(movements.skidIdIn, existing.id),
+            ),
+          ),
+        )
+        .limit(1);
+
+      if (existing.status === 'in_transit' || activeTransit) {
+        return {
+          error: 'A skid in transit cannot be changed during a yard audit.',
+        };
+      }
+
+      if (
+        parsed.data.location === 'pending' &&
+        existing.locationVerificationStatus !== 'in_plant'
+      ) {
+        return { error: 'This skid is not confirmed in the plant.' };
+      }
+
+      let nextLocation = 'pending';
+      if (parsed.data.location === 'in_plant') {
+        const [plant] = await tx
+          .select({ geofenceName: geofenceZones.geofenceName })
+          .from(geofenceZones)
+          .where(
+            and(
+              eq(geofenceZones.type, 'plant'),
+              sql`UPPER(TRIM(${geofenceZones.geofenceName})) = 'GASTECH PLANT'`,
+            ),
+          )
+          .limit(1);
+
+        if (!plant?.geofenceName?.trim()) {
+          return {
+            error: 'The GASTECH PLANT geofence is not configured.',
+          };
+        }
+        nextLocation = plant.geofenceName.trim();
+      }
+
+      await tx
+        .update(skids)
+        .set({
+          currentLoc: nextLocation,
+          locationVerificationStatus: parsed.data.location,
+        })
+        .where(eq(skids.id, existing.id));
+
+      await tx
+        .update(skids)
+        .set({ status: existing.status })
+        .where(
+          and(eq(skids.id, existing.id), ne(skids.status, existing.status)),
+        );
+
+      return { error: null };
+    });
+
+    if (result.error) {
+      return failedAction(result.error, 409, {
+        code: 'YARD_AUDIT_UPDATE_REJECTED',
+      });
+    }
+
+    revalidateSkidViews();
+    return { success: true, data: await getYardAuditSkids() };
+  } catch (error) {
+    return {
+      success: false,
+      error: actionError(error, 'Failed to update skid location'),
     };
   }
 }
@@ -337,6 +549,9 @@ export async function updateSkidManagementItemAction(
         slugNum,
         currentLoc:
           location?.geofenceName?.trim() ?? existingSkid.currentLoc.trim(),
+        ...(locationKey !== currentLocationKey
+          ? { locationVerificationStatus: 'pending' as const }
+          : {}),
         isNew: parsed.data.isNew,
       })
       .where(eq(skids.id, parsed.data.id))
@@ -461,6 +676,10 @@ export async function listDispatchSkidsAction(): Promise<
           eq(skids.state, 'loaded'),
           isNull(skids.customerId),
           eq(geofenceZones.type, 'plant'),
+          or(
+            eq(skids.locationVerificationStatus, 'in_plant'),
+            isNull(skids.locationVerificationStatus),
+          ),
         ),
       )
       .orderBy(asc(skids.skidNum));
@@ -504,10 +723,12 @@ export async function searchPlantStatusSkidsAction(
         and(
           isNull(skids.customerId),
           ilike(skids.skidNum, `%${parsed.data}%`),
+          eq(geofenceZones.type, 'plant'),
           or(
-            eq(skids.status, 'maintenance'),
-            and(eq(skids.status, 'available'), eq(geofenceZones.type, 'plant')),
+            eq(skids.locationVerificationStatus, 'in_plant'),
+            isNull(skids.locationVerificationStatus),
           ),
+          or(eq(skids.status, 'maintenance'), eq(skids.status, 'available')),
         ),
       )
       .orderBy(asc(skids.skidNum))
@@ -542,6 +763,11 @@ export async function listMaintenanceSkidsAction(): Promise<
           eq(skids.status, 'maintenance'),
           isNull(skids.customerId),
           isNull(movements.id),
+          sql`UPPER(TRIM(${skids.currentLoc})) = 'GASTECH PLANT'`,
+          or(
+            eq(skids.locationVerificationStatus, 'in_plant'),
+            isNull(skids.locationVerificationStatus),
+          ),
         ),
       )
       .orderBy(asc(skids.skidNum));
@@ -580,7 +806,19 @@ export async function listReturnableSkidsAction(
         or(
           and(
             eq(skids.status, 'at_customer'),
-            sql`UPPER(TRIM(${skids.currentLoc})) = UPPER(TRIM(${inboundTrips.origin}))`,
+            or(
+              and(
+                sql`UPPER(TRIM(${skids.currentLoc})) = UPPER(TRIM(${inboundTrips.origin}))`,
+                or(
+                  eq(skids.locationVerificationStatus, 'in_plant'),
+                  isNull(skids.locationVerificationStatus),
+                ),
+              ),
+              and(
+                eq(skids.locationVerificationStatus, 'in_plant'),
+                sql`UPPER(TRIM(${skids.currentLoc})) = 'GASTECH PLANT'`,
+              ),
+            ),
           ),
           and(
             eq(movements.type, 'dispatch'),
