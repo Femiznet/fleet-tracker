@@ -21,7 +21,10 @@ import {
   type CustomerGeofenceCandidate,
 } from './customer-geofence-matcher';
 import { matchDispatchAssetNumber } from './dispatch-asset-matcher';
-import { getAutomaticDispatchCandidate } from './automatic-dispatch';
+import {
+  AUTOMATIC_DISPATCH_REVIEWER_ID,
+  getAutomaticDispatchCandidate,
+} from './automatic-dispatch';
 import { approveDispatchMessage } from './review-repository';
 import { parseGreenApiMessage } from './webhook-validator';
 import {
@@ -385,7 +388,7 @@ export async function processPendingMessages() {
           skidIdOut: candidate.skidIdOut,
           trackingMode: 'live',
         },
-        'system:automatic-whatsapp-dispatch',
+        AUTOMATIC_DISPATCH_REVIEWER_ID,
       );
     } catch (error) {
       if (errorCode(error) === 'DISPATCH_MESSAGE_ALREADY_REVIEWED') continue;

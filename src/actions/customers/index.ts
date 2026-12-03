@@ -31,6 +31,9 @@ import {
   requireAdminUser,
   requireAuthenticatedUser,
 } from '@/lib/supabase/auth';
+import { z } from 'zod';
+
+const dispatchModeSchema = z.enum(['manual', 'automatic']);
 
 async function requireCustomerWriteAccess(
   mode: Customer['whatsappDispatchMode'] | undefined,
@@ -147,6 +150,41 @@ export async function updateCustomerAction(
     return {
       success: false,
       error: actionError(error, 'Failed to update customer'),
+    };
+  }
+}
+
+export async function setAllCustomersDispatchModeAction(mode: unknown): Promise<
+  ActionResult<{
+    mode: Customer['whatsappDispatchMode'];
+    updatedCount: number;
+  }>
+> {
+  if (!customersFeatureAvailable) {
+    return unavailableAction(customersFeatureUnavailableResponse);
+  }
+
+  const parsedMode = dispatchModeSchema.safeParse(mode);
+  if (!parsedMode.success) {
+    return invalidActionInput(parsedMode.error, 'Invalid dispatch mode');
+  }
+
+  try {
+    await requireCustomerWriteAccess(parsedMode.data);
+    const updated = await db
+      .update(customers)
+      .set({ whatsappDispatchMode: parsedMode.data })
+      .returning({ id: customers.id });
+
+    revalidatePath('/customers');
+    return {
+      success: true,
+      data: { mode: parsedMode.data, updatedCount: updated.length },
+    };
+  } catch (error) {
+    return {
+      success: false,
+      error: actionError(error, 'Failed to update customer dispatch modes'),
     };
   }
 }

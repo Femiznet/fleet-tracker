@@ -13,6 +13,7 @@ import {
   MoreHorizontal,
   PackagePlus,
   Settings2,
+  Users,
 } from 'lucide-react';
 import { FleetBrand } from './FleetBrand';
 import { NotificationCenter } from './NotificationCenter';
@@ -39,6 +40,12 @@ const navigationItems = [
     icon: PackagePlus,
   },
   {
+    id: 'customers',
+    label: 'Customers',
+    href: '/customers',
+    icon: Users,
+  },
+  {
     id: 'plant-status',
     label: 'Plant status',
     href: '/plant-status',
@@ -63,12 +70,13 @@ const mobileNavigationItems = [
   navigationItems[0],
   navigationItems[1],
   navigationItems[2],
-  navigationItems[4],
+  navigationItems[5],
 ] as const;
 const moreNavigationItems = [
   navigationItems[3],
-  navigationItems[5],
+  navigationItems[4],
   navigationItems[6],
+  navigationItems[7],
 ] as const;
 
 function PrimaryNavigation({

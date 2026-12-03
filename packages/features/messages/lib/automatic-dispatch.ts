@@ -1,6 +1,9 @@
 import type { DispatchCustomerResolution } from '@fleet/database/schema';
 import type { CustomerGeofenceCandidate } from './customer-geofence-matcher';
 
+export const AUTOMATIC_DISPATCH_REVIEWER_ID =
+  'system:automatic-whatsapp-dispatch';
+
 export function getAutomaticDispatchCandidate(
   status: 'ok' | 'needs_review' | 'failed',
   resolution: DispatchCustomerResolution | undefined,

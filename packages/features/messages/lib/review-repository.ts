@@ -16,6 +16,7 @@ import { db, type DbTransaction } from '@fleet/database';
 import { changeDispatchDestinationInTransaction } from '@fleet/movements';
 import {
   customers,
+  dispatchCreatedNotifications,
   geofenceZones,
   messages,
   movements,
@@ -28,6 +29,7 @@ import {
 import { dispatchTimestampForReceivedDay } from './dispatch-timestamp';
 import { matchCustomerGeofence } from './customer-geofence-matcher';
 import { matchDispatchAssetNumber } from './dispatch-asset-matcher';
+import { AUTOMATIC_DISPATCH_REVIEWER_ID } from './automatic-dispatch';
 import {
   classifyIncomingMessageType,
   parseDispatchDetails,
@@ -478,6 +480,12 @@ export async function approveDispatchMessage(
           rejectionReason: null,
         })
         .where(eq(processedMessages.messageId, input.messageId));
+
+      if (reviewerId === AUTOMATIC_DISPATCH_REVIEWER_ID) {
+        await tx
+          .insert(dispatchCreatedNotifications)
+          .values({ messageId: input.messageId, movementId });
+      }
 
       return { movementId, alreadyApproved: false };
     });

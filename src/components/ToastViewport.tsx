@@ -39,7 +39,9 @@ function ToastItem({ toast }: { toast: ToastMessage }) {
           className="mt-0.5 shrink-0 text-[var(--success)]"
         />
       )}
-      <p className="min-w-0 flex-1">{toast.message}</p>
+      <p className="min-w-0 flex-1 break-words leading-5 [overflow-wrap:anywhere]">
+        {toast.message}
+      </p>
       <button
         type="button"
         aria-label="Dismiss notification"
@@ -56,7 +58,7 @@ export function ToastViewport() {
   const toasts = useToastStore((state) => state.toasts);
 
   return (
-    <div className="pointer-events-none fixed right-3 top-3 z-[120] flex w-[calc(100vw-1.5rem)] max-w-sm flex-col gap-2 sm:right-6 sm:top-6">
+    <div className="pointer-events-none fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-[120] mx-auto flex max-h-[min(60dvh,28rem)] w-auto max-w-sm flex-col gap-2 overflow-y-auto sm:inset-x-auto sm:right-6 sm:top-6 sm:bottom-auto sm:mx-0 sm:w-[min(24rem,calc(100vw-3rem))]">
       {toasts.map((toast) => (
         <div key={toast.id} className="pointer-events-auto">
           <ToastItem toast={toast} />
