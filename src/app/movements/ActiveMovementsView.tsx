@@ -228,6 +228,9 @@ export function ActiveMovementsView({
   >(null);
   const [cancelMovementReason, setCancelMovementReason] = useState('');
   const [pendingAction, setPendingAction] = useState(false);
+  const [pendingTrackingMovementIds, setPendingTrackingMovementIds] = useState<
+    Set<string>
+  >(() => new Set());
   const notify = useToastStore((state) => state.showToast);
   const [returnTripTrucks, setReturnTripTrucks] = useState<ReturnTripTruck[]>(
     [],
@@ -393,8 +396,15 @@ export function ActiveMovementsView({
     successMessage: string,
     rollback: () => void,
     onSuccess: (data: T) => void | Promise<void>,
+    trackingMovementId?: string,
   ) {
-    setPendingAction(true);
+    if (trackingMovementId) {
+      setPendingTrackingMovementIds((current) =>
+        new Set(current).add(trackingMovementId),
+      );
+    } else {
+      setPendingAction(true);
+    }
 
     try {
       let result: ActionResult<T>;
@@ -423,7 +433,15 @@ export function ActiveMovementsView({
         );
       }
     } finally {
-      setPendingAction(false);
+      if (trackingMovementId) {
+        setPendingTrackingMovementIds((current) => {
+          const next = new Set(current);
+          next.delete(trackingMovementId);
+          return next;
+        });
+      } else {
+        setPendingAction(false);
+      }
     }
   }
 
@@ -480,14 +498,19 @@ export function ActiveMovementsView({
     if (!hasHydrated) return;
 
     return subscribeToFleetDataChanges(() => {
-      if (pendingAction) return;
+      if (pendingAction || pendingTrackingMovementIds.size > 0) return;
       void refreshVisibleMovements().catch((caught: unknown) => {
         if (isMountedRef.current) {
           setError(getErrorMessage(caught, 'Could not refresh movements.'));
         }
       });
     });
-  }, [hasHydrated, pendingAction, refreshVisibleMovements]);
+  }, [
+    hasHydrated,
+    pendingAction,
+    pendingTrackingMovementIds,
+    refreshVisibleMovements,
+  ]);
 
   function runManualDispatch(
     movement: MovementListItem,
@@ -854,8 +877,8 @@ export function ActiveMovementsView({
             </p>
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-[minmax(0,1fr)_10rem_10rem_11rem]">
-          <div className="col-span-2 grid gap-1.5 text-sm font-medium sm:col-span-1">
+        <div className="grid grid-cols-2 gap-2 xl:grid-cols-[minmax(0,1fr)_10rem_10rem_11rem]">
+          <div className="col-span-2 grid gap-1.5 text-sm font-medium xl:col-span-1">
             <label htmlFor="active-movement-search">Truck or customer</label>
             <div className="relative">
               <input
@@ -1193,7 +1216,7 @@ export function ActiveMovementsView({
                     <article
                       key={movement.id}
                       data-movement-card-id={movement.id}
-                      className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 shadow-sm sm:p-4"
+                      className="min-w-0 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 shadow-sm sm:p-4"
                     >
                       <div className="flex items-center gap-3">
                         <button
@@ -1300,7 +1323,10 @@ export function ActiveMovementsView({
                             aria-checked={movement.trackingMode === 'live'}
                             aria-label={`Live tracking ${movement.trackingMode === 'live' ? 'on' : 'off'}. Switch to ${movement.trackingMode === 'live' ? 'manual' : 'live'} tracking.`}
                             title={`Switch to ${movement.trackingMode === 'live' ? 'manual' : 'live'} tracking`}
-                            disabled={pendingAction}
+                            disabled={
+                              pendingAction ||
+                              pendingTrackingMovementIds.has(movement.id)
+                            }
                             onClick={() => {
                               const nextMode =
                                 movement.trackingMode === 'live'
@@ -1333,6 +1359,7 @@ export function ActiveMovementsView({
                                     await refreshVisibleMovements(false);
                                   }
                                 },
+                                movement.id,
                               );
                             }}
                             className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--card)] px-2 text-xs font-medium transition-all hover:bg-[var(--bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-60"

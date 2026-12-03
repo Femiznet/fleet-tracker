@@ -591,7 +591,7 @@ export function MovementHistoryView() {
                   className="shrink-0 transition-transform group-open:rotate-180"
                 />
               </summary>
-              <div className="absolute right-0 top-full z-40 mt-1 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-[var(--border)] bg-[var(--card)] p-3 shadow-xl">
+              <div className="absolute left-1/2 top-full z-40 mt-1 w-80 max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-xl border border-[var(--border)] bg-[var(--card)] p-3 shadow-xl sm:left-auto sm:right-0 sm:translate-x-0">
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="grid min-w-0 gap-1.5">
                     <label
@@ -713,7 +713,7 @@ export function MovementHistoryView() {
               <article
                 key={movement.id}
                 ref={isExpanded ? expandedCardRef : undefined}
-                className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 shadow-sm sm:p-4"
+                className="min-w-0 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 shadow-sm sm:p-4"
               >
                 <button
                   type="button"
