@@ -25,6 +25,7 @@ import {
   updatePlantSkidAction,
   updatePlantStatusAction,
 } from '@/actions/plant-status';
+import { SearchableSelect } from '@/components/SearchableSelect';
 import {
   createCustomerSkidLoadingAction,
   deleteCustomerSkidLoadingAction,
@@ -2546,6 +2547,33 @@ export default function PlantStatusClient({
 
           {assetKind === 'skids' ? (
             <section className="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-sm sm:p-5">
+              <label className="block text-xs font-semibold">
+                Find a company skid to edit
+                <SearchableSelect
+                  id="plant-status-skid-search"
+                  label="Company skid"
+                  options={companySkids.map((skid) => ({
+                    value: skid.id,
+                    label: `Skid ${skid.skidNum} — ${stateLabel(skid.state)}`,
+                  }))}
+                  value=""
+                  placeholder="Search skids by number"
+                  onChange={(id) => {
+                    const skid = companySkids.find((item) => item.id === id);
+                    if (!skid) return;
+                    selectSkid({
+                      id: skid.id,
+                      skidNum: skid.skidNum,
+                      status: skid.status,
+                      state: skid.state,
+                      isForWashing: skid.isForWashing,
+                      isNew: skid.isNew,
+                      maintenanceNote: skid.maintenanceNote,
+                      plantStatusPriority: skid.plantStatusPriority,
+                    });
+                  }}
+                />
+              </label>
               <div className="space-y-4 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3 sm:p-4">
                 <div>
                   <p className="mb-2 text-xs font-semibold text-[var(--muted)]">
@@ -2798,6 +2826,25 @@ export default function PlantStatusClient({
             </section>
           ) : (
             <section className="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-sm sm:p-5">
+              <label className="block text-xs font-semibold">
+                Find a yard truck to edit
+                <SearchableSelect
+                  id="plant-status-truck-search"
+                  label="Yard truck"
+                  options={data.plantTrucks.map((truck) => ({
+                    value: truck.id,
+                    label: `Truck ${truck.truckNum} — ${stateLabel(truck.status)}`,
+                  }))}
+                  value=""
+                  placeholder="Search trucks by number"
+                  onChange={(id) => {
+                    const truck = data.plantTrucks.find(
+                      (item) => item.id === id,
+                    );
+                    if (truck) selectTruck(truck);
+                  }}
+                />
+              </label>
               <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3 sm:p-4">
                 <p className="mb-2 text-xs font-semibold text-[var(--muted)]">
                   Truck status
