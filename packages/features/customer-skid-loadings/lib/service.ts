@@ -90,12 +90,15 @@ export async function createCustomerSkidLoading(
   }
 
   try {
+    const state = input.state ?? 'empty';
     const [loading] = await db
       .insert(customerSkidLoadings)
       .values({
         customerId: null,
         customerName: input.customerName.trim(),
         skidNum: input.skidNum.trim(),
+        state,
+        ...(state === 'loaded' ? { loadedAt: new Date() } : {}),
       })
       .returning();
 

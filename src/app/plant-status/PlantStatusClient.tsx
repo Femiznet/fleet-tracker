@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import {
   type FormEvent,
-  type ReactNode,
   useCallback,
   useEffect,
   useMemo,
@@ -14,11 +13,9 @@ import {
   ArrowDown,
   ArrowUp,
   Check,
-  ChevronDown,
   Clipboard,
   LoaderCircle,
   Plus,
-  Search,
   Trash2,
   Truck,
   X,
@@ -49,18 +46,34 @@ import {
   createPlantStatusDraftId,
   usePlantStatusDraftHydration,
   usePlantStatusDraftStore,
-  type AssetCategory,
-  type BoardKind,
   type CompressorEntry,
   type ExtraEntry,
   type ExtraField,
   type MetricValues,
-  type MovementStatusFilter,
-  type SkidConditionFilter,
-  type SkidStateFilter,
-  type TruckStatusFilter,
 } from '@/stores/plant-status-drafts';
 import { useToastStore } from '@/stores/toasts';
+
+type AssetKind = 'skids' | 'trucks';
+type SkidOwner = 'all' | 'company' | 'customer';
+type CustomerSkidState = 'empty' | 'loading' | 'loaded' | 'on_hold';
+type SkidAssetState =
+  | 'all'
+  | 'loading'
+  | 'on_hold'
+  | 'loaded'
+  | 'empty'
+  | 'washing'
+  | 'maintenance';
+type TruckAssetState =
+  | 'all'
+  | 'available'
+  | 'standby'
+  | 'maintenance'
+  | 'in_transit'
+  | 'returning';
+type SnapshotAssetTarget =
+  | { kind: 'skids'; owner: SkidOwner; state: SkidAssetState }
+  | { kind: 'trucks'; state: TruckAssetState };
 
 type DashboardData = Extract<
   Awaited<ReturnType<typeof getPlantStatusAction>>,
@@ -154,6 +167,47 @@ function stateLabel(state: string) {
   return state.charAt(0).toUpperCase() + state.slice(1);
 }
 
+function isCustomerSkidState(value: string): value is CustomerSkidState {
+  return (
+    value === 'empty' ||
+    value === 'loading' ||
+    value === 'loaded' ||
+    value === 'on_hold'
+  );
+}
+
+function FilterChoiceGroup<Value extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: Value;
+  options: { value: Value; label: string }[];
+  onChange: (value: Value) => void;
+}) {
+  return (
+    <div role="group" aria-label={label} className="flex flex-wrap gap-2">
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          aria-pressed={value === option.value}
+          onClick={() => onChange(option.value)}
+          className={`min-h-9 rounded-full border px-3 text-xs font-semibold transition ${
+            value === option.value
+              ? 'border-[var(--brand)] bg-[var(--brand)] text-[var(--brand-foreground)]'
+              : 'border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] hover:border-[var(--brand)]/50'
+          }`}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function statusPillClass(status: string) {
   if (status === 'maintenance') {
     return 'border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300';
@@ -191,18 +245,17 @@ function getSkidSection(skid: DashboardData['plantSkids'][number]) {
   return stateLabel(skid.state);
 }
 
-function skidMatchesFilter(
+function companySkidMatchesStatus(
   skid: DashboardData['plantSkids'][number],
-  stateFilter: SkidStateFilter,
-  conditionFilter: SkidConditionFilter,
+  stateFilter: SkidAssetState,
 ) {
-  const matchesState = stateFilter === 'all' || skid.state === stateFilter;
-  const matchesCondition =
-    conditionFilter === 'all' ||
-    (conditionFilter === 'washing' && skid.isForWashing) ||
-    (conditionFilter === 'maintenance' && skid.status === 'maintenance') ||
-    (conditionFilter === 'new' && skid.isNew);
-  return matchesState && matchesCondition;
+  const section = getSkidSection(skid);
+  if (stateFilter === 'all') return true;
+  if (stateFilter === 'washing' || stateFilter === 'maintenance') {
+    return section.toLowerCase() === stateFilter;
+  }
+  if (section === 'Washing' || section === 'Maintenance') return false;
+  return skid.state === stateFilter;
 }
 
 function readInputClass() {
@@ -238,56 +291,6 @@ function MetricInput({
         ) : null}
       </span>
     </label>
-  );
-}
-
-function AssetCategoryAccordion({
-  category,
-  title,
-  count,
-  isOpen,
-  onToggle,
-  children,
-}: {
-  category: AssetCategory;
-  title: string;
-  count: number;
-  isOpen: boolean;
-  onToggle: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <section className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--card)]">
-      <button
-        type="button"
-        aria-expanded={isOpen}
-        aria-controls={isOpen ? `asset-category-${category}` : undefined}
-        onClick={onToggle}
-        className="flex min-h-14 w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-[var(--bg)]"
-      >
-        <span className="min-w-0">
-          <span className="block truncate text-sm font-bold">{title}</span>
-          <span className="mt-0.5 block text-xs text-[var(--muted)]">
-            {count} {count === 1 ? 'asset' : 'assets'}
-          </span>
-        </span>
-        <ChevronDown
-          aria-hidden="true"
-          size={18}
-          className={`shrink-0 text-[var(--muted)] transition-transform ${
-            isOpen ? 'rotate-180' : ''
-          }`}
-        />
-      </button>
-      {isOpen ? (
-        <div
-          id={`asset-category-${category}`}
-          className="border-t border-[var(--border)] p-3 sm:p-4"
-        >
-          {children}
-        </div>
-      ) : null}
-    </section>
   );
 }
 
@@ -404,27 +407,6 @@ export default function PlantStatusClient({
   const setExtraEntries = usePlantStatusDraftStore(
     (state) => state.setExtraEntries,
   );
-  const assetFilters = usePlantStatusDraftStore((state) => state.assetFilters);
-  const setAssetFilters = usePlantStatusDraftStore(
-    (state) => state.setAssetFilters,
-  );
-  const resetAssetPage = usePlantStatusDraftStore(
-    (state) => state.resetAssetPage,
-  );
-  const assetPage = usePlantStatusDraftStore((state) => state.assetPage);
-  const assetPageSize = usePlantStatusDraftStore(
-    (state) => state.assetPageSize,
-  );
-  const setAssetPage = usePlantStatusDraftStore((state) => state.setAssetPage);
-  const setAssetPageSize = usePlantStatusDraftStore(
-    (state) => state.setAssetPageSize,
-  );
-  const openAssetCategory = usePlantStatusDraftStore(
-    (state) => state.openAssetCategory,
-  );
-  const setOpenAssetCategory = usePlantStatusDraftStore(
-    (state) => state.setOpenAssetCategory,
-  );
   const customerDraft = usePlantStatusDraftStore(
     (state) => state.customerDraft,
   );
@@ -450,16 +432,16 @@ export default function PlantStatusClient({
     extraFieldPage,
     extraFieldPageSize,
   } = reportDraft;
-  const {
-    boardSearch,
-    boardKind,
-    skidState,
-    skidCondition,
-    truckStatus,
-    movementStatus,
-  } = assetFilters;
   const customerSkidNum = customerDraft.skidNum;
   const customerName = customerDraft.name;
+  const [assetKind, setAssetKind] = useState<AssetKind>('skids');
+  const [skidOwner, setSkidOwner] = useState<SkidOwner>('all');
+  const [skidAssetState, setSkidAssetState] =
+    useState<SkidAssetState>('all');
+  const [truckAssetState, setTruckAssetState] =
+    useState<TruckAssetState>('all');
+  const [visibleSkidCount, setVisibleSkidCount] = useState(12);
+  const [visibleTruckCount, setVisibleTruckCount] = useState(12);
   const [refreshing, setRefreshing] = useState(false);
   const [savingReport, setSavingReport] = useState(false);
 
@@ -473,14 +455,14 @@ export default function PlantStatusClient({
   >('available');
   const [truckMaintenanceNote, setTruckMaintenanceNote] = useState('');
   const [savingAsset, setSavingAsset] = useState(false);
-  const [assetSearchResultsDismissed, setAssetSearchResultsDismissed] =
-    useState(false);
 
   const [lastCustomerName, setLastCustomerName] = useState<string | null>(null);
   const [addingCustomerSkid, setAddingCustomerSkid] = useState(false);
   const [customerActionId, setCustomerActionId] = useState<string | null>(null);
 
   const customerNumberRef = useRef<HTMLInputElement>(null);
+  const assetPanelRef = useRef<HTMLElement>(null);
+  const shouldScrollToAssetsRef = useRef(false);
   const assetEditorDialogRef = useRef<HTMLDialogElement>(null);
   const assetSelectionVersion = useRef(0);
   const compressorDetailsRef = useRef<HTMLDetailsElement>(null);
@@ -493,15 +475,6 @@ export default function PlantStatusClient({
   const setMessage = useCallback((message: string | null) => {
     if (message) useToastStore.getState().showToast('success', message);
   }, []);
-
-  function clearAssetSearch() {
-    if (!usePlantStatusDraftStore.getState().assetFilters.boardSearch.trim()) {
-      return;
-    }
-    setAssetFilters({ boardSearch: '' });
-    resetAssetPage();
-    setAssetSearchResultsDismissed(false);
-  }
 
   function setOfficers(value: string) {
     updateReportDraft({ officers: value });
@@ -523,7 +496,6 @@ export default function PlantStatusClient({
     ]) {
       if (details) details.open = false;
     }
-    setOpenAssetCategory(null);
   }
 
   function setCustomerName(value: string) {
@@ -553,6 +525,15 @@ export default function PlantStatusClient({
       useToastStore.getState().showToast('error', hasHydrationError);
     }
   }, [hasHydrationError]);
+
+  useEffect(() => {
+    if (activeTab !== 'assets' || !shouldScrollToAssetsRef.current) return;
+    assetPanelRef.current?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'start',
+    });
+    shouldScrollToAssetsRef.current = false;
+  }, [activeTab]);
 
   useEffect(() => {
     const dialog = assetEditorDialogRef.current;
@@ -706,176 +687,77 @@ export default function PlantStatusClient({
     setErrorMessage,
   ]);
 
-  const boardRows = useMemo(() => {
-    const query = boardSearch.trim().toLowerCase();
-    return companySkids.filter((skid) => {
-      if (boardKind !== 'all' && boardKind !== 'company') return false;
-      if (!skidMatchesFilter(skid, skidState, skidCondition)) return false;
-      return (
-        !query ||
-        skid.skidNum.toLowerCase().includes(query) ||
-        getSkidSection(skid).toLowerCase().includes(query) ||
-        (skid.maintenanceNote ?? '').toLowerCase().includes(query)
-      );
-    });
-  }, [boardKind, boardSearch, companySkids, skidCondition, skidState]);
+  const filteredSkidRows = useMemo(() => {
+    const companyRows =
+      skidOwner === 'customer'
+        ? []
+        : companySkids.filter((skid) =>
+            companySkidMatchesStatus(skid, skidAssetState),
+          );
+    const customerRows =
+      skidOwner === 'company' ||
+      skidAssetState === 'washing' ||
+      skidAssetState === 'maintenance'
+        ? []
+        : data.customerSkidLoadings.filter(
+            (loading) =>
+              skidAssetState === 'all' || loading.state === skidAssetState,
+          );
 
-  const customerRows = useMemo(() => {
-    const query = boardSearch.trim().toLowerCase();
-    return data.customerSkidLoadings.filter((loading) => {
-      if (boardKind !== 'all' && boardKind !== 'customer') return false;
-      if (skidState !== 'all' && loading.state !== skidState) return false;
-      return (
-        !query ||
-        loading.skidNum.toLowerCase().includes(query) ||
-        loading.customerName.toLowerCase().includes(query) ||
-        loading.state.toLowerCase().includes(query)
-      );
-    });
-  }, [boardKind, boardSearch, data.customerSkidLoadings, skidState]);
+    return [
+      ...companyRows.map((item) => ({ category: 'company' as const, item })),
+      ...customerRows.map((item) => ({ category: 'customer' as const, item })),
+    ];
+  }, [
+    companySkids,
+    data.customerSkidLoadings,
+    skidAssetState,
+    skidOwner,
+  ]);
+  const visibleSkidRows = filteredSkidRows.slice(0, visibleSkidCount);
 
-  const truckRows = useMemo(() => {
-    const query = boardSearch.trim().toLowerCase();
-    return data.plantTrucks.filter((truck) => {
-      if (boardKind !== 'all' && boardKind !== 'truck') return false;
-      if (truckStatus !== 'all' && truck.status !== truckStatus) return false;
-      return (
-        !query ||
-        truck.truckNum.toLowerCase().includes(query) ||
-        truck.status.toLowerCase().includes(query) ||
-        (truck.maintenanceNote ?? '').toLowerCase().includes(query)
-      );
-    });
-  }, [boardKind, boardSearch, data.plantTrucks, truckStatus]);
-
-  const transitRows = useMemo(() => {
-    if (boardKind !== 'all' && boardKind !== 'truck') return [];
-    const query = boardSearch.trim().toLowerCase();
+  const filteredTruckRows = useMemo(() => {
+    const plantTrucks =
+      truckAssetState === 'in_transit' || truckAssetState === 'returning'
+        ? []
+        : data.plantTrucks.filter(
+            (truck) =>
+              truckAssetState === 'all' ||
+              truck.status === truckAssetState,
+          );
     const inTransit =
-      movementStatus === 'all' || movementStatus === 'in_transit'
+      truckAssetState === 'all' || truckAssetState === 'in_transit'
         ? data.fleetSnapshot.trucksInTransit
         : [];
     const returning =
-      movementStatus === 'all' || movementStatus === 'returning'
+      truckAssetState === 'all' || truckAssetState === 'returning'
         ? data.fleetSnapshot.returningTrucks
         : [];
+
     return [
-      ...inTransit
-        .filter(
-          (truck) =>
-            !query ||
-            truck.truckNum.toLowerCase().includes(query) ||
-            truck.customer.toLowerCase().includes(query),
-        )
-        .map((item) => ({
-          kind: 'in_transit' as const,
-          id: item.movementId,
-          item,
-        })),
-      ...returning
-        .filter(
-          (truck) =>
-            !query ||
-            truck.truckNum.toLowerCase().includes(query) ||
-            truck.returningFrom?.toLowerCase().includes(query),
-        )
-        .map((item) => ({
-          kind: 'returning' as const,
-          id: item.movementId,
-          item,
-        })),
+      ...plantTrucks.map((item) => ({
+        kind: 'truck' as const,
+        id: item.id,
+        item,
+      })),
+      ...inTransit.map((item) => ({
+        kind: 'in_transit' as const,
+        id: item.movementId,
+        item,
+      })),
+      ...returning.map((item) => ({
+        kind: 'returning' as const,
+        id: item.movementId,
+        item,
+      })),
     ];
   }, [
-    boardKind,
-    boardSearch,
     data.fleetSnapshot.returningTrucks,
     data.fleetSnapshot.trucksInTransit,
-    movementStatus,
+    data.plantTrucks,
+    truckAssetState,
   ]);
-
-  const inTransitRows = transitRows
-    .filter((entry) => entry.kind === 'in_transit')
-    .map((entry) => entry.item);
-  const returningRows = transitRows
-    .filter((entry) => entry.kind === 'returning')
-    .map((entry) => entry.item);
-
-  const assetRows = [
-    ...boardRows.map((item) => ({ category: 'company' as const, item })),
-    ...customerRows.map((item) => ({ category: 'customer' as const, item })),
-    ...truckRows.map((item) => ({ category: 'truck' as const, item })),
-    ...inTransitRows.map((item) => ({ category: 'in_transit' as const, item })),
-    ...returningRows.map((item) => ({ category: 'returning' as const, item })),
-  ];
-  const assetPageCount = Math.max(
-    1,
-    Math.ceil(assetRows.length / assetPageSize),
-  );
-  const currentAssetPage = Math.min(assetPage, assetPageCount);
-  const pageAssetRows = assetRows.slice(
-    (currentAssetPage - 1) * assetPageSize,
-    currentAssetPage * assetPageSize,
-  );
-  const companyPage = pageAssetRows
-    .filter((row) => row.category === 'company')
-    .map((row) => row.item);
-  const customerPage = pageAssetRows
-    .filter((row) => row.category === 'customer')
-    .map((row) => row.item);
-  const truckPage = pageAssetRows
-    .filter((row) => row.category === 'truck')
-    .map((row) => row.item);
-  const inTransitPage = pageAssetRows
-    .filter((row) => row.category === 'in_transit')
-    .map((row) => row.item);
-  const returningPage = pageAssetRows
-    .filter((row) => row.category === 'returning')
-    .map((row) => row.item);
-
-  function getAssetSearchRowId(row: (typeof assetRows)[number]) {
-    return row.category === 'in_transit' || row.category === 'returning'
-      ? row.item.movementId
-      : row.item.id;
-  }
-
-  function openAssetSearchResult(row: (typeof assetRows)[number]) {
-    const rowIndex = assetRows.indexOf(row);
-    if (rowIndex < 0) return;
-
-    setAssetPage(Math.floor(rowIndex / assetPageSize) + 1);
-    setOpenAssetCategory(row.category);
-    setAssetSearchResultsDismissed(true);
-
-    if (row.category === 'company') {
-      selectSkid({
-        id: row.item.id,
-        skidNum: row.item.skidNum,
-        status: row.item.status,
-        state: row.item.state,
-        isForWashing: row.item.isForWashing,
-        isNew: row.item.isNew,
-        maintenanceNote: row.item.maintenanceNote,
-        plantStatusPriority: row.item.plantStatusPriority,
-      });
-      return;
-    }
-
-    if (row.category === 'truck') {
-      selectTruck(row.item);
-      return;
-    }
-
-    const targetId = `plant-status-asset-${row.category}-${getAssetSearchRowId(row)}`;
-    window.requestAnimationFrame(() => {
-      const target = document.getElementById(targetId);
-      if (!target) return;
-
-      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      target
-        .querySelector<HTMLElement>('select, a, button')
-        ?.focus({ preventScroll: true });
-    });
-  }
+  const visibleTruckRows = filteredTruckRows.slice(0, visibleTruckCount);
 
   function markReportDirty() {
     setReportDirty(true);
@@ -1111,7 +993,6 @@ export default function PlantStatusClient({
     setSelectedSkid(null);
     setSelectedTruck(null);
     setSkidDraft(null);
-    setAssetSearchResultsDismissed(false);
   }
 
   async function saveSkidUpdate() {
@@ -1153,7 +1034,6 @@ export default function PlantStatusClient({
       }
 
       announceFleetDataChanged();
-      clearAssetSearch();
       if (assetSelectionVersion.current === selectionVersionAtStart) {
         clearSelection();
       }
@@ -1192,7 +1072,6 @@ export default function PlantStatusClient({
       }
 
       announceFleetDataChanged();
-      clearAssetSearch();
       if (assetSelectionVersion.current === selectionVersionAtStart) {
         clearSelection();
       }
@@ -1215,6 +1094,7 @@ export default function PlantStatusClient({
       const result = await createCustomerSkidLoadingAction({
         skidNum: customerSkidNum,
         customerName,
+        state: customerDraft.state,
       });
 
       if (!result.success) {
@@ -1224,7 +1104,12 @@ export default function PlantStatusClient({
 
       announceFleetDataChanged();
       if (usePlantStatusDraftStore.getState().customerDraft === customerDraft) {
-        setCustomerDraft({ skidNum: '', name: '', nameWasEdited: false });
+        setCustomerDraft({
+          skidNum: '',
+          name: '',
+          nameWasEdited: false,
+          state: 'empty',
+        });
       }
       setLastCustomerName(null);
       setMessage(
@@ -1245,7 +1130,7 @@ export default function PlantStatusClient({
 
   async function updateCustomerState(
     id: string,
-    state: 'empty' | 'loading' | 'loaded' | 'on_hold',
+    state: CustomerSkidState,
   ) {
     setCustomerActionId(id);
     setErrorMessage(null);
@@ -1256,7 +1141,6 @@ export default function PlantStatusClient({
         return;
       }
       announceFleetDataChanged();
-      clearAssetSearch();
       setMessage('Customer skid status updated.');
       await refreshDashboard(true);
     } catch (error) {
@@ -1291,7 +1175,6 @@ export default function PlantStatusClient({
         return;
       }
       announceFleetDataChanged();
-      clearAssetSearch();
       setMessage(`Customer skid ${skidNum} removed from the live status.`);
       await refreshDashboard(true);
     } catch (error) {
@@ -1322,7 +1205,6 @@ export default function PlantStatusClient({
         return;
       }
       announceFleetDataChanged();
-      clearAssetSearch();
       setMessage(
         `Customer skid ${skidNum} dispatched and recorded in history.`,
       );
@@ -1516,33 +1398,107 @@ export default function PlantStatusClient({
       count:
         liveSnapshot.skidsLoading.customer.length +
         liveSnapshot.skidsLoading.gastech.length,
+      target: {
+        kind: 'skids',
+        owner: 'all',
+        state: 'loading',
+      } as const,
     },
-    { label: 'On hold', count: liveSnapshot.skidsOnHold.length },
     {
-      label: 'Loaded',
+      label: 'On hold',
+      count: liveSnapshot.skidsOnHold.length,
+      target: { kind: 'skids', owner: 'all', state: 'on_hold' } as const,
+    },
+    {
+      label: 'Customer loaded',
+      count: liveSnapshot.skidsLoaded.customer.length,
+      target: {
+        kind: 'skids',
+        owner: 'customer',
+        state: 'loaded',
+      } as const,
+    },
+    {
+      label: 'Company loaded',
       count:
-        liveSnapshot.skidsLoaded.customer.length +
         liveSnapshot.skidsLoaded.gastech.length +
         liveSnapshot.newLoadedSkids.length,
+      target: {
+        kind: 'skids',
+        owner: 'company',
+        state: 'loaded',
+      } as const,
     },
     {
       label: 'Empty',
       count:
         liveSnapshot.skidsEmpty.customer.length +
         liveSnapshot.skidsEmpty.gastech.length,
+      target: { kind: 'skids', owner: 'all', state: 'empty' } as const,
     },
-    { label: 'Washing', count: liveSnapshot.skidsForWashing.length },
     {
-      label: 'Maintenance',
-      count:
-        liveSnapshot.maintenance.skids.length +
-        liveSnapshot.maintenance.trucks.length,
+      label: 'Washing',
+      count: liveSnapshot.skidsForWashing.length,
+      target: {
+        kind: 'skids',
+        owner: 'company',
+        state: 'washing',
+      } as const,
     },
-    { label: 'Trucks on ground', count: liveSnapshot.trucksOnGround.length },
-    { label: 'Standby trucks', count: liveSnapshot.standbyTrucks.length },
-    { label: 'In transit', count: liveSnapshot.trucksInTransit.length },
-    { label: 'Returning', count: liveSnapshot.returningTrucks.length },
+    {
+      label: 'Skid maintenance',
+      count: liveSnapshot.maintenance.skids.length,
+      target: {
+        kind: 'skids',
+        owner: 'company',
+        state: 'maintenance',
+      } as const,
+    },
+    {
+      label: 'Truck maintenance',
+      count: liveSnapshot.maintenance.trucks.length,
+      target: { kind: 'trucks', state: 'maintenance' } as const,
+    },
+    {
+      label: 'Trucks on ground',
+      count: liveSnapshot.trucksOnGround.length,
+      target: { kind: 'trucks', state: 'available' } as const,
+    },
+    {
+      label: 'Standby trucks',
+      count: liveSnapshot.standbyTrucks.length,
+      target: { kind: 'trucks', state: 'standby' } as const,
+    },
+    {
+      label: 'In transit',
+      count: liveSnapshot.trucksInTransit.length,
+      target: { kind: 'trucks', state: 'in_transit' } as const,
+    },
+    {
+      label: 'Returning',
+      count: liveSnapshot.returningTrucks.length,
+      target: { kind: 'trucks', state: 'returning' } as const,
+    },
   ];
+
+  function openSnapshotTarget(target: SnapshotAssetTarget) {
+    setAssetKind(target.kind);
+    if (target.kind === 'skids') {
+      setSkidOwner(target.owner);
+      setSkidAssetState(target.state);
+      setVisibleSkidCount(12);
+    } else {
+      setTruckAssetState(target.state);
+      setVisibleTruckCount(12);
+    }
+    shouldScrollToAssetsRef.current = true;
+    setActiveTab('assets');
+  }
+
+  function navigateToAssets() {
+    shouldScrollToAssetsRef.current = true;
+    setActiveTab('assets');
+  }
 
   useEffect(() => {
     if (extraFieldPage > extraFieldPageCount) {
@@ -1679,25 +1635,30 @@ export default function PlantStatusClient({
                 </div>
                 <button
                   type="button"
-                  onClick={() => setActiveTab('assets')}
+                  onClick={navigateToAssets}
                   className="min-h-9 rounded-lg border border-[var(--border)] px-3 text-xs font-semibold hover:bg-[var(--bg)]"
                 >
                   Manage assets
                 </button>
               </div>
-              <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {liveSummary.map((item) => (
-                  <div
+                  <button
                     key={item.label}
-                    className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3"
+                    type="button"
+                    onClick={() => openSnapshotTarget(item.target)}
+                    aria-label={`${item.count} ${item.label}. View matching assets.`}
+                    className="min-w-0 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3 text-left transition hover:border-[var(--brand)]/50 hover:bg-[var(--card)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                   >
-                    <dt className="text-xs font-medium text-[var(--muted)]">
+                    <span className="block text-xs font-medium text-[var(--muted)]">
                       {item.label}
-                    </dt>
-                    <dd className="mt-1 text-xl font-bold">{item.count}</dd>
-                  </div>
+                    </span>
+                    <span className="mt-1 block text-xl font-bold">
+                      {item.count}
+                    </span>
+                  </button>
                 ))}
-              </dl>
+              </div>
             </div>
 
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-sm sm:p-5">
@@ -1997,7 +1958,7 @@ export default function PlantStatusClient({
                 </summary>
                 <div className="border-t border-[var(--border)] p-4 sm:p-5">
                   <form onSubmit={(event) => void addCustomerSkid(event)}>
-                    <div className="grid grid-cols-1 gap-2 min-[375px]:grid-cols-2 sm:gap-3">
+                    <div className="grid grid-cols-1 gap-2 min-[375px]:grid-cols-2 sm:grid-cols-3 sm:gap-3">
                       <label className="block">
                         <span className="mb-1.5 block text-xs font-semibold text-[var(--muted)]">
                           Skid number (digits only)
@@ -2037,6 +1998,25 @@ export default function PlantStatusClient({
                           maxLength={255}
                           autoComplete="off"
                         />
+                      </label>
+                      <label className="block">
+                        <span className="mb-1.5 block text-xs font-semibold text-[var(--muted)]">
+                          Initial state
+                        </span>
+                        <select
+                          className={readInputClass()}
+                          value={customerDraft.state}
+                          onChange={(event) => {
+                            if (isCustomerSkidState(event.target.value)) {
+                              setCustomerDraft({ state: event.target.value });
+                            }
+                          }}
+                        >
+                          <option value="empty">Empty</option>
+                          <option value="loading">Loading</option>
+                          <option value="on_hold">On hold</option>
+                          <option value="loaded">Loaded</option>
+                        </select>
                       </label>
                     </div>
                     {lastCustomerName ? (
@@ -2541,364 +2521,117 @@ export default function PlantStatusClient({
       ) : null}
 
       {activeTab === 'assets' ? (
-        <details className="rounded-2xl border border-[var(--border)] bg-[var(--card)] shadow-sm">
-          <summary className="flex min-h-16 cursor-pointer list-none items-center justify-between gap-3 px-4 py-4 sm:px-5 [&::-webkit-details-marker]:hidden">
-            <span>
-              <span className="block text-base font-bold tracking-tight sm:text-lg">
-                Browse current status
-              </span>
-              <span className="mt-1 block text-xs text-[var(--muted)]">
-                {assetRows.length} assets · filters and dispatch
-              </span>
-            </span>
-            <span
-              aria-hidden="true"
-              className="shrink-0 text-lg text-[var(--muted)]"
-            >
-              +
-            </span>
-          </summary>
-          <div className="border-t border-[var(--border)] p-4 sm:p-5">
-            <div className="mb-4">
-              <div>
-                <h2 className="text-lg font-bold tracking-tight">
-                  Assets in the current status
-                </h2>
-                <p className="mt-1 text-sm text-[var(--muted)]">
-                  Search and filter the report entries. Company dispatches only
-                  appear when eligible.
-                </p>
-              </div>
-            </div>
+        <section
+          ref={assetPanelRef}
+          id="plant-status-asset-browser"
+          className="scroll-mt-36 space-y-4"
+        >
+          <header className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-sm sm:p-5">
+            <h1 className="text-lg font-bold tracking-tight">Assets &amp; status</h1>
+            <p className="mt-1 text-sm text-[var(--muted)]">
+              Browse skids and trucks separately. Each list has its own status
+              filter and progressive loading.
+            </p>
+          </header>
 
-            <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3 xl:grid-cols-5">
-              <div className="relative col-span-2 lg:col-span-1 xl:col-span-2">
-                <label className="relative block">
-                  <Search
-                    aria-hidden="true"
-                    size={16}
-                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)]"
-                  />
-                  <input
-                    className={`${readInputClass()} pl-9`}
-                    type="search"
-                    placeholder="Search by skid, truck, or customer"
-                    aria-label="Search assets by skid, truck, or customer"
-                    value={boardSearch}
-                    onChange={(event) => {
-                      setAssetFilters({ boardSearch: event.target.value });
-                      resetAssetPage();
-                      setAssetSearchResultsDismissed(false);
+          <FilterChoiceGroup
+            label="Asset group"
+            value={assetKind}
+            options={[
+              { value: 'skids', label: 'Skids' },
+              { value: 'trucks', label: 'Trucks' },
+            ]}
+            onChange={setAssetKind}
+          />
+
+          {assetKind === 'skids' ? (
+            <section className="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-sm sm:p-5">
+              <div className="space-y-4 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3 sm:p-4">
+                <div>
+                  <p className="mb-2 text-xs font-semibold text-[var(--muted)]">
+                    Skid owner
+                  </p>
+                  <FilterChoiceGroup
+                    label="Skid owner"
+                    value={skidOwner}
+                    options={[
+                      { value: 'all', label: 'All skids' },
+                      { value: 'company', label: 'Company' },
+                      { value: 'customer', label: 'Customer' },
+                    ]}
+                    onChange={(owner) => {
+                      setSkidOwner(owner);
+                      if (
+                        owner === 'customer' &&
+                        (skidAssetState === 'washing' ||
+                          skidAssetState === 'maintenance')
+                      ) {
+                        setSkidAssetState('all');
+                      }
+                      setVisibleSkidCount(12);
                     }}
                   />
-                </label>
-                {boardSearch.trim() && !assetSearchResultsDismissed ? (
-                  <div
-                    role="region"
-                    aria-label="Asset search results"
-                    className="absolute left-0 right-0 top-full z-30 mt-1 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--card)] shadow-xl"
-                  >
-                    <p className="border-b border-[var(--border)] px-3 py-2 text-xs font-semibold text-[var(--muted)]">
-                      {assetRows.length
-                        ? `Select an asset (${assetRows.length} matches)`
-                        : 'No assets match this search.'}
-                    </p>
-                    {assetRows.length ? (
-                      <>
-                        <ul className="max-h-72 overflow-y-auto p-1.5">
-                          {assetRows.slice(0, 8).map((row) => {
-                            const title =
-                              row.category === 'company' ||
-                              row.category === 'customer'
-                                ? row.item.skidNum
-                                : row.item.truckNum;
-                            let details: string;
-                            switch (row.category) {
-                              case 'company':
-                                details = `Company skid · ${getSkidSection(row.item)}`;
-                                break;
-                              case 'customer':
-                                details = `Customer skid · ${row.item.customerName} · ${stateLabel(row.item.state)}`;
-                                break;
-                              case 'truck':
-                                details = `Truck · ${stateLabel(row.item.status)}`;
-                                break;
-                              case 'in_transit':
-                                details = `Truck in transit · ${row.item.customer}`;
-                                break;
-                              case 'returning':
-                                details = row.item.returningFrom
-                                  ? `Returning truck · ${row.item.returningFrom}`
-                                  : 'Returning truck';
-                                break;
-                            }
-
-                            return (
-                              <li
-                                key={`${row.category}-${getAssetSearchRowId(row)}`}
-                              >
-                                <button
-                                  type="button"
-                                  onClick={() => openAssetSearchResult(row)}
-                                  className="flex min-h-12 w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left transition hover:bg-[var(--bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
-                                >
-                                  <span className="min-w-0">
-                                    <span className="block truncate text-sm font-semibold">
-                                      {title}
-                                    </span>
-                                    <span className="block truncate text-xs text-[var(--muted)]">
-                                      {details}
-                                    </span>
-                                  </span>
-                                  <span className="shrink-0 text-xs font-medium text-[var(--brand)]">
-                                    Open
-                                  </span>
-                                </button>
-                              </li>
-                            );
-                          })}
-                        </ul>
-                        {assetRows.length > 8 ? (
-                          <p className="border-t border-[var(--border)] px-3 py-2 text-xs text-[var(--muted)]">
-                            Showing 8 of {assetRows.length} matches. Refine the
-                            search to narrow the results.
-                          </p>
-                        ) : null}
-                      </>
-                    ) : null}
-                  </div>
-                ) : null}
-              </div>
-              <select
-                className={`${readInputClass()} min-w-0 text-xs sm:text-sm`}
-                value={boardKind}
-                onChange={(event) => {
-                  setAssetFilters({
-                    boardKind: event.target.value as BoardKind,
-                  });
-                  resetAssetPage();
-                }}
-                aria-label="Filter by asset type"
-              >
-                <option value="all">All asset types</option>
-                <option value="company">Company skids</option>
-                <option value="customer">Customer skids</option>
-                <option value="truck">Trucks</option>
-              </select>
-              <select
-                className={`${readInputClass()} min-w-0 text-xs sm:text-sm`}
-                value={skidState}
-                onChange={(event) => {
-                  setAssetFilters({
-                    skidState: event.target.value as SkidStateFilter,
-                  });
-                  resetAssetPage();
-                }}
-                aria-label="Filter by skid loading state"
-              >
-                <option value="all">All skid states</option>
-                <option value="loading">Loading</option>
-                <option value="on_hold">On hold</option>
-                <option value="loaded">Loaded</option>
-                <option value="empty">Empty</option>
-              </select>
-              <select
-                className={`${readInputClass()} min-w-0 text-xs sm:text-sm`}
-                value={skidCondition}
-                onChange={(event) => {
-                  setAssetFilters({
-                    skidCondition: event.target.value as SkidConditionFilter,
-                  });
-                  resetAssetPage();
-                }}
-                aria-label="Filter by skid condition"
-              >
-                <option value="all">All skid conditions</option>
-                <option value="washing">Washing</option>
-                <option value="maintenance">Maintenance</option>
-                <option value="new">New</option>
-              </select>
-              <select
-                className={`${readInputClass()} min-w-0 text-xs sm:text-sm`}
-                value={truckStatus}
-                onChange={(event) => {
-                  setAssetFilters({
-                    truckStatus: event.target.value as TruckStatusFilter,
-                  });
-                  resetAssetPage();
-                }}
-                aria-label="Filter by truck status"
-              >
-                <option value="all">All truck statuses</option>
-                <option value="available">Available</option>
-                <option value="standby">Standby</option>
-                <option value="maintenance">Maintenance</option>
-              </select>
-              <select
-                className={`${readInputClass()} min-w-0 text-xs sm:text-sm`}
-                value={movementStatus}
-                onChange={(event) => {
-                  setAssetFilters({
-                    movementStatus: event.target.value as MovementStatusFilter,
-                  });
-                  resetAssetPage();
-                }}
-                aria-label="Filter by movement status"
-              >
-                <option value="all">All movement statuses</option>
-                <option value="in_transit">In transit</option>
-                <option value="returning">Returning</option>
-              </select>
-            </div>
-
-            <AssetCategoryPagination
-              label="Assets"
-              page={currentAssetPage}
-              pageCount={assetPageCount}
-              pageSize={assetPageSize}
-              totalItems={assetRows.length}
-              onPageChange={setAssetPage}
-              onPageSizeChange={setAssetPageSize}
-            />
-
-            <div className="mt-4 grid gap-3 sm:mt-5">
-              <AssetCategoryAccordion
-                category="company"
-                title="Company skids"
-                count={boardRows.length}
-                isOpen={openAssetCategory === 'company'}
-                onToggle={() =>
-                  setOpenAssetCategory(
-                    openAssetCategory === 'company' ? null : 'company',
-                  )
-                }
-              >
-                {companyPage.length ? (
-                  <ul className="space-y-2">
-                    {companyPage.map((skid) => {
-                      const eligible = dispatchSkids.some(
-                        (dispatchSkid) => dispatchSkid.id === skid.id,
-                      );
-                      return (
-                        <li
-                          key={skid.id}
-                          id={`plant-status-asset-company-${skid.id}`}
-                          className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3"
-                        >
-                          <div className="flex flex-wrap items-start justify-between gap-2">
-                            <div>
-                              <p className="font-bold">{skid.skidNum}</p>
-                              <p className="mt-0.5 text-xs text-[var(--muted)]">
-                                Report section: {getSkidSection(skid)}
-                              </p>
-                            </div>
-                            <span
-                              className={`rounded-full border px-2 py-0.5 text-xs ${statusPillClass(skid.state)}`}
-                            >
-                              {stateLabel(skid.state)}
-                            </span>
-                          </div>
-                          <div className="mt-2 flex flex-wrap gap-1.5">
-                            {skid.isForWashing ? (
-                              <span className="rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-xs text-sky-800 dark:text-sky-300">
-                                Washing
-                              </span>
-                            ) : null}
-                            {skid.status === 'maintenance' ? (
-                              <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-xs text-amber-800 dark:text-amber-300">
-                                Maintenance
-                              </span>
-                            ) : null}
-                            {skid.isNew ? (
-                              <span className="rounded-full border border-[var(--border)] px-2 py-0.5 text-xs text-[var(--muted)]">
-                                New
-                              </span>
-                            ) : null}
-                          </div>
-                          {skid.maintenanceNote ? (
-                            <p className="mt-2 text-xs text-[var(--muted)]">
-                              Note: {skid.maintenanceNote}
-                            </p>
-                          ) : null}
-                          <div className="mt-3 flex flex-wrap gap-2">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                selectSkid({
-                                  id: skid.id,
-                                  skidNum: skid.skidNum,
-                                  status: skid.status,
-                                  state: skid.state,
-                                  isForWashing: skid.isForWashing,
-                                  isNew: skid.isNew,
-                                  maintenanceNote: skid.maintenanceNote,
-                                  plantStatusPriority: skid.plantStatusPriority,
-                                })
-                              }
-                              className="min-h-8 rounded-lg border border-[var(--border)] px-2.5 text-xs font-semibold hover:bg-[var(--card)]"
-                            >
-                              Edit
-                            </button>
-                            {eligible ? (
-                              <Link
-                                href={`/movements/new?type=dispatch&skidId=${encodeURIComponent(skid.id)}`}
-                                className="inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-[var(--brand)] px-2.5 text-xs font-semibold text-[var(--brand-foreground)] hover:opacity-90"
-                              >
-                                <Truck aria-hidden="true" size={13} />
-                                Dispatch
-                              </Link>
-                            ) : null}
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                ) : (
-                  <p className="rounded-xl border border-dashed border-[var(--border)] p-4 text-sm text-[var(--muted)]">
-                    {boardRows.length
-                      ? 'No company skids on this page.'
-                      : 'No company skids match these filters.'}
+                </div>
+                <div>
+                  <p className="mb-2 text-xs font-semibold text-[var(--muted)]">
+                    Skid state
                   </p>
-                )}
-                {dispatchError ? (
-                  <p
-                    role="alert"
-                    className="mt-2 text-xs text-[var(--critical)]"
-                  >
+                  <FilterChoiceGroup
+                    label="Skid state"
+                    value={skidAssetState}
+                    options={[
+                      { value: 'all', label: 'All states' },
+                      { value: 'loading', label: 'Loading' },
+                      { value: 'on_hold', label: 'On hold' },
+                      { value: 'loaded', label: 'Loaded' },
+                      { value: 'empty', label: 'Empty' },
+                      ...(skidOwner === 'customer'
+                        ? []
+                        : [
+                            { value: 'washing' as const, label: 'Washing' },
+                            {
+                              value: 'maintenance' as const,
+                              label: 'Maintenance',
+                            },
+                          ]),
+                    ]}
+                    onChange={(state) => {
+                      setSkidAssetState(state);
+                      setVisibleSkidCount(12);
+                    }}
+                  />
+                </div>
+              </div>
+
+              <p className="text-sm text-[var(--muted)]" aria-live="polite">
+                  {filteredSkidRows.length} matching{' '}
+                  {filteredSkidRows.length === 1 ? 'skid' : 'skids'}.
+              </p>
+              {skidOwner !== 'customer' && dispatchError ? (
+                  <p role="alert" className="text-xs text-[var(--critical)]">
                     Dispatch eligibility could not be checked: {dispatchError}
                   </p>
-                ) : null}
-              </AssetCategoryAccordion>
-
-              <div className="space-y-3">
-                <AssetCategoryAccordion
-                  category="customer"
-                  title="Customer skids"
-                  count={customerRows.length}
-                  isOpen={openAssetCategory === 'customer'}
-                  onToggle={() =>
-                    setOpenAssetCategory(
-                      openAssetCategory === 'customer' ? null : 'customer',
-                    )
-                  }
-                >
-                  {customerPage.length ? (
-                    <ul className="space-y-2">
-                      {customerPage.map((loading) => (
+              ) : null}
+              {visibleSkidRows.length ? (
+                <ul className="grid gap-3 lg:grid-cols-2">
+                  {visibleSkidRows.map((row) => {
+                    if (row.category === 'customer') {
+                      const loading = row.item;
+                      return (
                         <li
-                          key={loading.id}
+                          key={`customer-${loading.id}`}
                           id={`plant-status-asset-customer-${loading.id}`}
                           className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3"
                         >
                           <div className="flex items-start justify-between gap-2">
-                            <div>
+                            <div className="min-w-0">
                               <p className="font-bold">{loading.skidNum}</p>
-                              <p className="text-xs text-[var(--muted)]">
-                                {loading.customerName}
+                              <p className="truncate text-xs text-[var(--muted)]">
+                                Customer skid | {loading.customerName}
                               </p>
                             </div>
                             <span
-                              className={`rounded-full border px-2 py-0.5 text-xs ${statusPillClass(loading.state)}`}
+                              className={`shrink-0 rounded-full border px-2 py-0.5 text-xs ${statusPillClass(loading.state)}`}
                             >
                               {stateLabel(loading.state)}
                             </span>
@@ -2906,7 +2639,7 @@ export default function PlantStatusClient({
                           <p className="mt-2 text-xs text-[var(--muted)]">
                             Arrived {formatTime(loading.arrivedAt)}
                             {loading.loadedAt
-                              ? ` · Loaded ${formatTime(loading.loadedAt)}`
+                              ? ` | Loaded ${formatTime(loading.loadedAt)}`
                               : ''}
                           </p>
                           <label className="mt-3 block">
@@ -2917,13 +2650,14 @@ export default function PlantStatusClient({
                               className={`${readInputClass()} min-h-9 py-1.5 text-xs`}
                               value={loading.state}
                               disabled={customerActionId === loading.id}
-                              onChange={(event) =>
-                                void updateCustomerState(
-                                  loading.id,
-                                  event.target.value as
-                                    'empty' | 'loading' | 'loaded' | 'on_hold',
-                                )
-                              }
+                              onChange={(event) => {
+                                if (isCustomerSkidState(event.target.value)) {
+                                  void updateCustomerState(
+                                    loading.id,
+                                    event.target.value,
+                                  );
+                                }
+                              }}
                             >
                               <option value="empty">Empty</option>
                               <option value="loading">Loading</option>
@@ -2965,157 +2699,227 @@ export default function PlantStatusClient({
                             )}
                           </div>
                         </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="rounded-xl border border-dashed border-[var(--border)] p-4 text-sm text-[var(--muted)]">
-                      {customerRows.length
-                        ? 'No customer skids on this page.'
-                        : 'No active customer skids match these filters.'}
-                    </p>
-                  )}
-                </AssetCategoryAccordion>
+                      );
+                    }
 
-                <AssetCategoryAccordion
-                  category="truck"
-                  title="Trucks"
-                  count={truckRows.length}
-                  isOpen={openAssetCategory === 'truck'}
-                  onToggle={() =>
-                    setOpenAssetCategory(
-                      openAssetCategory === 'truck' ? null : 'truck',
-                    )
-                  }
-                >
-                  {truckPage.length ? (
-                    <ul className="space-y-2">
-                      {truckPage.map((truck) => (
-                        <li
-                          key={truck.id}
-                          id={`plant-status-asset-truck-${truck.id}`}
-                          className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3"
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <p className="font-bold">{truck.truckNum}</p>
-                            <span
-                              className={`rounded-full border px-2 py-0.5 text-xs ${statusPillClass(truck.status)}`}
-                            >
-                              {stateLabel(truck.status)}
-                            </span>
-                          </div>
-                          {truck.maintenanceNote ? (
-                            <p className="mt-2 text-xs text-[var(--muted)]">
-                              Note: {truck.maintenanceNote}
+                    const skid = row.item;
+                    const eligible = dispatchSkids.some(
+                      (dispatchSkid) => dispatchSkid.id === skid.id,
+                    );
+                    return (
+                      <li
+                        key={`company-${skid.id}`}
+                        id={`plant-status-asset-company-${skid.id}`}
+                        className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <p className="font-bold">{skid.skidNum}</p>
+                            <p className="mt-0.5 text-xs text-[var(--muted)]">
+                              Company skid | Report section:{' '}
+                              {getSkidSection(skid)}
                             </p>
+                          </div>
+                          <span
+                            className={`rounded-full border px-2 py-0.5 text-xs ${statusPillClass(skid.state)}`}
+                          >
+                            {stateLabel(skid.state)}
+                          </span>
+                        </div>
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {skid.isForWashing ? (
+                            <span className="rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-xs text-sky-800 dark:text-sky-300">
+                              Washing
+                            </span>
                           ) : null}
+                          {skid.status === 'maintenance' ? (
+                            <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-xs text-amber-800 dark:text-amber-300">
+                              Maintenance
+                            </span>
+                          ) : null}
+                          {skid.isNew ? (
+                            <span className="rounded-full border border-[var(--border)] px-2 py-0.5 text-xs text-[var(--muted)]">
+                              New
+                            </span>
+                          ) : null}
+                        </div>
+                        {skid.maintenanceNote ? (
+                          <p className="mt-2 text-xs text-[var(--muted)]">
+                            Note: {skid.maintenanceNote}
+                          </p>
+                        ) : null}
+                        <div className="mt-3 flex flex-wrap gap-2">
                           <button
                             type="button"
-                            onClick={() => selectTruck(truck)}
-                            className="mt-3 min-h-8 rounded-lg border border-[var(--border)] px-2.5 text-xs font-semibold hover:bg-[var(--card)]"
+                            onClick={() =>
+                              selectSkid({
+                                id: skid.id,
+                                skidNum: skid.skidNum,
+                                status: skid.status,
+                                state: skid.state,
+                                isForWashing: skid.isForWashing,
+                                isNew: skid.isNew,
+                                maintenanceNote: skid.maintenanceNote,
+                                plantStatusPriority: skid.plantStatusPriority,
+                              })
+                            }
+                            className="min-h-8 rounded-lg border border-[var(--border)] px-2.5 text-xs font-semibold hover:bg-[var(--card)]"
                           >
                             Edit
                           </button>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="rounded-xl border border-dashed border-[var(--border)] p-4 text-sm text-[var(--muted)]">
-                      {truckRows.length
-                        ? 'No trucks on this page.'
-                        : 'No trucks match these filters.'}
-                    </p>
-                  )}
-                </AssetCategoryAccordion>
-
-                <AssetCategoryAccordion
-                  category="in_transit"
-                  title="Trucks in transit"
-                  count={inTransitRows.length}
-                  isOpen={openAssetCategory === 'in_transit'}
-                  onToggle={() =>
-                    setOpenAssetCategory(
-                      openAssetCategory === 'in_transit' ? null : 'in_transit',
-                    )
-                  }
+                          {eligible ? (
+                            <Link
+                              href={`/movements/new?type=dispatch&skidId=${encodeURIComponent(skid.id)}`}
+                              className="inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-[var(--brand)] px-2.5 text-xs font-semibold text-[var(--brand-foreground)] hover:opacity-90"
+                            >
+                              <Truck aria-hidden="true" size={13} />
+                              Dispatch
+                            </Link>
+                          ) : null}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <p className="rounded-xl border border-dashed border-[var(--border)] p-4 text-sm text-[var(--muted)]">
+                  No skids match these filters.
+                </p>
+              )}
+              {visibleSkidRows.length < filteredSkidRows.length ? (
+                <button
+                  type="button"
+                  onClick={() => setVisibleSkidCount((count) => count + 12)}
+                  className="min-h-10 rounded-xl border border-[var(--border)] px-4 text-sm font-semibold hover:bg-[var(--bg)]"
                 >
-                  {inTransitPage.length ? (
-                    <ul className="space-y-2">
-                      {inTransitPage.map((truck) => (
+                  Show 12 more skids
+                </button>
+              ) : null}
+            </section>
+          ) : (
+            <section className="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-sm sm:p-5">
+              <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3 sm:p-4">
+                <p className="mb-2 text-xs font-semibold text-[var(--muted)]">
+                  Truck status
+                </p>
+                <FilterChoiceGroup
+                  label="Truck status"
+                  value={truckAssetState}
+                  options={[
+                    { value: 'all', label: 'All trucks' },
+                    { value: 'available', label: 'On ground' },
+                    { value: 'standby', label: 'Standby' },
+                    { value: 'maintenance', label: 'Maintenance' },
+                    { value: 'in_transit', label: 'In transit' },
+                    { value: 'returning', label: 'Returning' },
+                  ]}
+                  onChange={(state) => {
+                    setTruckAssetState(state);
+                    setVisibleTruckCount(12);
+                  }}
+                />
+              </div>
+              <p className="text-sm text-[var(--muted)]" aria-live="polite">
+                {filteredTruckRows.length} matching trucks or movements.
+              </p>
+              {visibleTruckRows.length ? (
+                <ul className="grid gap-3 lg:grid-cols-2">
+                  {visibleTruckRows.map((row) => {
+                    if (row.kind === 'in_transit') {
+                      const movement = row.item;
+                      return (
                         <li
-                          key={truck.movementId}
-                          id={`plant-status-asset-in_transit-${truck.movementId}`}
+                          key={`in-transit-${row.id}`}
+                          id={`plant-status-asset-in_transit-${row.id}`}
                           className="rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
                         >
                           <Link
-                            href={`/movements?view=active&movementId=${encodeURIComponent(truck.movementId)}`}
+                            href={`/movements?view=active&movementId=${encodeURIComponent(movement.movementId)}`}
                             className="flex min-h-12 items-center justify-between gap-2 rounded-xl p-3 transition hover:bg-[var(--card)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                           >
                             <span className="font-semibold">
-                              {truck.truckNum}
+                              {movement.truckNum}
                             </span>
                             <span className="text-xs text-[var(--muted)]">
-                              {truck.customer}
+                              {movement.customer}
                             </span>
                           </Link>
                         </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="rounded-xl border border-dashed border-[var(--border)] p-4 text-sm text-[var(--muted)]">
-                      {inTransitRows.length
-                        ? 'No trucks in transit on this page.'
-                        : 'No trucks are currently in transit.'}
-                    </p>
-                  )}
-                </AssetCategoryAccordion>
-
-                <AssetCategoryAccordion
-                  category="returning"
-                  title="Returning trucks"
-                  count={returningRows.length}
-                  isOpen={openAssetCategory === 'returning'}
-                  onToggle={() =>
-                    setOpenAssetCategory(
-                      openAssetCategory === 'returning' ? null : 'returning',
-                    )
-                  }
-                >
-                  {returningPage.length ? (
-                    <ul className="space-y-2">
-                      {returningPage.map((truck) => (
+                      );
+                    }
+                    if (row.kind === 'returning') {
+                      const movement = row.item;
+                      return (
                         <li
-                          key={truck.movementId}
-                          id={`plant-status-asset-returning-${truck.movementId}`}
+                          key={`returning-${row.id}`}
+                          id={`plant-status-asset-returning-${row.id}`}
                           className="rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
                         >
                           <Link
-                            href={`/movements?view=active&movementId=${encodeURIComponent(truck.movementId)}`}
+                            href={`/movements?view=active&movementId=${encodeURIComponent(movement.movementId)}`}
                             className="flex min-h-12 items-center justify-between gap-2 rounded-xl p-3 transition hover:bg-[var(--card)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                           >
                             <span className="font-semibold">
-                              {truck.truckNum}
+                              {movement.truckNum}
                             </span>
-                            {truck.returningFrom ? (
+                            {movement.returningFrom ? (
                               <span className="text-xs text-[var(--muted)]">
-                                {truck.returningFrom}
+                                {movement.returningFrom}
                               </span>
                             ) : null}
                           </Link>
                         </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="rounded-xl border border-dashed border-[var(--border)] p-4 text-sm text-[var(--muted)]">
-                      {returningRows.length
-                        ? 'No trucks returning to the plant on this page.'
-                        : 'No trucks are currently returning to the plant.'}
-                    </p>
-                  )}
-                </AssetCategoryAccordion>
-              </div>
-            </div>
-          </div>
-        </details>
+                      );
+                    }
+
+                    const truck = row.item;
+                    return (
+                      <li
+                        key={`truck-${truck.id}`}
+                        id={`plant-status-asset-truck-${truck.id}`}
+                        className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="font-bold">{truck.truckNum}</p>
+                          <span
+                            className={`rounded-full border px-2 py-0.5 text-xs ${statusPillClass(truck.status)}`}
+                          >
+                            {stateLabel(truck.status)}
+                          </span>
+                        </div>
+                        {truck.maintenanceNote ? (
+                          <p className="mt-2 text-xs text-[var(--muted)]">
+                            Note: {truck.maintenanceNote}
+                          </p>
+                        ) : null}
+                        <button
+                          type="button"
+                          onClick={() => selectTruck(truck)}
+                          className="mt-3 min-h-8 rounded-lg border border-[var(--border)] px-2.5 text-xs font-semibold hover:bg-[var(--card)]"
+                        >
+                          Edit
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <p className="rounded-xl border border-dashed border-[var(--border)] p-4 text-sm text-[var(--muted)]">
+                  No trucks match this filter.
+                </p>
+              )}
+              {visibleTruckRows.length < filteredTruckRows.length ? (
+                <button
+                  type="button"
+                  onClick={() => setVisibleTruckCount((count) => count + 12)}
+                  className="min-h-10 rounded-xl border border-[var(--border)] px-4 text-sm font-semibold hover:bg-[var(--bg)]"
+                >
+                  Show 12 more trucks
+                </button>
+              ) : null}
+            </section>
+          )}
+        </section>
       ) : null}
     </div>
   );

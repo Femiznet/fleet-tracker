@@ -18,6 +18,7 @@ export const createCustomerSkidLoadingSchema = z
   .object({
     customerName: z.string().trim().min(1).max(255),
     skidNum: customerSkidNumberSchema,
+    state: customerSkidLoadingStateSchema.default('empty'),
   })
   .strict();
 
@@ -40,7 +41,7 @@ export const customerSkidLoadingListQuerySchema = z
 export type CustomerSkidLoadingState = z.infer<
   typeof customerSkidLoadingStateSchema
 >;
-export type CreateCustomerSkidLoadingInput = z.infer<
+export type CreateCustomerSkidLoadingInput = z.input<
   typeof createCustomerSkidLoadingSchema
 >;
 export type UpdateCustomerSkidLoadingInput = z.infer<

@@ -5,14 +5,6 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 export type PlantStatusTab = 'overview' | 'assets' | 'report';
-export type SkidStateFilter =
-  'all' | 'loading' | 'on_hold' | 'loaded' | 'empty';
-export type SkidConditionFilter = 'all' | 'washing' | 'maintenance' | 'new';
-export type TruckStatusFilter = 'all' | 'available' | 'standby' | 'maintenance';
-export type MovementStatusFilter = 'all' | 'in_transit' | 'returning';
-export type BoardKind = 'all' | 'company' | 'customer' | 'truck';
-export type AssetCategory =
-  'company' | 'customer' | 'truck' | 'in_transit' | 'returning';
 
 export type MetricValues = {
   inletPressureBar: string;
@@ -38,29 +30,17 @@ export type PlantStatusReportDraft = {
   extraFieldPageSize: number;
 };
 
-export type PlantStatusAssetFilters = {
-  boardSearch: string;
-  boardKind: BoardKind;
-  skidState: SkidStateFilter;
-  skidCondition: SkidConditionFilter;
-  truckStatus: TruckStatusFilter;
-  movementStatus: MovementStatusFilter;
-};
-
 export type PlantStatusCustomerDraft = {
   skidNum: string;
   name: string;
   nameWasEdited: boolean;
+  state: 'empty' | 'loading' | 'loaded' | 'on_hold';
 };
 
 type PersistedPlantStatusDrafts = {
   activeTab: PlantStatusTab;
   reportDraft: PlantStatusReportDraft;
-  assetFilters: PlantStatusAssetFilters;
   customerDraft: PlantStatusCustomerDraft;
-  openAssetCategory: AssetCategory | null;
-  assetPage: number;
-  assetPageSize: number;
 };
 
 type PlantStatusDraftStore = PersistedPlantStatusDrafts & {
@@ -86,12 +66,7 @@ type PlantStatusDraftStore = PersistedPlantStatusDrafts & {
   setExtraEntries: (
     updater: ExtraEntry[] | ((previous: ExtraEntry[]) => ExtraEntry[]),
   ) => void;
-  setAssetFilters: (updates: Partial<PlantStatusAssetFilters>) => void;
   setCustomerDraft: (updates: Partial<PlantStatusCustomerDraft>) => void;
-  setOpenAssetCategory: (category: AssetCategory | null) => void;
-  setAssetPage: (page: number) => void;
-  setAssetPageSize: (pageSize: number) => void;
-  resetAssetPage: () => void;
   setExtraFieldPage: (page: number) => void;
   setExtraFieldPageSize: (pageSize: number) => void;
 };
@@ -106,18 +81,6 @@ const initialReportDraft: PlantStatusReportDraft = {
   reportDirty: false,
   extraFieldPage: 1,
   extraFieldPageSize: 5,
-};
-
-const initialAssetPage = 1;
-const initialAssetPageSize = 12;
-
-const initialAssetFilters: PlantStatusAssetFilters = {
-  boardSearch: '',
-  boardKind: 'all',
-  skidState: 'all',
-  skidCondition: 'all',
-  truckStatus: 'all',
-  movementStatus: 'all',
 };
 
 let nextDraftId = 0;
@@ -184,13 +147,12 @@ export const usePlantStatusDraftStore = create<PlantStatusDraftStore>()(
     (set) => ({
       activeTab: 'overview',
       reportDraft: initialReportDraft,
-      assetFilters: {
-        ...initialAssetFilters,
+      customerDraft: {
+        skidNum: '',
+        name: '',
+        nameWasEdited: false,
+        state: 'empty',
       },
-      customerDraft: { skidNum: '', name: '', nameWasEdited: false },
-      openAssetCategory: null,
-      assetPage: initialAssetPage,
-      assetPageSize: initialAssetPageSize,
       hasHydrated: false,
       hydrationError: null,
       setHasHydrated: (hasHydrated) => set({ hasHydrated }),
@@ -230,19 +192,10 @@ export const usePlantStatusDraftStore = create<PlantStatusDraftStore>()(
             ),
           },
         })),
-      setAssetFilters: (updates) =>
-        set((state) => ({
-          assetFilters: { ...state.assetFilters, ...updates },
-        })),
       setCustomerDraft: (updates) =>
         set((state) => ({
           customerDraft: { ...state.customerDraft, ...updates },
         })),
-      setOpenAssetCategory: (openAssetCategory) => set({ openAssetCategory }),
-      setAssetPage: (assetPage) => set({ assetPage }),
-      setAssetPageSize: (assetPageSize) =>
-        set({ assetPageSize, assetPage: initialAssetPage }),
-      resetAssetPage: () => set({ assetPage: initialAssetPage }),
       setExtraFieldPage: (extraFieldPage) =>
         set((state) => ({
           reportDraft: {
@@ -261,7 +214,7 @@ export const usePlantStatusDraftStore = create<PlantStatusDraftStore>()(
     }),
     {
       name: 'fleet-tracker:plant-status-drafts',
-      version: 5,
+      version: 6,
       storage: createJSONStorage(() => sessionStorage),
       skipHydration: true,
       migrate: (persistedState) => {
@@ -269,55 +222,21 @@ export const usePlantStatusDraftStore = create<PlantStatusDraftStore>()(
           return {
             activeTab: 'overview',
             reportDraft: initialReportDraft,
-            assetFilters: initialAssetFilters,
-            customerDraft: { skidNum: '', name: '', nameWasEdited: false },
-            openAssetCategory: null,
-            assetPage: initialAssetPage,
-            assetPageSize: initialAssetPageSize,
+            customerDraft: {
+              skidNum: '',
+              name: '',
+              nameWasEdited: false,
+              state: 'empty',
+            },
           };
         }
 
-        const persistedFilters = isRecord(persistedState.assetFilters)
-          ? persistedState.assetFilters
-          : {};
-        const previousBoardFilter = persistedFilters.boardFilter;
-        const normalizedFilters = { ...persistedFilters };
-        delete normalizedFilters.boardFilter;
         const reportDraft = isRecord(persistedState.reportDraft)
           ? persistedState.reportDraft
           : {};
-        const oldStatusFilters =
-          typeof previousBoardFilter === 'string'
-            ? {
-                skidState:
-                  previousBoardFilter === 'loading' ||
-                  previousBoardFilter === 'on_hold' ||
-                  previousBoardFilter === 'loaded' ||
-                  previousBoardFilter === 'empty'
-                    ? previousBoardFilter
-                    : 'all',
-                skidCondition:
-                  previousBoardFilter === 'washing' ||
-                  previousBoardFilter === 'new' ||
-                  (previousBoardFilter === 'maintenance' &&
-                    persistedFilters.boardKind !== 'truck')
-                    ? previousBoardFilter
-                    : 'all',
-                truckStatus:
-                  previousBoardFilter === 'available' ||
-                  previousBoardFilter === 'standby' ||
-                  (previousBoardFilter === 'maintenance' &&
-                    (persistedFilters.boardKind === 'truck' ||
-                      persistedFilters.boardKind === 'all'))
-                    ? previousBoardFilter
-                    : 'all',
-                movementStatus:
-                  previousBoardFilter === 'in_transit' ||
-                  previousBoardFilter === 'returning'
-                    ? previousBoardFilter
-                    : 'all',
-              }
-            : {};
+        const customerDraft = isRecord(persistedState.customerDraft)
+          ? persistedState.customerDraft
+          : {};
 
         return {
           activeTab:
@@ -330,54 +249,29 @@ export const usePlantStatusDraftStore = create<PlantStatusDraftStore>()(
             ...reportDraft,
             extraEntries: migrateReportEntries(reportDraft.extraEntries),
           } as PlantStatusReportDraft,
-          assetFilters: {
-            ...initialAssetFilters,
-            ...normalizedFilters,
-            ...oldStatusFilters,
-          } as PlantStatusAssetFilters,
           customerDraft: {
             skidNum:
-              isRecord(persistedState.customerDraft) &&
-              typeof persistedState.customerDraft.skidNum === 'string'
-                ? persistedState.customerDraft.skidNum
+              typeof customerDraft.skidNum === 'string'
+                ? customerDraft.skidNum
                 : '',
             name:
-              isRecord(persistedState.customerDraft) &&
-              typeof persistedState.customerDraft.name === 'string'
-                ? persistedState.customerDraft.name
+              typeof customerDraft.name === 'string'
+                ? customerDraft.name
                 : '',
-            nameWasEdited:
-              isRecord(persistedState.customerDraft) &&
-              persistedState.customerDraft.nameWasEdited === true,
+            nameWasEdited: customerDraft.nameWasEdited === true,
+            state:
+              customerDraft.state === 'loading' ||
+              customerDraft.state === 'loaded' ||
+              customerDraft.state === 'on_hold'
+                ? customerDraft.state
+                : 'empty',
           },
-          openAssetCategory:
-            persistedState.openAssetCategory === 'company' ||
-            persistedState.openAssetCategory === 'customer' ||
-            persistedState.openAssetCategory === 'truck' ||
-            persistedState.openAssetCategory === 'in_transit' ||
-            persistedState.openAssetCategory === 'returning'
-              ? persistedState.openAssetCategory
-              : null,
-          assetPage: initialAssetPage,
-          assetPageSize: initialAssetPageSize,
         };
       },
-      partialize: ({
+      partialize: ({ activeTab, reportDraft, customerDraft }) => ({
         activeTab,
         reportDraft,
-        assetFilters,
         customerDraft,
-        openAssetCategory,
-        assetPage,
-        assetPageSize,
-      }) => ({
-        activeTab,
-        reportDraft,
-        assetFilters,
-        customerDraft,
-        openAssetCategory,
-        assetPage,
-        assetPageSize,
       }),
       onRehydrateStorage: () => (state, error) => {
         state?.setHasHydrated(true);
