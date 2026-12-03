@@ -23,18 +23,24 @@ class SkidYardUpdateError extends Error {
   }
 }
 
-async function applySkidYardUpdate(update: SkidYardUpdate, tx: DbTransaction) {
+async function applySkidYardUpdate(
+  update: SkidYardUpdate,
+  tx: DbTransaction,
+  allowCustomerOwned = false,
+) {
   const [existing] = await tx
     .select()
     .from(skids)
     .where(eq(skids.id, update.id))
     .for('update');
 
-  if (!existing || existing.customerId !== null) {
+  if (!existing || (existing.customerId !== null && !allowCustomerOwned)) {
     throw new SkidYardUpdateError(
-      'Plant status updates only support company-owned skids',
-      400,
-      'COMPANY_SKID_REQUIRED',
+      existing
+        ? 'Plant status report updates only support company-owned skids'
+        : 'This skid no longer exists',
+      existing ? 400 : 404,
+      existing ? 'COMPANY_SKID_REQUIRED' : 'SKID_NOT_FOUND',
     );
   }
 
@@ -88,6 +94,14 @@ async function applySkidYardUpdate(update: SkidYardUpdate, tx: DbTransaction) {
   const isCurrentlyInMaintenance = existing.status === 'maintenance';
   const nextIsInMaintenance =
     update.isInMaintenance ?? isCurrentlyInMaintenance;
+
+  if (existing.customerId !== null && nextIsForWashing) {
+    throw new SkidYardUpdateError(
+      'Customer-owned skids cannot be marked for Washing',
+      400,
+      'CUSTOMER_SKID_WASHING_UNSUPPORTED',
+    );
+  }
 
   if (
     nextIsForWashing &&
@@ -204,7 +218,7 @@ export async function batchUpdateSkidYardStates(
 }
 
 export async function updateSkidYardStatus(update: SkidYardUpdate) {
-  return db.transaction((tx) => applySkidYardUpdate(update, tx));
+  return db.transaction((tx) => applySkidYardUpdate(update, tx, true));
 }
 
 export async function updateCurrentPlantStatus(input: UpdatePlantStatusInput) {

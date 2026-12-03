@@ -20,6 +20,7 @@ import {
 } from '@/actions/action-result';
 import { db } from '@fleet/database';
 import {
+  customers,
   geofenceZones,
   movements,
   skidStateEnum,
@@ -63,6 +64,8 @@ const skidRegistrationSchema = z
 
 export type PlantStatusSkidOption = {
   id: string;
+  customerId: string | null;
+  customerName: string | null;
   skidNum: string;
   status: Skid['status'];
   state: Skid['state'];
@@ -706,6 +709,8 @@ export async function searchPlantStatusSkidsAction(
     const data = await db
       .select({
         id: skids.id,
+        customerId: skids.customerId,
+        customerName: customers.name,
         skidNum: skids.skidNum,
         status: skids.status,
         state: skids.state,
@@ -715,13 +720,13 @@ export async function searchPlantStatusSkidsAction(
         plantStatusPriority: skids.plantStatusPriority,
       })
       .from(skids)
+      .leftJoin(customers, eq(skids.customerId, customers.id))
       .leftJoin(
         geofenceZones,
         sql`UPPER(TRIM(${skids.currentLoc})) = UPPER(TRIM(${geofenceZones.geofenceName})) AND ${geofenceZones.type} = 'plant'`,
       )
       .where(
         and(
-          isNull(skids.customerId),
           ilike(skids.skidNum, `%${parsed.data}%`),
           eq(geofenceZones.type, 'plant'),
           or(
@@ -738,7 +743,7 @@ export async function searchPlantStatusSkidsAction(
   } catch (error) {
     return {
       success: false,
-      error: actionError(error, 'Failed to search company skids'),
+      error: actionError(error, 'Failed to search plant skids'),
     };
   }
 }

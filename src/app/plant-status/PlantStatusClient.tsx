@@ -246,7 +246,7 @@ function getSkidSection(skid: DashboardData['plantSkids'][number]) {
   return stateLabel(skid.state);
 }
 
-function companySkidMatchesStatus(
+function plantSkidMatchesStatus(
   skid: DashboardData['plantSkids'][number],
   stateFilter: SkidAssetState,
 ) {
@@ -547,7 +547,7 @@ export default function PlantStatusClient({
     }
   }, [selectedSkid, selectedTruck]);
 
-  const companySkids = useMemo(() => {
+  const plantSkids = useMemo(() => {
     const uniqueSkids = new Map<string, DashboardData['plantSkids'][number]>();
     for (const skid of [...data.plantSkids, ...data.maintenanceSkids]) {
       uniqueSkids.set(skid.id, skid);
@@ -692,10 +692,20 @@ export default function PlantStatusClient({
     const companyRows =
       skidOwner === 'customer'
         ? []
-        : companySkids.filter((skid) =>
-            companySkidMatchesStatus(skid, skidAssetState),
+        : plantSkids.filter(
+            (skid) =>
+              skid.customerId === null &&
+              plantSkidMatchesStatus(skid, skidAssetState),
           );
-    const customerRows =
+    const registeredCustomerRows =
+      skidOwner === 'company'
+        ? []
+        : plantSkids.filter(
+            (skid) =>
+              skid.customerId !== null &&
+              plantSkidMatchesStatus(skid, skidAssetState),
+          );
+    const customerLoadingRows =
       skidOwner === 'company' ||
       skidAssetState === 'washing' ||
       skidAssetState === 'maintenance'
@@ -707,10 +717,17 @@ export default function PlantStatusClient({
 
     return [
       ...companyRows.map((item) => ({ category: 'company' as const, item })),
-      ...customerRows.map((item) => ({ category: 'customer' as const, item })),
+      ...registeredCustomerRows.map((item) => ({
+        category: 'registered-customer' as const,
+        item,
+      })),
+      ...customerLoadingRows.map((item) => ({
+        category: 'customer-loading' as const,
+        item,
+      })),
     ];
   }, [
-    companySkids,
+    plantSkids,
     data.customerSkidLoadings,
     skidAssetState,
     skidOwner,
@@ -1342,7 +1359,7 @@ export default function PlantStatusClient({
   }
 
   const totalAssets =
-    companySkids.length +
+    plantSkids.length +
     data.customerSkidLoadings.length +
     data.plantTrucks.length +
     data.fleetSnapshot.trucksInTransit.length +
@@ -1778,24 +1795,26 @@ export default function PlantStatusClient({
                         </select>
                       </label>
                       <div className="space-y-2 pt-5">
-                        <label className="flex min-h-10 items-center gap-2 text-sm font-medium">
-                          <input
-                            type="checkbox"
-                            checked={skidDraft.isForWashing}
-                            disabled={
-                              skidDraft.state === 'loading' ||
-                              skidDraft.state === 'on_hold'
-                            }
-                            onChange={(event) =>
-                              updateSkidDraft(
-                                'isForWashing',
-                                event.target.checked,
-                              )
-                            }
-                            className="size-4 accent-[var(--brand)]"
-                          />
-                          For washing
-                        </label>
+                        {selectedSkid.customerId === null ? (
+                          <label className="flex min-h-10 items-center gap-2 text-sm font-medium">
+                            <input
+                              type="checkbox"
+                              checked={skidDraft.isForWashing}
+                              disabled={
+                                skidDraft.state === 'loading' ||
+                                skidDraft.state === 'on_hold'
+                              }
+                              onChange={(event) =>
+                                updateSkidDraft(
+                                  'isForWashing',
+                                  event.target.checked,
+                                )
+                              }
+                              className="size-4 accent-[var(--brand)]"
+                            />
+                            For washing
+                          </label>
+                        ) : null}
                         <label className="flex min-h-10 items-center gap-2 text-sm font-medium">
                           <input
                             type="checkbox"
@@ -2548,29 +2567,24 @@ export default function PlantStatusClient({
           {assetKind === 'skids' ? (
             <section className="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-sm sm:p-5">
               <label className="block text-xs font-semibold">
-                Find a company skid to edit
+                Find a plant skid to edit
                 <SearchableSelect
                   id="plant-status-skid-search"
-                  label="Company skid"
-                  options={companySkids.map((skid) => ({
-                    value: skid.id,
-                    label: `Skid ${skid.skidNum} — ${stateLabel(skid.state)}`,
-                  }))}
+                  label="Plant skid"
+                  options={plantSkids.map((skid) => {
+                    const ownerLabel = skid.customerId
+                      ? `Customer${skid.customerName ? ` · ${skid.customerName}` : ''}`
+                      : 'Company';
+                    return {
+                      value: skid.id,
+                      label: `Skid ${skid.skidNum} — ${ownerLabel} — ${stateLabel(skid.state)}`,
+                    };
+                  })}
                   value=""
                   placeholder="Search skids by number"
                   onChange={(id) => {
-                    const skid = companySkids.find((item) => item.id === id);
-                    if (!skid) return;
-                    selectSkid({
-                      id: skid.id,
-                      skidNum: skid.skidNum,
-                      status: skid.status,
-                      state: skid.state,
-                      isForWashing: skid.isForWashing,
-                      isNew: skid.isNew,
-                      maintenanceNote: skid.maintenanceNote,
-                      plantStatusPriority: skid.plantStatusPriority,
-                    });
+                    const skid = plantSkids.find((item) => item.id === id);
+                    if (skid) selectSkid(skid);
                   }}
                 />
               </label>
@@ -2591,8 +2605,7 @@ export default function PlantStatusClient({
                       setSkidOwner(owner);
                       if (
                         owner === 'customer' &&
-                        (skidAssetState === 'washing' ||
-                          skidAssetState === 'maintenance')
+                        skidAssetState === 'washing'
                       ) {
                         setSkidAssetState('all');
                       }
@@ -2615,13 +2628,8 @@ export default function PlantStatusClient({
                       { value: 'empty', label: 'Empty' },
                       ...(skidOwner === 'customer'
                         ? []
-                        : [
-                            { value: 'washing' as const, label: 'Washing' },
-                            {
-                              value: 'maintenance' as const,
-                              label: 'Maintenance',
-                            },
-                          ]),
+                        : [{ value: 'washing' as const, label: 'Washing' }]),
+                      { value: 'maintenance', label: 'Maintenance' },
                     ]}
                     onChange={(state) => {
                       setSkidAssetState(state);
@@ -2643,7 +2651,7 @@ export default function PlantStatusClient({
               {visibleSkidRows.length ? (
                 <ul className="grid gap-3 lg:grid-cols-2">
                   {visibleSkidRows.map((row) => {
-                    if (row.category === 'customer') {
+                    if (row.category === 'customer-loading') {
                       const loading = row.item;
                       return (
                         <li
@@ -2730,6 +2738,47 @@ export default function PlantStatusClient({
                       );
                     }
 
+                    if (row.category === 'registered-customer') {
+                      const skid = row.item;
+                      return (
+                        <li
+                          key={`customer-asset-${skid.id}`}
+                          id={`plant-status-asset-customer-${skid.id}`}
+                          className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="font-bold">{skid.skidNum}</p>
+                              <p className="truncate text-xs text-[var(--muted)]">
+                                Customer skid
+                                {skid.customerName
+                                  ? ` | ${skid.customerName}`
+                                  : ''}
+                              </p>
+                            </div>
+                            <span
+                              className={`shrink-0 rounded-full border px-2 py-0.5 text-xs ${statusPillClass(skid.status)}`}
+                            >
+                              {stateLabel(skid.state)}
+                            </span>
+                          </div>
+                          {skid.status === 'maintenance' &&
+                          skid.maintenanceNote ? (
+                            <p className="mt-2 text-xs text-[var(--muted)]">
+                              Note: {skid.maintenanceNote}
+                            </p>
+                          ) : null}
+                          <button
+                            type="button"
+                            onClick={() => selectSkid(skid)}
+                            className="mt-3 min-h-8 rounded-lg border border-[var(--border)] px-2.5 text-xs font-semibold hover:bg-[var(--card)]"
+                          >
+                            Edit
+                          </button>
+                        </li>
+                      );
+                    }
+
                     const skid = row.item;
                     const eligible = dispatchSkids.some(
                       (dispatchSkid) => dispatchSkid.id === skid.id,
@@ -2779,18 +2828,7 @@ export default function PlantStatusClient({
                         <div className="mt-3 flex flex-wrap gap-2">
                           <button
                             type="button"
-                            onClick={() =>
-                              selectSkid({
-                                id: skid.id,
-                                skidNum: skid.skidNum,
-                                status: skid.status,
-                                state: skid.state,
-                                isForWashing: skid.isForWashing,
-                                isNew: skid.isNew,
-                                maintenanceNote: skid.maintenanceNote,
-                                plantStatusPriority: skid.plantStatusPriority,
-                              })
-                            }
+                            onClick={() => selectSkid(skid)}
                             className="min-h-8 rounded-lg border border-[var(--border)] px-2.5 text-xs font-semibold hover:bg-[var(--card)]"
                           >
                             Edit

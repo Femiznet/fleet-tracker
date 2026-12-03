@@ -14,6 +14,7 @@ import { db } from '@fleet/database';
 import {
   customerSkidLoadings,
   customers,
+  geofenceZones,
   movements,
   plantStatus,
   skids,
@@ -104,6 +105,8 @@ export async function getPlantStatusDashboard(date?: string) {
     db
       .select({
         id: skids.id,
+        customerId: skids.customerId,
+        customerName: customers.name,
         skidNum: skids.skidNum,
         status: skids.status,
         state: skids.state,
@@ -113,11 +116,15 @@ export async function getPlantStatusDashboard(date?: string) {
         isNew: skids.isNew,
       })
       .from(skids)
+      .leftJoin(customers, eq(skids.customerId, customers.id))
+      .innerJoin(
+        geofenceZones,
+        sql`UPPER(TRIM(${skids.currentLoc})) = UPPER(TRIM(${geofenceZones.geofenceName}))`,
+      )
       .where(
         and(
           eq(skids.status, 'available'),
-          isNull(skids.customerId),
-          sql`TRIM(${skids.currentLoc}) = 'GASTECH PLANT'`,
+          eq(geofenceZones.type, 'plant'),
           or(
             eq(skids.locationVerificationStatus, 'in_plant'),
             isNull(skids.locationVerificationStatus),
@@ -128,6 +135,8 @@ export async function getPlantStatusDashboard(date?: string) {
     db
       .select({
         id: skids.id,
+        customerId: skids.customerId,
+        customerName: customers.name,
         skidNum: skids.skidNum,
         status: skids.status,
         state: skids.state,
@@ -137,11 +146,15 @@ export async function getPlantStatusDashboard(date?: string) {
         isNew: skids.isNew,
       })
       .from(skids)
+      .leftJoin(customers, eq(skids.customerId, customers.id))
+      .innerJoin(
+        geofenceZones,
+        sql`UPPER(TRIM(${skids.currentLoc})) = UPPER(TRIM(${geofenceZones.geofenceName}))`,
+      )
       .where(
         and(
           eq(skids.status, 'maintenance'),
-          isNull(skids.customerId),
-          sql`TRIM(${skids.currentLoc}) = 'GASTECH PLANT'`,
+          eq(geofenceZones.type, 'plant'),
           or(
             eq(skids.locationVerificationStatus, 'in_plant'),
             isNull(skids.locationVerificationStatus),
