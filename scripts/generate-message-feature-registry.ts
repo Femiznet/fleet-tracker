@@ -36,6 +36,7 @@ export interface DispatchMessageReviewFilters {
 export interface DispatchAssetCandidate {
   id: string;
   number: string;
+  aliases?: string[];
 }
 
 export type DispatchAssetMatch =

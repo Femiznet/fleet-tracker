@@ -37,10 +37,10 @@ test('sorts and wraps lists and formats aligned compressor labels with notes', (
       gastech: ['0004', '0002', '0003', '0001'],
     },
     trucksOnGround: [
-      'TRUCK-00000001',
-      'TRUCK-00000002',
-      'TRUCK-00000003',
-      'TRUCK-00000004',
+      'SLUG-00000001',
+      'SLUG-00000002',
+      'SLUG-00000003',
+      'SLUG-00000004',
     ],
   };
   const message = format(
@@ -51,7 +51,7 @@ test('sorts and wraps lists and formats aligned compressor labels with notes', (
   assert.ok(message.includes('  0001, 0002, 0003\n  0004'));
   assert.ok(
     message.includes(
-      '  TRUCK-00000001, TRUCK-00000002, TRUCK-00000003\n  TRUCK-00000004',
+      '  SLUG-00000001, SLUG-00000002, SLUG-00000003\n  SLUG-00000004',
     ),
   );
   assert.ok(message.includes('*COMPRESSOR  1:* ON (NGV)'));
@@ -66,12 +66,14 @@ test('wraps long list items, report fields, compressor notes, and free-text note
       {
         movementId: '00000000-0000-0000-0000-000000000001',
         truckNum: 'T-12345',
+        slugNum: 'S-12345',
         customer:
           'A very long customer name that should wrap across multiple lines cleanly',
       },
       {
         movementId: '00000000-0000-0000-0000-000000000002',
         truckNum: 'T-99999',
+        slugNum: 'S-99999',
         customer: 'CUSTOMER TWO',
       },
     ],
@@ -79,11 +81,13 @@ test('wraps long list items, report fields, compressor notes, and free-text note
       {
         movementId: '00000000-0000-0000-0000-000000000003',
         truckNum: 'T-88888',
+        slugNum: 'S-88888',
         returningFrom: 'RETURN CUSTOMER',
       },
       {
         movementId: '00000000-0000-0000-0000-000000000005',
         truckNum: 'T-99999',
+        slugNum: 'S-99999',
         returningFrom: 'SECOND RETURN CUSTOMER',
       },
     ],
@@ -114,18 +118,18 @@ test('wraps long list items, report fields, compressor notes, and free-text note
   assert.ok(transitLines.every((line) => line.length <= 60));
   assert.ok(transitLines.join(' ').includes('multiple lines cleanly)'));
   assert.equal(
-    transitLines.filter((line) => line.startsWith('  T-')).length,
+    transitLines.filter((line) => line.startsWith('  S-')).length,
     2,
   );
-  assert.ok(transitLines.some((line) => line.startsWith('  T-99999')));
+  assert.ok(transitLines.some((line) => line.startsWith('  S-99999')));
 
   const returningLines = message
     .split('`RETURNING TRUCKS`\n')[1]
     .split('\n\n')[0]
     .split('\n');
   assert.deepEqual(returningLines, [
-    '  T-88888 (RETURN CUSTOMER)',
-    '  T-99999 (SECOND RETURN CUSTOMER)',
+    '  S-88888 (RETURN CUSTOMER)',
+    '  S-99999 (SECOND RETURN CUSTOMER)',
   ]);
 
   const fieldLine = message.split('*LONG FIELD NAME*: ')[1].split('\n\n')[0];
@@ -152,6 +156,7 @@ test('omits an unset origin from returning truck lines', () => {
       {
         movementId: '00000000-0000-0000-0000-000000000004',
         truckNum: 'T-77777',
+        slugNum: 'S-77777',
         returningFrom: null,
       },
     ],
@@ -162,7 +167,7 @@ test('omits an unset origin from returning truck lines', () => {
     .split('\n\n')[0]
     .split('\n');
 
-  assert.deepEqual(returningLines, ['  T-77777']);
+  assert.deepEqual(returningLines, ['  S-77777']);
   assert.ok(!returningLines.some((line) => /unknown/i.test(line)));
 });
 
@@ -173,12 +178,14 @@ test('separates transit, returning, and maintenance entries by line', () => {
       {
         movementId: '00000000-0000-0000-0000-000000000006',
         truckNum: 'T-100',
+        slugNum: 'S-100',
         customer:
           'A long customer description that wraps but stays with this truck',
       },
       {
         movementId: '00000000-0000-0000-0000-000000000007',
         truckNum: 'T-200',
+        slugNum: 'S-200',
         customer: 'ANOTHER CUSTOMER',
       },
     ],
@@ -186,11 +193,13 @@ test('separates transit, returning, and maintenance entries by line', () => {
       {
         movementId: '00000000-0000-0000-0000-000000000008',
         truckNum: 'T-300',
+        slugNum: 'S-300',
         returningFrom: 'CUSTOMER ONE',
       },
       {
         movementId: '00000000-0000-0000-0000-000000000009',
         truckNum: 'T-400',
+        slugNum: 'S-400',
         returningFrom: 'CUSTOMER TWO',
       },
     ],
@@ -213,8 +222,12 @@ test('separates transit, returning, and maintenance entries by line', () => {
         },
       ],
       trucks: [
-        { truckNum: 'T-500', maintenanceNote: 'long repair note' },
-        { truckNum: 'T-600', maintenanceNote: null },
+        {
+          truckNum: 'T-500',
+          slugNum: 'S-500',
+          maintenanceNote: 'long repair note',
+        },
+        { truckNum: 'T-600', slugNum: 'S-600', maintenanceNote: null },
       ],
     },
   };
@@ -223,11 +236,11 @@ test('separates transit, returning, and maintenance entries by line', () => {
     message.split(section)[1].split('\n\n')[0].split('\n');
 
   const transitLines = sectionLines('`TRUCKS IN TRANSIT`\n');
-  assert.equal(transitLines.filter((line) => /^  T-/.test(line)).length, 2);
+  assert.equal(transitLines.filter((line) => /^  S-/.test(line)).length, 2);
   assert.ok(transitLines.some((line) => line.startsWith('    ')));
   assert.deepEqual(sectionLines('`RETURNING TRUCKS`\n'), [
-    '  T-300 (CUSTOMER ONE)',
-    '  T-400 (CUSTOMER TWO)',
+    '  S-300 (CUSTOMER ONE)',
+    '  S-400 (CUSTOMER TWO)',
   ]);
   const maintenanceSkidLines = sectionLines('*[SKIDS]*:\n');
   assert.equal(
@@ -243,8 +256,8 @@ test('separates transit, returning, and maintenance entries by line', () => {
     maintenanceSkidLines.some((line) => line.startsWith('  S-200 (Empty)')),
   );
   assert.deepEqual(sectionLines('*[TRUCKS]*:\n'), [
-    '  T-500 (long repair note)',
-    '  T-600',
+    '  S-500 (long repair note)',
+    '  S-600',
   ]);
 });
 
@@ -275,8 +288,8 @@ test('does not repeat statuses already named by their report section', () => {
         },
       ],
       trucks: [
-        { truckNum: 'T-100', maintenanceNote: 'brakes' },
-        { truckNum: 'T-200', maintenanceNote: 'engine' },
+        { truckNum: 'T-100', slugNum: 'S-100', maintenanceNote: 'brakes' },
+        { truckNum: 'T-200', slugNum: 'S-200', maintenanceNote: 'engine' },
       ],
     },
     skidsForWashing: [
@@ -306,7 +319,7 @@ test('does not repeat statuses already named by their report section', () => {
   );
   assert.ok(!message.includes('0005 (Loaded; Maintenance)'));
   assert.ok(
-    message.includes('*[TRUCKS]*:\n  T-100 (brakes)\n  T-200 (engine)'),
+    message.includes('*[TRUCKS]*:\n  S-100 (brakes)\n  S-200 (engine)'),
   );
   assert.ok(!message.includes('T-100 (Maintenance'));
   assert.ok(

@@ -9,11 +9,14 @@ import {
 } from '@/actions/trucks';
 import { useToastStore } from '@/stores/toasts';
 
+const TRUCKS_PER_PAGE = 10;
+
 export function TruckShortNumberManager() {
   const [isOpen, setIsOpen] = useState(false);
   const [trucks, setTrucks] = useState<TruckShortNumberOption[]>([]);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -32,6 +35,7 @@ export function TruckShortNumberManager() {
         }
         setTrucks(result.data);
         setDrafts({});
+        setPage(1);
       })
       .catch((caught: unknown) => {
         if (!active) return;
@@ -101,6 +105,12 @@ export function TruckShortNumberManager() {
       truck.truckNum.toLowerCase().includes(normalizedSearch) ||
       (truck.slugNum ?? '').toLowerCase().includes(normalizedSearch),
   );
+  const pageCount = Math.ceil(visibleTrucks.length / TRUCKS_PER_PAGE);
+  const currentPage = Math.min(page, Math.max(pageCount, 1));
+  const paginatedTrucks = visibleTrucks.slice(
+    (currentPage - 1) * TRUCKS_PER_PAGE,
+    currentPage * TRUCKS_PER_PAGE,
+  );
 
   return (
     <section className="rounded-3xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-sm sm:p-6">
@@ -140,7 +150,10 @@ export function TruckShortNumberManager() {
             <span className="sr-only">Search trucks</span>
             <input
               value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setPage(1);
+              }}
               placeholder="Search truck number or short number"
               className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[var(--muted)]"
             />
@@ -167,53 +180,95 @@ export function TruckShortNumberManager() {
               No trucks match your search.
             </p>
           ) : (
-            <ul className="grid gap-2">
-              {visibleTrucks.map((truck) => {
-                const value = drafts[truck.id] ?? truck.slugNum ?? '';
-                const isChanged = value.trim() !== (truck.slugNum ?? '');
+            <div className="space-y-3">
+              {pageCount > 1 ? (
+                <p className="text-xs text-[var(--muted)]">
+                  Showing {(currentPage - 1) * TRUCKS_PER_PAGE + 1}–
+                  {Math.min(
+                    currentPage * TRUCKS_PER_PAGE,
+                    visibleTrucks.length,
+                  )}{' '}
+                  of {visibleTrucks.length} matching trucks.
+                </p>
+              ) : null}
+              <ul className="grid gap-2">
+                {paginatedTrucks.map((truck) => {
+                  const value = drafts[truck.id] ?? truck.slugNum ?? '';
+                  const isChanged = value.trim() !== (truck.slugNum ?? '');
 
-                return (
-                  <li
-                    key={truck.id}
-                    className="flex flex-col gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3 sm:flex-row sm:items-end sm:justify-between sm:px-4"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="mb-1 text-sm font-bold">{truck.truckNum}</p>
-                      <label
-                        htmlFor={`truck-short-number-${truck.id}`}
-                        className="grid gap-1 text-xs font-semibold text-[var(--muted)]"
+                  return (
+                    <li
+                      key={truck.id}
+                      className="flex flex-col gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3 sm:flex-row sm:items-end sm:justify-between sm:px-4"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="mb-1 text-sm font-bold">
+                          {truck.truckNum}
+                        </p>
+                        <label
+                          htmlFor={`truck-short-number-${truck.id}`}
+                          className="grid gap-1 text-xs font-semibold text-[var(--muted)]"
+                        >
+                          Short number
+                          <input
+                            id={`truck-short-number-${truck.id}`}
+                            type="text"
+                            maxLength={100}
+                            autoComplete="off"
+                            value={value}
+                            onChange={(event) =>
+                              setDrafts((current) => ({
+                                ...current,
+                                [truck.id]: event.target.value,
+                              }))
+                            }
+                            disabled={pendingId === truck.id}
+                            className="min-h-10 w-full rounded-lg border border-[var(--border)] bg-[var(--input-bg)] px-3 text-sm font-normal text-[var(--fg)]"
+                            placeholder="Optional"
+                          />
+                        </label>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void saveShortNumber(truck)}
+                        disabled={!isChanged || pendingId !== null}
+                        className="inline-flex min-h-10 items-center justify-center rounded-lg bg-[var(--brand)] px-4 text-sm font-bold text-[var(--brand-foreground)] hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
                       >
-                        Short number
-                        <input
-                          id={`truck-short-number-${truck.id}`}
-                          type="text"
-                          maxLength={100}
-                          autoComplete="off"
-                          value={value}
-                          onChange={(event) =>
-                            setDrafts((current) => ({
-                              ...current,
-                              [truck.id]: event.target.value,
-                            }))
-                          }
-                          disabled={pendingId === truck.id}
-                          className="min-h-10 w-full rounded-lg border border-[var(--border)] bg-[var(--input-bg)] px-3 text-sm font-normal text-[var(--fg)]"
-                          placeholder="Optional"
-                        />
-                      </label>
-                    </div>
+                        {pendingId === truck.id ? 'Saving…' : 'Save'}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+              {pageCount > 1 ? (
+                <nav
+                  aria-label="Truck short number pages"
+                  className="flex flex-wrap items-center justify-between gap-3"
+                >
+                  <p className="text-sm text-[var(--muted)]">
+                    Page {currentPage} of {pageCount}
+                  </p>
+                  <div className="flex gap-2">
                     <button
                       type="button"
-                      onClick={() => void saveShortNumber(truck)}
-                      disabled={!isChanged || pendingId !== null}
-                      className="inline-flex min-h-10 items-center justify-center rounded-lg bg-[var(--brand)] px-4 text-sm font-bold text-[var(--brand-foreground)] hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+                      onClick={() => setPage(currentPage - 1)}
+                      disabled={currentPage <= 1 || isLoading}
+                      className="min-h-10 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold disabled:opacity-50"
                     >
-                      {pendingId === truck.id ? 'Saving…' : 'Save'}
+                      Previous
                     </button>
-                  </li>
-                );
-              })}
-            </ul>
+                    <button
+                      type="button"
+                      onClick={() => setPage(currentPage + 1)}
+                      disabled={currentPage >= pageCount || isLoading}
+                      className="min-h-10 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold disabled:opacity-50"
+                    >
+                      Next
+                    </button>
+                  </div>
+                </nav>
+              ) : null}
+            </div>
           )}
         </div>
       ) : null}

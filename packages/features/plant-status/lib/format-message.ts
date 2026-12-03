@@ -185,7 +185,7 @@ export function formatPlantStatusMessage(
     '`TRUCKS IN TRANSIT`',
     formatWrappedEntries(
       snapshot.trucksInTransit.map(
-        (truck) => `${truck.truckNum} (${truck.customer})`,
+        (truck) => `${truck.slugNum} (${truck.customer})`,
       ),
     ),
     '',
@@ -193,8 +193,8 @@ export function formatPlantStatusMessage(
     formatWrappedEntries(
       snapshot.returningTrucks.map((truck) =>
         truck.returningFrom
-          ? `${truck.truckNum} (${truck.returningFrom})`
-          : truck.truckNum,
+          ? `${truck.slugNum} (${truck.returningFrom})`
+          : truck.slugNum,
       ),
     ),
     '',
@@ -216,7 +216,7 @@ export function formatPlantStatusMessage(
     formatWrappedEntries(
       snapshot.maintenance.trucks.map(
         (truck) =>
-          `${truck.truckNum}${truck.maintenanceNote ? ` (${truck.maintenanceNote})` : ''}`,
+          `${truck.slugNum}${truck.maintenanceNote ? ` (${truck.maintenanceNote})` : ''}`,
       ),
     ),
     '',

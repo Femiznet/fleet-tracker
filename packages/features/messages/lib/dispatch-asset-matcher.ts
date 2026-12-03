@@ -1,6 +1,7 @@
 export interface DispatchAssetCandidate {
   id: string;
   number: string;
+  aliases?: string[];
 }
 
 export type DispatchAssetMatch =
@@ -15,6 +16,18 @@ function getNumericCore(value: string) {
   return numericRuns?.length === 1 ? numericRuns[0] : null;
 }
 
+function getCandidateNumbers(candidate: DispatchAssetCandidate) {
+  return [candidate.number, ...(candidate.aliases ?? [])];
+}
+
+function uniqueCandidates(candidates: DispatchAssetCandidate[]) {
+  return [
+    ...new Map(
+      candidates.map((candidate) => [candidate.id, candidate]),
+    ).values(),
+  ];
+}
+
 export function matchDispatchAssetNumber(
   input: string | null,
   candidates: DispatchAssetCandidate[],
@@ -22,8 +35,12 @@ export function matchDispatchAssetNumber(
   if (!input?.trim()) return { status: 'not_found' };
 
   const normalizedInput = normalizeAssetNumber(input);
-  const exactMatches = candidates.filter(
-    (candidate) => normalizeAssetNumber(candidate.number) === normalizedInput,
+  const exactMatches = uniqueCandidates(
+    candidates.filter((candidate) =>
+      getCandidateNumbers(candidate).some(
+        (number) => normalizeAssetNumber(number) === normalizedInput,
+      ),
+    ),
   );
 
   if (exactMatches.length) {
@@ -34,10 +51,14 @@ export function matchDispatchAssetNumber(
 
   if (!/^\d+$/.test(normalizedInput)) return { status: 'not_found' };
 
-  const numericMatches = candidates.filter(
-    (candidate) =>
-      !/^\d+$/.test(normalizeAssetNumber(candidate.number)) &&
-      getNumericCore(candidate.number) === normalizedInput,
+  const numericMatches = uniqueCandidates(
+    candidates.filter((candidate) =>
+      getCandidateNumbers(candidate).some(
+        (number) =>
+          !/^\d+$/.test(normalizeAssetNumber(number)) &&
+          getNumericCore(number) === normalizedInput,
+      ),
+    ),
   );
 
   return numericMatches.length === 1

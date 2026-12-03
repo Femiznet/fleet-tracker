@@ -170,7 +170,11 @@ export async function listDispatchMessagesForReview(
       .innerJoin(customers, eq(messages.customerId, customers.id))
       .where(where),
     db
-      .select({ id: trucks.id, truckNum: trucks.truckNum })
+      .select({
+        id: trucks.id,
+        truckNum: trucks.truckNum,
+        slugNum: trucks.slugNum,
+      })
       .from(trucks)
       .leftJoin(
         movements,
@@ -714,6 +718,7 @@ export async function resolveDispatchMessageEdit(
           truckId: movements.truckId,
           skidIdOut: movements.skidIdOut,
           truckNum: trucks.truckNum,
+          truckSlugNum: trucks.slugNum,
           skidNum: skids.skidNum,
         })
         .from(movements)
@@ -738,7 +743,11 @@ export async function resolveDispatchMessageEdit(
       }
 
       const truckMatch = matchDispatchAssetNumber(parsed.data.truckNumber, [
-        { id: movement.truckId, number: movement.truckNum },
+        {
+          id: movement.truckId,
+          number: movement.truckNum,
+          aliases: movement.truckSlugNum ? [movement.truckSlugNum] : [],
+        },
       ]);
       const skidMatch = matchDispatchAssetNumber(parsed.data.skidNumber, [
         { id: movement.skidIdOut, number: movement.skidNum },

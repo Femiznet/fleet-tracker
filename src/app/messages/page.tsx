@@ -182,6 +182,7 @@ async function DispatchMessageReviewContent({
   const truckCandidates = result.data.options.trucks.map((truck) => ({
     id: truck.id,
     number: truck.truckNum,
+    aliases: truck.slugNum ? [truck.slugNum] : [],
   }));
   const skidCandidates = result.data.options.skids.map((skid) => ({
     id: skid.id,

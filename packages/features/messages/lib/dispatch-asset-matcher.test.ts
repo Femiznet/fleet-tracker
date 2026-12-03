@@ -12,6 +12,25 @@ test('matches asset numbers by case and surrounding whitespace only', () => {
   );
 });
 
+test('matches registered aliases to their truck and skid candidates', () => {
+  assert.deepEqual(
+    matchDispatchAssetNumber('0008', [
+      { id: 'truck-id', number: 'TRUCK-123', aliases: ['0008'] },
+      { id: 'other-truck-id', number: 'TRUCK-124', aliases: ['0009'] },
+    ]),
+    { status: 'matched', id: 'truck-id' },
+  );
+});
+
+test('counts a candidate with a matching number and alias only once', () => {
+  assert.deepEqual(
+    matchDispatchAssetNumber('TRUCK-123', [
+      { id: 'truck-id', number: 'TRUCK-123', aliases: ['TRUCK-123'] },
+    ]),
+    { status: 'matched', id: 'truck-id' },
+  );
+});
+
 test('does not choose between duplicate normalized asset numbers', () => {
   assert.deepEqual(
     matchDispatchAssetNumber('SKD123', [

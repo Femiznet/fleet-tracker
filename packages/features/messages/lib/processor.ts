@@ -146,9 +146,10 @@ async function resolveAutomaticDispatchAssets(
     ),
   ];
   const truckCondition = or(
-    ...truckNumbers.map(
-      (number) => sql`UPPER(TRIM(${trucks.truckNum})) = ${number}`,
-    ),
+    ...truckNumbers.flatMap((number) => [
+      sql`UPPER(TRIM(${trucks.truckNum})) = ${number}`,
+      sql`UPPER(TRIM(${trucks.slugNum})) = ${number}`,
+    ]),
   );
   const skidCondition = or(
     ...skidNumbers.map(
@@ -158,7 +159,11 @@ async function resolveAutomaticDispatchAssets(
   const [truckRows, skidRows] = await Promise.all([
     truckCondition
       ? db
-          .select({ id: trucks.id, number: trucks.truckNum })
+          .select({
+            id: trucks.id,
+            number: trucks.truckNum,
+            slugNum: trucks.slugNum,
+          })
           .from(trucks)
           .where(truckCondition)
       : Promise.resolve([]),
@@ -169,7 +174,11 @@ async function resolveAutomaticDispatchAssets(
           .where(skidCondition)
       : Promise.resolve([]),
   ]);
-  const truckCandidates = truckRows.map(({ id, number }) => ({ id, number }));
+  const truckCandidates = truckRows.map(({ id, number, slugNum }) => ({
+    id,
+    number,
+    aliases: slugNum ? [slugNum] : [],
+  }));
   const skidCandidates = skidRows.map(({ id, number }) => ({ id, number }));
 
   for (const candidate of candidates) {

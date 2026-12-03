@@ -58,11 +58,13 @@ export interface PlantFleetSnapshot {
   trucksInTransit: {
     movementId: string;
     truckNum: string;
+    slugNum: string;
     customer: string;
   }[];
   returningTrucks: {
     movementId: string;
     truckNum: string;
+    slugNum: string;
     returningFrom: string | null;
   }[];
   maintenance: {
@@ -73,7 +75,11 @@ export interface PlantFleetSnapshot {
       isNew: boolean;
       maintenanceNote: string | null;
     }[];
-    trucks: { truckNum: string; maintenanceNote: string | null }[];
+    trucks: {
+      truckNum: string;
+      slugNum: string;
+      maintenanceNote: string | null;
+    }[];
   };
 }
 

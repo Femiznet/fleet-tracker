@@ -62,6 +62,7 @@ export async function getLivePlantFleetSnapshot(
         .select({
           id: trucks.id,
           truckNum: trucks.truckNum,
+          slugNum: trucks.slugNum,
           status: trucks.status,
           currentLoc: trucks.currentLoc,
           maintenanceNote: trucks.maintenanceNote,
@@ -74,6 +75,7 @@ export async function getLivePlantFleetSnapshot(
           id: movements.id,
           truckId: trucks.id,
           truckNum: trucks.truckNum,
+          slugNum: trucks.slugNum,
           customerName: customers.name,
           tripDirection: trips.direction,
           tripOrigin: trips.origin,
@@ -140,15 +142,16 @@ export async function getLivePlantFleetSnapshot(
       maintenanceTruckIds.add(truck.id);
       snapshot.maintenance.trucks.push({
         truckNum: truck.truckNum,
+        slugNum: truck.slugNum ?? truck.truckNum,
         maintenanceNote: truck.maintenanceNote,
       });
     } else if (truck.status === 'standby') {
-      snapshot.standbyTrucks.push(truck.truckNum);
+      snapshot.standbyTrucks.push(truck.slugNum ?? truck.truckNum);
     } else if (
       truck.status === 'available' &&
       truck.currentLoc.trim() === 'GASTECH PLANT'
     ) {
-      snapshot.trucksOnGround.push(truck.truckNum);
+      snapshot.trucksOnGround.push(truck.slugNum ?? truck.truckNum);
     }
   }
 
@@ -166,12 +169,14 @@ export async function getLivePlantFleetSnapshot(
       snapshot.returningTrucks.push({
         movementId: movement.id,
         truckNum: movement.truckNum,
+        slugNum: movement.slugNum ?? movement.truckNum,
         returningFrom: getReturningFromLabel(movement.tripOrigin),
       });
     } else if (movement.tripDirection === 'outbound') {
       snapshot.trucksInTransit.push({
         movementId: movement.id,
         truckNum: movement.truckNum,
+        slugNum: movement.slugNum ?? movement.truckNum,
         customer: movement.customerName ?? 'Unknown',
       });
     }
