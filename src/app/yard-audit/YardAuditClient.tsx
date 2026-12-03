@@ -38,7 +38,7 @@ const STATUS_TAG_CLASSES: Record<YardAuditSkid['status'], string> = {
   maintenance:
     'border-rose-700/40 bg-rose-100 text-rose-950 dark:border-rose-300/40 dark:bg-rose-950/60 dark:text-rose-100',
 };
-const PENDING_PAGE_SIZE = 5;
+const AUDIT_PAGE_SIZE = 5;
 const CONFIRMED_ROW_VISIBLE_MS = 30_000;
 
 function isConfirmedInPlant(skid: YardAuditSkid) {
@@ -57,6 +57,8 @@ export default function YardAuditClient({
   const [skids, setSkids] = useState(initialSkids);
   const [query, setQuery] = useState('');
   const [pendingPage, setPendingPage] = useState(1);
+  const [confirmedPage, setConfirmedPage] = useState(1);
+  const [inTransitPage, setInTransitPage] = useState(1);
   const [resetMode, setResetMode] = useState<ResetMode | null>(null);
   const [isPending, startTransition] = useTransition();
   const [pendingSkidIds, setPendingSkidIds] = useState<Set<string>>(
@@ -122,12 +124,30 @@ export default function YardAuditClient({
   }, [autoHiddenConfirmedSkidIds, query, skids]);
   const pendingPageCount = Math.max(
     1,
-    Math.ceil(groups.pending.length / PENDING_PAGE_SIZE),
+    Math.ceil(groups.pending.length / AUDIT_PAGE_SIZE),
   );
   const currentPendingPage = Math.min(pendingPage, pendingPageCount);
   const pendingPageSkids = groups.pending.slice(
-    (currentPendingPage - 1) * PENDING_PAGE_SIZE,
-    currentPendingPage * PENDING_PAGE_SIZE,
+    (currentPendingPage - 1) * AUDIT_PAGE_SIZE,
+    currentPendingPage * AUDIT_PAGE_SIZE,
+  );
+  const confirmedPageCount = Math.max(
+    1,
+    Math.ceil(groups.confirmed.length / AUDIT_PAGE_SIZE),
+  );
+  const currentConfirmedPage = Math.min(confirmedPage, confirmedPageCount);
+  const confirmedPageSkids = groups.confirmed.slice(
+    (currentConfirmedPage - 1) * AUDIT_PAGE_SIZE,
+    currentConfirmedPage * AUDIT_PAGE_SIZE,
+  );
+  const inTransitPageCount = Math.max(
+    1,
+    Math.ceil(groups.inTransit.length / AUDIT_PAGE_SIZE),
+  );
+  const currentInTransitPage = Math.min(inTransitPage, inTransitPageCount);
+  const inTransitPageSkids = groups.inTransit.slice(
+    (currentInTransitPage - 1) * AUDIT_PAGE_SIZE,
+    currentInTransitPage * AUDIT_PAGE_SIZE,
   );
 
   const allNonTransit = skids.filter((skid) => !skid.isInTransit);
@@ -167,6 +187,9 @@ export default function YardAuditClient({
         clearConfirmedRowTimers();
         setAutoHiddenConfirmedSkidIds(new Set());
         setSkids(result.data);
+        setPendingPage(1);
+        setConfirmedPage(1);
+        setInTransitPage(1);
         showToast(
           'success',
           mode === 'force'
@@ -319,6 +342,8 @@ export default function YardAuditClient({
             onChange={(event) => {
               setQuery(event.target.value);
               setPendingPage(1);
+              setConfirmedPage(1);
+              setInTransitPage(1);
             }}
             placeholder="Search by skid ID or status"
             className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[var(--muted)]"
@@ -330,6 +355,8 @@ export default function YardAuditClient({
               onClick={() => {
                 setQuery('');
                 setPendingPage(1);
+                setConfirmedPage(1);
+                setInTransitPage(1);
               }}
               className="grid size-8 shrink-0 place-items-center rounded-lg text-[var(--muted)] hover:bg-[var(--surface)]"
             >
@@ -351,47 +378,14 @@ export default function YardAuditClient({
             description="Confirm each skid only after you physically see it in the plant."
             emptyMessage="No pending skids match your search."
             footer={
-              groups.pending.length > PENDING_PAGE_SIZE ? (
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                  <p
-                    aria-live="polite"
-                    className="text-xs font-medium text-[var(--muted)]"
-                  >
-                    Showing {(currentPendingPage - 1) * PENDING_PAGE_SIZE + 1}–
-                    {Math.min(
-                      currentPendingPage * PENDING_PAGE_SIZE,
-                      groups.pending.length,
-                    )}{' '}
-                    of {groups.pending.length}
-                  </p>
-                  <nav
-                    aria-label="Pending verification pages"
-                    className="flex items-center justify-between gap-2 sm:justify-end"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setPendingPage(currentPendingPage - 1)}
-                      disabled={currentPendingPage === 1}
-                      className="min-h-10 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      Previous
-                    </button>
-                    <span
-                      aria-current="page"
-                      className="min-w-20 text-center text-xs font-semibold text-[var(--muted)]"
-                    >
-                      Page {currentPendingPage} of {pendingPageCount}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setPendingPage(currentPendingPage + 1)}
-                      disabled={currentPendingPage === pendingPageCount}
-                      className="min-h-10 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      Next
-                    </button>
-                  </nav>
-                </div>
+              groups.pending.length > AUDIT_PAGE_SIZE ? (
+                <SkidPagination
+                  label="Pending verification pages"
+                  page={currentPendingPage}
+                  pageCount={pendingPageCount}
+                  totalCount={groups.pending.length}
+                  onPageChange={setPendingPage}
+                />
               ) : null
             }
           >
@@ -423,8 +417,19 @@ export default function YardAuditClient({
             count={groups.confirmed.length}
             description="These locations were confirmed during this audit."
             emptyMessage="No confirmed skids match your search."
+            footer={
+              groups.confirmed.length > AUDIT_PAGE_SIZE ? (
+                <SkidPagination
+                  label="Confirmed in plant pages"
+                  page={currentConfirmedPage}
+                  pageCount={confirmedPageCount}
+                  totalCount={groups.confirmed.length}
+                  onPageChange={setConfirmedPage}
+                />
+              ) : null
+            }
           >
-            {groups.confirmed.map((skid) => (
+            {confirmedPageSkids.map((skid) => (
               <SkidRow key={skid.id} skid={skid}>
                 <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-end">
                   <span className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-emerald-700/40 bg-emerald-100 px-3 text-sm font-bold text-emerald-950 dark:border-emerald-300/40 dark:bg-emerald-950/60 dark:text-emerald-100">
@@ -450,8 +455,19 @@ export default function YardAuditClient({
             count={groups.inTransit.length}
             description="Active trips are protected from the normal reset and cannot be yard-confirmed."
             emptyMessage="No in-transit skids match your search."
+            footer={
+              groups.inTransit.length > AUDIT_PAGE_SIZE ? (
+                <SkidPagination
+                  label="In-transit skid pages"
+                  page={currentInTransitPage}
+                  pageCount={inTransitPageCount}
+                  totalCount={groups.inTransit.length}
+                  onPageChange={setInTransitPage}
+                />
+              ) : null
+            }
           >
-            {groups.inTransit.map((skid) => (
+            {inTransitPageSkids.map((skid) => (
               <SkidRow key={skid.id} skid={skid}>
                 <span className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-sky-700/40 bg-sky-100 px-3 text-sm font-bold text-sky-950 dark:border-sky-300/40 dark:bg-sky-950/60 dark:text-sky-100">
                   <Truck aria-hidden="true" size={15} />
@@ -471,6 +487,58 @@ export default function YardAuditClient({
           onConfirm={applyReset}
         />
       ) : null}
+    </div>
+  );
+}
+
+function SkidPagination({
+  label,
+  page,
+  pageCount,
+  totalCount,
+  onPageChange,
+}: {
+  label: string;
+  page: number;
+  pageCount: number;
+  totalCount: number;
+  onPageChange: (page: number) => void;
+}) {
+  if (pageCount <= 1) return null;
+
+  return (
+    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+      <p aria-live="polite" className="text-xs font-medium text-[var(--muted)]">
+        Showing {(page - 1) * AUDIT_PAGE_SIZE + 1}–
+        {Math.min(page * AUDIT_PAGE_SIZE, totalCount)} of {totalCount}
+      </p>
+      <nav
+        aria-label={label}
+        className="flex items-center justify-between gap-2 sm:justify-end"
+      >
+        <button
+          type="button"
+          onClick={() => onPageChange(page - 1)}
+          disabled={page === 1}
+          className="min-h-10 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          Previous
+        </button>
+        <span
+          aria-current="page"
+          className="min-w-20 text-center text-xs font-semibold text-[var(--muted)]"
+        >
+          Page {page} of {pageCount}
+        </span>
+        <button
+          type="button"
+          onClick={() => onPageChange(page + 1)}
+          disabled={page === pageCount}
+          className="min-h-10 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          Next
+        </button>
+      </nav>
     </div>
   );
 }
