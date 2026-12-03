@@ -461,6 +461,7 @@ export default function PlantStatusClient({
   const shouldScrollToAssetsRef = useRef(false);
   const assetEditorDialogRef = useRef<HTMLDialogElement>(null);
   const assetSelectionVersion = useRef(0);
+  const pendingAssetScrollId = useRef<string | null>(null);
   const compressorDetailsRef = useRef<HTMLDetailsElement>(null);
   const extraFieldsDetailsRef = useRef<HTMLDetailsElement>(null);
   const previewDetailsRef = useRef<HTMLDetailsElement>(null);
@@ -732,6 +733,43 @@ export default function PlantStatusClient({
     (currentSkidPage - 1) * PLANT_ASSET_SKID_PAGE_SIZE,
     currentSkidPage * PLANT_ASSET_SKID_PAGE_SIZE,
   );
+  const plantSkidSearchOptions = [
+    ...plantSkids.map((skid) => {
+      const ownerLabel = skid.customerId
+        ? `Customer${skid.customerName ? ` · ${skid.customerName}` : ''}`
+        : 'Company';
+      const customerSkidLabel =
+        skid.customerId && skid.customerName
+          ? `${skid.customerName}(${skid.skidNum}) — `
+          : '';
+      return {
+        value: `registered:${skid.id}`,
+        label: `${customerSkidLabel}Skid ${skid.skidNum} — ${ownerLabel} — ${stateLabel(skid.state)}`,
+      };
+    }),
+    ...data.customerSkidLoadings.map((loading) => ({
+      value: `customer-loading:${loading.id}`,
+      label: `${loading.customerName}(${loading.skidNum}) — Customer skid — ${stateLabel(loading.state)}`,
+    })),
+  ];
+
+  useEffect(() => {
+    const targetId = pendingAssetScrollId.current;
+    if (
+      !targetId ||
+      !visibleSkidRows.some(
+        (row) =>
+          row.category === 'customer-loading' && row.item.id === targetId,
+      )
+    ) {
+      return;
+    }
+
+    document
+      .getElementById(`plant-status-asset-customer-${targetId}`)
+      ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    pendingAssetScrollId.current = null;
+  }, [visibleSkidRows]);
 
   const filteredTruckRows = useMemo(() => {
     const plantTrucks =
@@ -2568,25 +2606,48 @@ export default function PlantStatusClient({
                 <SearchableSelect
                   id="plant-status-skid-search"
                   label="Plant skid"
-                  options={plantSkids.map((skid) => {
-                    const ownerLabel = skid.customerId
-                      ? `Customer${skid.customerName ? ` · ${skid.customerName}` : ''}`
-                      : 'Company';
-                    const customerSkidLabel =
-                      skid.customerId && skid.customerName
-                        ? `${skid.customerName}(${skid.skidNum}) — `
-                        : '';
-                    return {
-                      value: skid.id,
-                      label: `${customerSkidLabel}Skid ${skid.skidNum} — ${ownerLabel} — ${stateLabel(skid.state)}`,
-                    };
-                  })}
+                  options={plantSkidSearchOptions}
                   value=""
                   placeholder="Search skids by number"
                   openOnType
-                  onChange={(id) => {
-                    const skid = plantSkids.find((item) => item.id === id);
-                    if (skid) selectSkid(skid);
+                  onChange={(value) => {
+                    if (value.startsWith('registered:')) {
+                      const skidId = value.slice('registered:'.length);
+                      const skid = plantSkids.find(
+                        (item) => item.id === skidId,
+                      );
+                      if (skid) selectSkid(skid);
+                      return;
+                    }
+
+                    if (!value.startsWith('customer-loading:')) return;
+                    const loadingId = value.slice('customer-loading:'.length);
+                    const loading = data.customerSkidLoadings.find(
+                      (item) => item.id === loadingId,
+                    );
+                    if (!loading) return;
+
+                    const matchingRegisteredCustomerSkids = plantSkids.filter(
+                      (skid) =>
+                        skid.customerId !== null &&
+                        plantSkidMatchesStatus(skid, loading.state),
+                    ).length;
+                    const matchingCustomerLoadings =
+                      data.customerSkidLoadings.filter(
+                        (item) => item.state === loading.state,
+                      );
+                    const loadingIndex = matchingCustomerLoadings.findIndex(
+                      (item) => item.id === loading.id,
+                    );
+                    const targetIndex =
+                      matchingRegisteredCustomerSkids + loadingIndex;
+
+                    pendingAssetScrollId.current = loading.id;
+                    setSkidOwner('customer');
+                    setSkidAssetState(loading.state);
+                    setSkidPage(
+                      Math.floor(targetIndex / PLANT_ASSET_SKID_PAGE_SIZE) + 1,
+                    );
                   }}
                 />
               </label>
