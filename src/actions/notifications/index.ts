@@ -143,9 +143,16 @@ export async function dismissAllArrivalNotificationsAction(): Promise<
 > {
   try {
     const user = await requireAuthenticatedUser();
+    const dismissalJoin = and(
+      eq(arrivalNotificationDismissals.notificationId, arrivalNotifications.id),
+      eq(arrivalNotificationDismissals.userId, user.id),
+    );
     const notifications = await db
       .select({ id: arrivalNotifications.id })
-      .from(arrivalNotifications);
+      .from(arrivalNotifications)
+      .leftJoin(arrivalNotificationDismissals, dismissalJoin)
+      .where(isNull(arrivalNotificationDismissals.notificationId))
+      .limit(1000);
 
     if (notifications.length > 0) {
       await db
@@ -280,9 +287,21 @@ export async function dismissAllDispatchCreatedNotificationsAction(): Promise<
 > {
   try {
     const user = await requireAuthenticatedUser();
+    const dismissalJoin = and(
+      eq(
+        dispatchCreatedNotificationDismissals.notificationId,
+        dispatchCreatedNotifications.id,
+      ),
+      eq(dispatchCreatedNotificationDismissals.userId, user.id),
+    );
     const notifications = await db
       .select({ id: dispatchCreatedNotifications.id })
-      .from(dispatchCreatedNotifications);
+      .from(dispatchCreatedNotifications)
+      .leftJoin(dispatchCreatedNotificationDismissals, dismissalJoin)
+      .where(
+        isNull(dispatchCreatedNotificationDismissals.notificationId),
+      )
+      .limit(1000);
 
     if (notifications.length > 0) {
       await db
