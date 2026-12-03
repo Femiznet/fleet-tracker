@@ -1,5 +1,12 @@
 import Link from 'next/link';
-import { Activity, ArrowRight, Factory, History, Plus } from 'lucide-react';
+import {
+  Activity,
+  ArrowRight,
+  ClipboardCheck,
+  Factory,
+  History,
+  Plus,
+} from 'lucide-react';
 
 export default function HomePage() {
   return (
@@ -19,7 +26,7 @@ export default function HomePage() {
 
         <section
           aria-label="Operations areas"
-          className="grid gap-4 lg:grid-cols-2"
+          className="grid gap-4 lg:grid-cols-3"
         >
           <article className="rounded-3xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-sm sm:p-5">
             <div className="flex items-start gap-4">
@@ -82,6 +89,31 @@ export default function HomePage() {
                 className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--brand)] px-4 py-2.5 text-sm font-bold text-[var(--brand-foreground)] shadow-sm transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
               >
                 Open plant status
+                <ArrowRight aria-hidden="true" size={16} />
+              </Link>
+            </div>
+          </article>
+
+          <article className="rounded-3xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-sm sm:p-5">
+            <div className="flex items-start gap-4">
+              <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-[var(--brand-soft)] text-[var(--brand)]">
+                <ClipboardCheck aria-hidden="true" size={22} />
+              </span>
+              <div>
+                <h2 className="text-xl font-bold tracking-tight">Yard audit</h2>
+                <p className="mt-1.5 max-w-xl text-sm leading-6 text-[var(--muted)]">
+                  Reset uncertain skid locations and confirm what is physically
+                  in the plant.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-4">
+              <Link
+                href="/yard-audit"
+                className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--brand)] px-4 py-2.5 text-sm font-bold text-[var(--brand-foreground)] shadow-sm transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+              >
+                Open yard audit
                 <ArrowRight aria-hidden="true" size={16} />
               </Link>
             </div>

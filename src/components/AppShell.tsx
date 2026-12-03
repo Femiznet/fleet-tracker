@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   ClipboardList,
+  ClipboardCheck,
   Factory,
   Home as HomeIcon,
   LogOut,
@@ -52,6 +53,12 @@ const navigationItems = [
     icon: Factory,
   },
   {
+    id: 'yard-audit',
+    label: 'Yard audit',
+    href: '/yard-audit',
+    icon: ClipboardCheck,
+  },
+  {
     id: 'dispatch-review',
     label: 'Message review',
     href: '/messages',
@@ -77,6 +84,7 @@ const moreNavigationItems = [
   navigationItems[4],
   navigationItems[6],
   navigationItems[7],
+  navigationItems[8],
 ] as const;
 
 function PrimaryNavigation({
