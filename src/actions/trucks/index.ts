@@ -149,6 +149,10 @@ export async function searchPlantStatusTrucksAction(
         maintenanceNote: trucks.maintenanceNote,
       })
       .from(trucks)
+      .innerJoin(
+        geofenceZones,
+        sql`UPPER(TRIM(${trucks.currentLoc})) = UPPER(TRIM(${geofenceZones.geofenceName}))`,
+      )
       .leftJoin(
         movements,
         and(
@@ -159,6 +163,8 @@ export async function searchPlantStatusTrucksAction(
       .where(
         and(
           ilike(trucks.truckNum, `%${parsed.data}%`),
+          eq(geofenceZones.type, 'plant'),
+          sql`UPPER(TRIM(${geofenceZones.geofenceName})) = 'GASTECH PLANT'`,
           inArray(trucks.status, ['available', 'standby', 'maintenance']),
           isNull(movements.id),
         ),

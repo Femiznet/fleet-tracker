@@ -729,11 +729,8 @@ export async function searchPlantStatusSkidsAction(
         and(
           ilike(skids.skidNum, `%${parsed.data}%`),
           eq(geofenceZones.type, 'plant'),
-          or(
-            eq(skids.locationVerificationStatus, 'in_plant'),
-            isNull(skids.locationVerificationStatus),
-          ),
-          or(eq(skids.status, 'maintenance'), eq(skids.status, 'available')),
+          sql`UPPER(TRIM(${geofenceZones.geofenceName})) = 'GASTECH PLANT'`,
+          sql`UPPER(TRIM(${skids.currentLoc})) = 'GASTECH PLANT'`,
         ),
       )
       .orderBy(asc(skids.skidNum))
@@ -786,9 +783,7 @@ export async function listMaintenanceSkidsAction(): Promise<
   }
 }
 
-export async function listReturnableSkidsAction(
-  movementId: unknown,
-): Promise<
+export async function listReturnableSkidsAction(movementId: unknown): Promise<
   ActionResult<
     {
       id: string;

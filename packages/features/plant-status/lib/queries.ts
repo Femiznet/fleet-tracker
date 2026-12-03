@@ -7,7 +7,6 @@ import {
   gte,
   isNull,
   lt,
-  or,
   sql,
 } from 'drizzle-orm';
 import { db } from '@fleet/database';
@@ -24,7 +23,6 @@ import {
 } from '@fleet/database/schema';
 import { formatPlantStatusMessage } from './format-message';
 import { getLivePlantFleetSnapshot } from './snapshot';
-import { isPlantStatusTruckEligible } from './truck-eligibility';
 
 export async function getCurrentPlantStatus(): Promise<PlantStatusRecord | null> {
   const [status] = await db
@@ -94,7 +92,6 @@ export async function getPlantStatusDashboard(date?: string) {
   const [
     fleetSnapshot,
     plantSkids,
-    maintenanceSkids,
     plantTrucks,
     currentCustomerLoadings,
     currentStatus,
@@ -123,44 +120,12 @@ export async function getPlantStatusDashboard(date?: string) {
       )
       .where(
         and(
-          eq(skids.status, 'available'),
           eq(geofenceZones.type, 'plant'),
-          or(
-            eq(skids.locationVerificationStatus, 'in_plant'),
-            isNull(skids.locationVerificationStatus),
-          ),
+          sql`UPPER(TRIM(${geofenceZones.geofenceName})) = 'GASTECH PLANT'`,
+          sql`UPPER(TRIM(${skids.currentLoc})) = 'GASTECH PLANT'`,
         ),
-      ),
-
-    db
-      .select({
-        id: skids.id,
-        customerId: skids.customerId,
-        customerName: customers.name,
-        skidNum: skids.skidNum,
-        status: skids.status,
-        state: skids.state,
-        isForWashing: skids.isForWashing,
-        maintenanceNote: skids.maintenanceNote,
-        plantStatusPriority: skids.plantStatusPriority,
-        isNew: skids.isNew,
-      })
-      .from(skids)
-      .leftJoin(customers, eq(skids.customerId, customers.id))
-      .innerJoin(
-        geofenceZones,
-        sql`UPPER(TRIM(${skids.currentLoc})) = UPPER(TRIM(${geofenceZones.geofenceName}))`,
       )
-      .where(
-        and(
-          eq(skids.status, 'maintenance'),
-          eq(geofenceZones.type, 'plant'),
-          or(
-            eq(skids.locationVerificationStatus, 'in_plant'),
-            isNull(skids.locationVerificationStatus),
-          ),
-        ),
-      ),
+      .orderBy(sql`UPPER(TRIM(${skids.skidNum}))`),
 
     db
       .select({
@@ -170,8 +135,16 @@ export async function getPlantStatusDashboard(date?: string) {
         maintenanceNote: trucks.maintenanceNote,
       })
       .from(trucks)
+      .innerJoin(
+        geofenceZones,
+        sql`UPPER(TRIM(${trucks.currentLoc})) = UPPER(TRIM(${geofenceZones.geofenceName}))`,
+      )
       .where(
-        sql`${trucks.status} IN ('available', 'standby', 'maintenance') AND (${trucks.status} <> 'available' OR TRIM(${trucks.currentLoc}) = 'GASTECH PLANT')`,
+        and(
+          eq(geofenceZones.type, 'plant'),
+          sql`UPPER(TRIM(${geofenceZones.geofenceName})) = 'GASTECH PLANT'`,
+          sql`${trucks.status} IN ('available', 'standby', 'maintenance')`,
+        ),
       ),
 
     db
@@ -196,10 +169,7 @@ export async function getPlantStatusDashboard(date?: string) {
   return {
     fleetSnapshot,
     plantSkids,
-    maintenanceSkids,
-    plantTrucks: plantTrucks.filter((truck) =>
-      isPlantStatusTruckEligible(truck.truckNum),
-    ),
+    plantTrucks,
     customerSkidLoadings: currentCustomerLoadings,
     plantStatus: currentStatus,
     dailyDispatchSummary,

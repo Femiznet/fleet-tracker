@@ -66,12 +66,7 @@ type SkidAssetState =
   | 'washing'
   | 'maintenance';
 type TruckAssetState =
-  | 'all'
-  | 'available'
-  | 'standby'
-  | 'maintenance'
-  | 'in_transit'
-  | 'returning';
+  'all' | 'available' | 'standby' | 'maintenance' | 'in_transit' | 'returning';
 type SnapshotAssetTarget =
   | { kind: 'skids'; owner: SkidOwner; state: SkidAssetState }
   | { kind: 'trucks'; state: TruckAssetState };
@@ -437,8 +432,7 @@ export default function PlantStatusClient({
   const customerName = customerDraft.name;
   const [assetKind, setAssetKind] = useState<AssetKind>('skids');
   const [skidOwner, setSkidOwner] = useState<SkidOwner>('all');
-  const [skidAssetState, setSkidAssetState] =
-    useState<SkidAssetState>('all');
+  const [skidAssetState, setSkidAssetState] = useState<SkidAssetState>('all');
   const [truckAssetState, setTruckAssetState] =
     useState<TruckAssetState>('all');
   const [visibleSkidCount, setVisibleSkidCount] = useState(12);
@@ -548,16 +542,12 @@ export default function PlantStatusClient({
   }, [selectedSkid, selectedTruck]);
 
   const plantSkids = useMemo(() => {
-    const uniqueSkids = new Map<string, DashboardData['plantSkids'][number]>();
-    for (const skid of [...data.plantSkids, ...data.maintenanceSkids]) {
-      uniqueSkids.set(skid.id, skid);
-    }
-    return [...uniqueSkids.values()].sort((first, second) =>
+    return [...data.plantSkids].sort((first, second) =>
       first.skidNum.localeCompare(second.skidNum, undefined, {
         numeric: true,
       }),
     );
-  }, [data.maintenanceSkids, data.plantSkids]);
+  }, [data.plantSkids]);
 
   const refreshDashboard = useCallback(
     async (preserveReportDraft = false) => {
@@ -726,12 +716,7 @@ export default function PlantStatusClient({
         item,
       })),
     ];
-  }, [
-    plantSkids,
-    data.customerSkidLoadings,
-    skidAssetState,
-    skidOwner,
-  ]);
+  }, [plantSkids, data.customerSkidLoadings, skidAssetState, skidOwner]);
   const visibleSkidRows = filteredSkidRows.slice(0, visibleSkidCount);
 
   const filteredTruckRows = useMemo(() => {
@@ -740,8 +725,7 @@ export default function PlantStatusClient({
         ? []
         : data.plantTrucks.filter(
             (truck) =>
-              truckAssetState === 'all' ||
-              truck.status === truckAssetState,
+              truckAssetState === 'all' || truck.status === truckAssetState,
           );
     const inTransit =
       truckAssetState === 'all' || truckAssetState === 'in_transit'
@@ -1146,10 +1130,7 @@ export default function PlantStatusClient({
     }
   }
 
-  async function updateCustomerState(
-    id: string,
-    state: CustomerSkidState,
-  ) {
+  async function updateCustomerState(id: string, state: CustomerSkidState) {
     setCustomerActionId(id);
     setErrorMessage(null);
     try {
@@ -2547,7 +2528,9 @@ export default function PlantStatusClient({
           className="scroll-mt-36 space-y-4"
         >
           <header className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-sm sm:p-5">
-            <h1 className="text-lg font-bold tracking-tight">Assets &amp; status</h1>
+            <h1 className="text-lg font-bold tracking-tight">
+              Assets &amp; status
+            </h1>
             <p className="mt-1 text-sm text-[var(--muted)]">
               Browse skids and trucks separately. Each list has its own status
               filter and progressive loading.
@@ -2640,13 +2623,13 @@ export default function PlantStatusClient({
               </div>
 
               <p className="text-sm text-[var(--muted)]" aria-live="polite">
-                  {filteredSkidRows.length} matching{' '}
-                  {filteredSkidRows.length === 1 ? 'skid' : 'skids'}.
+                {filteredSkidRows.length} matching{' '}
+                {filteredSkidRows.length === 1 ? 'skid' : 'skids'}.
               </p>
               {skidOwner !== 'customer' && dispatchError ? (
-                  <p role="alert" className="text-xs text-[var(--critical)]">
-                    Dispatch eligibility could not be checked: {dispatchError}
-                  </p>
+                <p role="alert" className="text-xs text-[var(--critical)]">
+                  Dispatch eligibility could not be checked: {dispatchError}
+                </p>
               ) : null}
               {visibleSkidRows.length ? (
                 <ul className="grid gap-3 lg:grid-cols-2">
