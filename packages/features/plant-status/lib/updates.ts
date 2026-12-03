@@ -64,14 +64,12 @@ async function applySkidYardUpdate(
     .where(
       and(
         eq(geofenceZones.type, 'plant'),
+        sql`UPPER(TRIM(${geofenceZones.geofenceName})) = 'GASTECH PLANT'`,
         sql`UPPER(TRIM(${geofenceZones.geofenceName})) = UPPER(TRIM(${existing.currentLoc}))`,
       ),
     )
     .limit(1);
   const isAtPlant = plantLocation.length > 0;
-  const isLocationVerified =
-    existing.locationVerificationStatus === 'in_plant' ||
-    existing.locationVerificationStatus === null;
 
   if ((activeMovement && !isAtPlant) || existing.status === 'in_transit') {
     throw new SkidYardUpdateError(
@@ -81,7 +79,7 @@ async function applySkidYardUpdate(
     );
   }
 
-  if (!isAtPlant || !isLocationVerified) {
+  if (!isAtPlant) {
     throw new SkidYardUpdateError(
       'Confirm the skid is in the plant before updating its plant status',
       409,

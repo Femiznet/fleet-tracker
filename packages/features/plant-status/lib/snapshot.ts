@@ -1,9 +1,10 @@
-import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { dbtx } from '@fleet/database';
 import type { DbTransaction } from '@fleet/database';
 import {
   customerSkidLoadings,
   customers,
+  geofenceZones,
   movements,
   skids,
   trips,
@@ -12,11 +13,7 @@ import {
 } from '@fleet/database/schema';
 import { isPlantStatusTruckEligible } from './truck-eligibility';
 import { getReturningFromLabel } from './return-origin';
-
-function customerSkidLabel(skidNum: string, customerName: string) {
-  const name = customerName.trim();
-  return name ? `${name}(${skidNum})` : skidNum;
-}
+import { addSkidToPlantSnapshot } from './snapshot-skids';
 
 export async function getLivePlantFleetSnapshot(
   tx?: DbTransaction,
@@ -28,6 +25,8 @@ export async function getLivePlantFleetSnapshot(
       conn
         .select({
           id: skids.id,
+          customerId: skids.customerId,
+          customerName: customers.name,
           skidNum: skids.skidNum,
           status: skids.status,
           state: skids.state,
@@ -37,26 +36,15 @@ export async function getLivePlantFleetSnapshot(
           plantStatusPriority: skids.plantStatusPriority,
         })
         .from(skids)
+        .leftJoin(customers, eq(skids.customerId, customers.id))
+        .innerJoin(
+          geofenceZones,
+          sql`UPPER(TRIM(${skids.currentLoc})) = UPPER(TRIM(${geofenceZones.geofenceName}))`,
+        )
         .where(
           and(
-            isNull(skids.customerId),
-            or(
-              and(
-                eq(skids.status, 'maintenance'),
-                sql`TRIM(${skids.currentLoc}) = 'GASTECH PLANT'`,
-              ),
-              and(
-                eq(skids.status, 'available'),
-                sql`TRIM(${skids.currentLoc}) = 'GASTECH PLANT'`,
-              ),
-            ),
-            or(
-              eq(skids.locationVerificationStatus, 'in_plant'),
-              and(
-                isNull(skids.locationVerificationStatus),
-                sql`TRIM(${skids.currentLoc}) = 'GASTECH PLANT'`,
-              ),
-            ),
+            eq(geofenceZones.type, 'plant'),
+            sql`UPPER(TRIM(${geofenceZones.geofenceName})) = 'GASTECH PLANT'`,
           ),
         ),
 
@@ -118,7 +106,8 @@ export async function getLivePlantFleetSnapshot(
   };
 
   for (const loading of customerLoadings) {
-    const label = customerSkidLabel(loading.skidNum, loading.customerName);
+    const name = loading.customerName.trim();
+    const label = name ? `${name}(${loading.skidNum})` : loading.skidNum;
     if (loading.state === 'on_hold') {
       snapshot.skidsOnHold.push(label);
     } else if (loading.state === 'loading') {
@@ -131,44 +120,7 @@ export async function getLivePlantFleetSnapshot(
   }
 
   for (const skid of allSkids) {
-    const isInMaintenance = skid.status === 'maintenance';
-    const hasWashing = skid.isForWashing;
-    const washingHasPriority =
-      hasWashing &&
-      (!isInMaintenance || skid.plantStatusPriority === 'washing');
-
-    if (washingHasPriority) {
-      snapshot.skidsForWashing.push({
-        skidNum: skid.skidNum,
-        state: skid.state,
-        isInMaintenance,
-        maintenanceNote: skid.maintenanceNote,
-      });
-      continue;
-    }
-
-    if (isInMaintenance) {
-      snapshot.maintenance.skids.push({
-        skidNum: skid.skidNum,
-        state: skid.state,
-        isForWashing: hasWashing,
-        isNew: skid.isNew,
-        maintenanceNote: skid.maintenanceNote,
-      });
-      continue;
-    }
-
-    if (skid.state === 'on_hold') {
-      snapshot.skidsOnHold.push(skid.skidNum);
-    } else if (skid.isNew && skid.state === 'loaded') {
-      snapshot.newLoadedSkids.push(skid.skidNum);
-    } else if (skid.state === 'loading') {
-      snapshot.skidsLoading.gastech.push(skid.skidNum);
-    } else if (skid.state === 'loaded') {
-      snapshot.skidsLoaded.gastech.push(skid.skidNum);
-    } else if (skid.state === 'empty') {
-      snapshot.skidsEmpty.gastech.push(skid.skidNum);
-    }
+    addSkidToPlantSnapshot(snapshot, skid);
   }
 
   const eligibleMovements = activeMovements.filter((movement) =>

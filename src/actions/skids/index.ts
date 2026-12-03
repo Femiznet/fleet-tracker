@@ -212,7 +212,10 @@ export async function registerSkidAction(
     await requireAuthenticatedUser();
     const locationKey = parsed.data.currentLoc.trim().toLocaleUpperCase();
     const [location] = await db
-      .select({ geofenceName: geofenceZones.geofenceName })
+      .select({
+        geofenceName: geofenceZones.geofenceName,
+        type: geofenceZones.type,
+      })
       .from(geofenceZones)
       .where(sql`UPPER(TRIM(${geofenceZones.geofenceName})) = ${locationKey}`)
       .limit(1);
@@ -232,7 +235,10 @@ export async function registerSkidAction(
         slugNum: parsed.data.slugNum?.trim() || null,
         customerId: null,
         currentLoc: location.geofenceName.trim(),
-        locationVerificationStatus: 'pending',
+        locationVerificationStatus:
+          location.type === 'plant' && locationKey === 'GASTECH PLANT'
+            ? 'in_plant'
+            : 'pending',
         status: 'available',
         state: parsed.data.state,
         isForWashing: false,
@@ -513,7 +519,10 @@ export async function updateSkidManagementItemAction(
 
     const locationKey = parsed.data.currentLoc.trim().toLocaleUpperCase();
     const [location] = await db
-      .select({ geofenceName: geofenceZones.geofenceName })
+      .select({
+        geofenceName: geofenceZones.geofenceName,
+        type: geofenceZones.type,
+      })
       .from(geofenceZones)
       .where(sql`UPPER(TRIM(${geofenceZones.geofenceName})) = ${locationKey}`)
       .limit(1);
@@ -553,7 +562,12 @@ export async function updateSkidManagementItemAction(
         currentLoc:
           location?.geofenceName?.trim() ?? existingSkid.currentLoc.trim(),
         ...(locationKey !== currentLocationKey
-          ? { locationVerificationStatus: 'pending' as const }
+          ? {
+              locationVerificationStatus:
+                location?.type === 'plant' && locationKey === 'GASTECH PLANT'
+                  ? ('in_plant' as const)
+                  : ('pending' as const),
+            }
           : {}),
         isNew: parsed.data.isNew,
       })

@@ -30,6 +30,7 @@ type ImportCandidate = {
   skidNum: string;
   slugNum: string | null;
   currentLoc: string;
+  locationVerificationStatus: 'pending' | 'in_plant';
   state: (typeof skidStateEnum.enumValues)[number];
   isNew: boolean;
 };
@@ -215,10 +216,16 @@ export async function POST(request: Request) {
     );
   }
 
-  let geofenceRows: { geofenceName: string | null }[];
+  let geofenceRows: {
+    geofenceName: string | null;
+    type: (typeof geofenceZones.$inferSelect)['type'];
+  }[];
   try {
     geofenceRows = await db
-      .select({ geofenceName: geofenceZones.geofenceName })
+      .select({
+        geofenceName: geofenceZones.geofenceName,
+        type: geofenceZones.type,
+      })
       .from(geofenceZones)
       .orderBy(asc(geofenceZones.geofenceName));
   } catch (error) {
@@ -227,12 +234,22 @@ export async function POST(request: Request) {
       { status: 500 },
     );
   }
-  const locationsByKey = new Map<string, string>();
+  const locationsByKey = new Map<
+    string,
+    { geofenceName: string; type: (typeof geofenceZones.$inferSelect)['type'] }
+  >();
   for (const row of geofenceRows) {
     const name = row.geofenceName?.trim();
-    if (name) locationsByKey.set(name.toLocaleUpperCase(), name);
+    if (name) {
+      locationsByKey.set(name.toLocaleUpperCase(), {
+        geofenceName: name,
+        type: row.type,
+      });
+    }
   }
-  const plantLocation = locationsByKey.get('GASTECH PLANT');
+  const configuredPlant = locationsByKey.get('GASTECH PLANT');
+  const plantLocation =
+    configuredPlant?.type === 'plant' ? configuredPlant.geofenceName : null;
 
   const errors: ImportIssue[] = [];
   const candidates: ImportCandidate[] = [];
@@ -276,7 +293,8 @@ export async function POST(request: Request) {
       plantLocation ||
       ''
     ).toLocaleUpperCase();
-    const currentLoc = locationsByKey.get(locationKey);
+    const location = locationsByKey.get(locationKey);
+    const currentLoc = location?.geofenceName;
     if (!currentLoc) {
       rowErrors.push({
         row: rowNumber,
@@ -328,6 +346,10 @@ export async function POST(request: Request) {
       skidNum,
       slugNum: suggestSkidSlugNumber(skidNum),
       currentLoc,
+      locationVerificationStatus:
+        location?.type === 'plant' && locationKey === 'GASTECH PLANT'
+          ? 'in_plant'
+          : 'pending',
       state,
       isNew: isNewValue,
     });
@@ -420,7 +442,7 @@ export async function POST(request: Request) {
               slugNum: candidate.slugNum,
               customerId: null,
               currentLoc: candidate.currentLoc,
-              locationVerificationStatus: 'pending' as const,
+              locationVerificationStatus: candidate.locationVerificationStatus,
               status: 'available' as const,
               state: candidate.state,
               isForWashing: false,
