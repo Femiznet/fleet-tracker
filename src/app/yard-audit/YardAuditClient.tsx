@@ -201,7 +201,7 @@ export default function YardAuditClient({
               type="button"
               onClick={() => setResetMode('force')}
               disabled={isPending || skids.length === 0}
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-amber-600/40 bg-amber-500/10 px-4 py-2.5 text-sm font-bold text-amber-900 hover:bg-amber-500/20 disabled:opacity-50 dark:text-amber-100"
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-amber-900 bg-amber-800 px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-amber-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-700 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-100"
             >
               <AlertTriangle aria-hidden="true" size={16} />
               Force reset
