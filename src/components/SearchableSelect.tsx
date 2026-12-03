@@ -117,9 +117,11 @@ export function SearchableSelect({
                 </Autocomplete.Item>
               )}
             </Autocomplete.List>
-            <Autocomplete.Empty className="px-3 py-2 text-sm text-[var(--muted)]">
-              {emptyMessage ?? `No ${label.toLowerCase()} found.`}
-            </Autocomplete.Empty>
+            {query.trim() ? (
+              <Autocomplete.Empty className="px-3 py-2 text-sm text-[var(--muted)]">
+                {emptyMessage ?? `No ${label.toLowerCase()} found.`}
+              </Autocomplete.Empty>
+            ) : null}
           </Autocomplete.Popup>
         </Autocomplete.Positioner>
       </Autocomplete.Portal>

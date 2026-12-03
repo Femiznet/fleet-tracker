@@ -58,6 +58,9 @@ export default function YardAuditClient({
   const [pendingPage, setPendingPage] = useState(1);
   const [resetMode, setResetMode] = useState<ResetMode | null>(null);
   const [isPending, startTransition] = useTransition();
+  const [pendingSkidIds, setPendingSkidIds] = useState<Set<string>>(
+    () => new Set(),
+  );
   const showToast = useToastStore((state) => state.showToast);
 
   const groups = useMemo(() => {
@@ -135,8 +138,13 @@ export default function YardAuditClient({
     });
   }
 
-  function updateSkidLocation(skid: YardAuditSkid, location: 'pending' | 'in_plant') {
-    const previousSkids = skids;
+  async function updateSkidLocation(
+    skid: YardAuditSkid,
+    location: 'pending' | 'in_plant',
+  ) {
+    if (isPending || pendingSkidIds.has(skid.id)) return;
+
+    setPendingSkidIds((current) => new Set(current).add(skid.id));
     setSkids((current) =>
       current.map((item) =>
         item.id === skid.id
@@ -149,14 +157,16 @@ export default function YardAuditClient({
       ),
     );
 
-    startTransition(async () => {
+    try {
       const result = await updateYardAuditLocationAction({
         id: skid.id,
         location,
       });
 
       if (!result.success) {
-        setSkids(previousSkids);
+        setSkids((current) =>
+          current.map((item) => (item.id === skid.id ? skid : item)),
+        );
         showToast('error', result.error.error);
         return;
       }
@@ -168,7 +178,23 @@ export default function YardAuditClient({
           ? `${skid.skidNum} confirmed in plant.`
           : `${skid.skidNum} returned to Pending.`,
       );
-    });
+    } catch (error) {
+      setSkids((current) =>
+        current.map((item) => (item.id === skid.id ? skid : item)),
+      );
+      showToast(
+        'error',
+        error instanceof Error
+          ? error.message
+          : 'Failed to update skid location.',
+      );
+    } finally {
+      setPendingSkidIds((current) => {
+        const next = new Set(current);
+        next.delete(skid.id);
+        return next;
+      });
+    }
   }
 
   return (
@@ -193,8 +219,8 @@ export default function YardAuditClient({
                 confirmed in plant
               </p>
               <p className="text-xs font-semibold text-[var(--muted)]">
-                {groups.pending.length} pending · {skids.filter((skid) => skid.isInTransit).length}{' '}
-                in transit
+                {groups.pending.length} pending ·{' '}
+                {skids.filter((skid) => skid.isInTransit).length} in transit
               </p>
             </div>
             <div
@@ -216,7 +242,11 @@ export default function YardAuditClient({
             <button
               type="button"
               onClick={() => setResetMode('normal')}
-              disabled={isPending || allNonTransit.length === 0}
+              disabled={
+                isPending ||
+                pendingSkidIds.size > 0 ||
+                allNonTransit.length === 0
+              }
               className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--card)] px-4 py-2.5 text-sm font-bold hover:bg-[var(--surface)] disabled:opacity-50"
             >
               <RefreshCw aria-hidden="true" size={16} />
@@ -225,7 +255,9 @@ export default function YardAuditClient({
             <button
               type="button"
               onClick={() => setResetMode('force')}
-              disabled={isPending || skids.length === 0}
+              disabled={
+                isPending || pendingSkidIds.size > 0 || skids.length === 0
+              }
               className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-amber-900 bg-amber-800 px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-amber-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-700 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-100"
             >
               <AlertTriangle aria-hidden="true" size={16} />
@@ -284,8 +316,7 @@ export default function YardAuditClient({
                     aria-live="polite"
                     className="text-xs font-medium text-[var(--muted)]"
                   >
-                    Showing {(currentPendingPage - 1) * PENDING_PAGE_SIZE + 1}
-                    –
+                    Showing {(currentPendingPage - 1) * PENDING_PAGE_SIZE + 1}–
                     {Math.min(
                       currentPendingPage * PENDING_PAGE_SIZE,
                       groups.pending.length,
@@ -328,10 +359,10 @@ export default function YardAuditClient({
                 <button
                   type="button"
                   onClick={() => updateSkidLocation(skid, 'in_plant')}
-                  disabled={isPending}
+                  disabled={isPending || pendingSkidIds.has(skid.id)}
                   className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand)] px-3 py-2 text-sm font-bold text-[var(--brand-foreground)] shadow-sm hover:brightness-105 disabled:opacity-50 sm:w-auto sm:px-4"
                 >
-                  {isPending ? (
+                  {pendingSkidIds.has(skid.id) ? (
                     <LoaderCircle
                       aria-hidden="true"
                       size={16}
@@ -362,7 +393,7 @@ export default function YardAuditClient({
                   <button
                     type="button"
                     onClick={() => updateSkidLocation(skid, 'pending')}
-                    disabled={isPending}
+                    disabled={isPending || pendingSkidIds.has(skid.id)}
                     className="inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold text-[var(--muted)] hover:bg-[var(--surface)] hover:text-[var(--fg)] disabled:opacity-50"
                   >
                     <Undo2 aria-hidden="true" size={15} />
@@ -503,7 +534,9 @@ function ResetConfirmation({
         className="w-full max-w-lg rounded-t-3xl border border-[var(--border)] bg-[var(--card)] p-5 text-[var(--fg)] shadow-2xl sm:rounded-2xl"
       >
         <h2 id="yard-reset-title" className="text-lg font-bold">
-          {isForce ? 'Force reset all skid verification?' : 'Start a new yard audit?'}
+          {isForce
+            ? 'Force reset all skid verification?'
+            : 'Start a new yard audit?'}
         </h2>
         <p
           id="yard-reset-description"
