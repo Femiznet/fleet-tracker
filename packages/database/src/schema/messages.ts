@@ -68,7 +68,7 @@ export const processedMessages = pgTable(
     reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
     reviewedBy: text('reviewed_by'),
     rejectionReason: text('rejection_reason'),
-    processedAt: timestamp('processed_at').defaultNow(),
+    processedAt: timestamp('processed_at', { withTimezone: true }).defaultNow(),
     pendingEdit: jsonb('pending_edit').$type<PendingDispatchMessageEdit>(),
     pendingEditAt: timestamp('pending_edit_at', { withTimezone: true }),
     editDecisionHistory: jsonb('edit_decision_history')
