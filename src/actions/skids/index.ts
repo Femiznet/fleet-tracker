@@ -783,7 +783,15 @@ export async function listMaintenanceSkidsAction(): Promise<
 
 export async function listReturnableSkidsAction(
   movementId: unknown,
-): Promise<ActionResult<{ id: string; skidNum: string }[]>> {
+): Promise<
+  ActionResult<
+    {
+      id: string;
+      skidNum: string;
+      locationGroup: 'customer' | 'plant' | 'pending';
+    }[]
+  >
+> {
   const parsedId = z.string().uuid().safeParse(movementId);
   if (!parsedId.success) {
     return invalidActionInput(parsedId.error, 'Invalid movement ID');
@@ -792,7 +800,17 @@ export async function listReturnableSkidsAction(
   try {
     await requireAuthenticatedUser();
     const data = await db
-      .select({ id: skids.id, skidNum: skids.skidNum })
+      .select({
+        id: skids.id,
+        skidNum: skids.skidNum,
+        locationGroup: sql<'customer' | 'plant' | 'pending'>`
+          CASE
+            WHEN ${skids.locationVerificationStatus} = 'pending' THEN 'pending'
+            WHEN UPPER(TRIM(${skids.currentLoc})) = 'GASTECH PLANT' THEN 'plant'
+            ELSE 'customer'
+          END
+        `,
+      })
       .from(movements)
       .innerJoin(
         inboundTrips,
@@ -830,6 +848,10 @@ export async function listReturnableSkidsAction(
             eq(movements.type, 'pickup'),
             eq(skids.id, movements.skidIdIn),
             eq(skids.status, 'in_transit'),
+          ),
+          and(
+            eq(skids.locationVerificationStatus, 'pending'),
+            ne(skids.status, 'in_transit'),
           ),
         ),
       )

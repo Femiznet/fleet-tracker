@@ -239,12 +239,21 @@ BEGIN
           v_skid_in_location_verification = 'in_plant'
           AND UPPER(TRIM(v_skid_in_loc)) = 'GASTECH PLANT'
         )
+        AND NOT (
+          v_skid_in_location_verification = 'pending'
+          AND v_skid_in_status != 'in_transit'
+        )
       THEN
         RAISE EXCEPTION 'Returned skid must be at a customer site (Current status: %, Location: %)', v_skid_in_status, v_skid_in_loc;
       END IF;
     ELSE
       -- For a pickup, allow 'at_customer' OR 'in_transit' (only if already attached to this pickup)
-      IF v_skid_in_status NOT IN ('at_customer', 'in_transit') THEN
+      IF v_skid_in_status NOT IN ('at_customer', 'in_transit')
+        AND NOT (
+          v_skid_in_location_verification = 'pending'
+          AND v_skid_in_status != 'in_transit'
+        )
+      THEN
         RAISE EXCEPTION 'Returned skid must be at a customer site or in transit on this pickup (Current status: %, Location: %)', v_skid_in_status, v_skid_in_loc;
       END IF;
 
@@ -259,6 +268,10 @@ BEGIN
         v_skid_in_location_verification = 'in_plant'
         AND UPPER(TRIM(v_skid_in_loc)) = 'GASTECH PLANT'
       )
+      AND NOT (
+        v_skid_in_location_verification = 'pending'
+        AND v_skid_in_status != 'in_transit'
+      )
     THEN
       RAISE EXCEPTION 'Returned skid is recorded at %, but the truck returned from %', v_skid_in_loc, v_inbound_origin;
     END IF;
@@ -269,7 +282,12 @@ BEGIN
   IF v_movement.type = 'dispatch' THEN
     IF v_skid_in_id IS NOT NULL AND v_skid_in_id = v_movement.skid_id_out THEN
       UPDATE skids
-      SET status = 'available',
+      SET status = CASE
+            WHEN v_skid_in_location_verification = 'pending'
+              AND v_skid_in_status = 'maintenance'
+            THEN 'maintenance'::skid_status
+            ELSE 'available'::skid_status
+          END,
           current_loc = 'GASTECH PLANT',
           location_verification_status = 'in_plant'
       WHERE id = v_movement.skid_id_out;
@@ -282,7 +300,12 @@ BEGIN
 
       IF v_skid_in_id IS NOT NULL THEN
         UPDATE skids
-        SET status = 'available',
+        SET status = CASE
+              WHEN v_skid_in_location_verification = 'pending'
+                AND v_skid_in_status = 'maintenance'
+              THEN 'maintenance'::skid_status
+              ELSE 'available'::skid_status
+            END,
             current_loc = 'GASTECH PLANT',
             location_verification_status = 'in_plant'
         WHERE id = v_skid_in_id;
@@ -292,7 +315,12 @@ BEGIN
     -- Movement type is 'pickup': mark the picked-up skid available at GASTECH PLANT
     IF v_skid_in_id IS NOT NULL THEN
       UPDATE skids
-      SET status = 'available',
+      SET status = CASE
+            WHEN v_skid_in_location_verification = 'pending'
+              AND v_skid_in_status = 'maintenance'
+            THEN 'maintenance'::skid_status
+            ELSE 'available'::skid_status
+          END,
           current_loc = 'GASTECH PLANT',
           location_verification_status = 'in_plant'
       WHERE id = v_skid_in_id;

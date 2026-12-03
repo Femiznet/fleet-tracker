@@ -38,6 +38,12 @@ import { ChangeDispatchDestination } from './ChangeDispatchDestination';
 
 const PAGE_SIZE = 25;
 
+type ReturnableSkid = {
+  id: string;
+  skidNum: string;
+  locationGroup: 'customer' | 'plant' | 'pending';
+};
+
 type MovementTypeFilter = ActiveMovementFilters['type'];
 type TrackingModeFilter = ActiveMovementFilters['trackingMode'];
 type ProgressStatusFilter = ActiveMovementFilters['progressStatus'];
@@ -201,7 +207,7 @@ export function ActiveMovementsView({
   const completionNote = completionForm.note;
   const completionSkidState = completionForm.skidState;
   const [returnableSkids, setReturnableSkids] = useState<
-    { id: string; skidNum: string }[]
+    ReturnableSkid[]
   >([]);
   const [returnableSkidsLoading, setReturnableSkidsLoading] = useState(false);
   const [returnableSkidsError, setReturnableSkidsError] = useState<
@@ -1103,12 +1109,39 @@ export function ActiveMovementsView({
                           {
                             id: movement.skidIn.id,
                             skidNum: movement.skidIn.skidNum,
+                            locationGroup: 'customer' as const,
                           },
                         ]
                       : returnableSkids;
                   const filteredCompletionSkids = completionSkids.filter(
                     (skid) =>
                       skid.skidNum.toLowerCase().includes(normalizedSkidSearch),
+                  );
+                  const completionSkidSections = [
+                    {
+                      key: 'customer',
+                      title: 'Recorded at this customer',
+                      skids: filteredCompletionSkids.filter(
+                        (skid) => skid.locationGroup === 'customer',
+                      ),
+                    },
+                    {
+                      key: 'plant',
+                      title: 'Already confirmed in plant',
+                      skids: filteredCompletionSkids.filter(
+                        (skid) => skid.locationGroup === 'plant',
+                      ),
+                    },
+                    {
+                      key: 'pending',
+                      title: 'Pending location — confirm at plant',
+                      skids: filteredCompletionSkids.filter(
+                        (skid) => skid.locationGroup === 'pending',
+                      ),
+                    },
+                  ].filter((section) => section.skids.length > 0);
+                  const selectedCompletionSkid = completionSkids.find(
+                    (skid) => skid.id === completionSkidId,
                   );
                   const isExpanded =
                     expandedMovementId === movement.id ||
@@ -1799,37 +1832,71 @@ export function ActiveMovementsView({
                                     className="max-h-40 overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--input-bg)] p-1"
                                   >
                                     {filteredCompletionSkids.length > 0 ? (
-                                      <ul className="grid gap-1">
-                                        {filteredCompletionSkids.map((skid) => {
-                                          const isAlreadyRecordedSkid =
-                                            movement.skidIn?.id === skid.id &&
-                                            !returnableSkids.some(
-                                              (returnableSkid) =>
-                                                returnableSkid.id === skid.id,
-                                            );
+                                      <div className="grid gap-2">
+                                        {completionSkidSections.map(
+                                          (section, sectionIndex) => (
+                                            <section
+                                              key={section.key}
+                                              className={
+                                                sectionIndex > 0
+                                                  ? 'border-t border-[var(--border)] pt-2'
+                                                  : ''
+                                              }
+                                            >
+                                              <h6 className="px-3 py-1 text-xs font-bold uppercase tracking-wide text-[var(--muted)]">
+                                                {section.title}
+                                              </h6>
+                                              {section.key === 'pending' && (
+                                                <p className="px-3 pb-1 text-xs text-[var(--muted)]">
+                                                  These skids will be recorded
+                                                  in the plant when you finish
+                                                  the return.
+                                                </p>
+                                              )}
+                                              <ul className="grid gap-1">
+                                                {section.skids.map((skid) => {
+                                                  const isAlreadyRecordedSkid =
+                                                    movement.skidIn?.id ===
+                                                      skid.id &&
+                                                    !returnableSkids.some(
+                                                      (returnableSkid) =>
+                                                        returnableSkid.id ===
+                                                        skid.id,
+                                                    );
 
-                                          return (
-                                            <li key={skid.id}>
-                                              <button
-                                                type="button"
-                                                aria-pressed={
-                                                  completionSkidId === skid.id
-                                                }
-                                                onClick={() => {
-                                                  setCompletionSkidId(skid.id);
-                                                  setCompletionSkidState('');
-                                                  setCompletionSkidSearch('');
-                                                }}
-                                                className="min-h-9 w-full cursor-pointer rounded-md px-3 py-1.5 text-left text-sm font-normal text-[var(--fg)] hover:bg-[var(--bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
-                                              >
-                                                {isAlreadyRecordedSkid
-                                                  ? `Already recorded skid: ${skid.skidNum}`
-                                                  : skid.skidNum}
-                                              </button>
-                                            </li>
-                                          );
-                                        })}
-                                      </ul>
+                                                  return (
+                                                    <li key={skid.id}>
+                                                      <button
+                                                        type="button"
+                                                        aria-pressed={
+                                                          completionSkidId ===
+                                                          skid.id
+                                                        }
+                                                        onClick={() => {
+                                                          setCompletionSkidId(
+                                                            skid.id,
+                                                          );
+                                                          setCompletionSkidState(
+                                                            '',
+                                                          );
+                                                          setCompletionSkidSearch(
+                                                            '',
+                                                          );
+                                                        }}
+                                                        className="min-h-11 w-full cursor-pointer rounded-md px-3 py-1.5 text-left text-sm font-normal text-[var(--fg)] hover:bg-[var(--bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                                                      >
+                                                        {isAlreadyRecordedSkid
+                                                          ? `Already recorded skid: ${skid.skidNum}`
+                                                          : skid.skidNum}
+                                                      </button>
+                                                    </li>
+                                                  );
+                                                })}
+                                              </ul>
+                                            </section>
+                                          ),
+                                        )}
+                                      </div>
                                     ) : (
                                       <p className="px-3 py-2 text-sm font-normal text-[var(--muted)]">
                                         No skids match your search.
@@ -1858,16 +1925,23 @@ export function ActiveMovementsView({
                                     <option value="">
                                       No skid is coming back — add a reason
                                     </option>
-                                    {filteredCompletionSkids.map((skid) => (
-                                      <option key={skid.id} value={skid.id}>
-                                        {movement.skidIn?.id === skid.id &&
-                                        !returnableSkids.some(
-                                          (returnableSkid) =>
-                                            returnableSkid.id === skid.id,
-                                        )
-                                          ? `Already recorded skid: ${skid.skidNum}`
-                                          : skid.skidNum}
-                                      </option>
+                                    {completionSkidSections.map((section) => (
+                                      <optgroup
+                                        key={section.key}
+                                        label={section.title}
+                                      >
+                                        {section.skids.map((skid) => (
+                                          <option key={skid.id} value={skid.id}>
+                                            {movement.skidIn?.id === skid.id &&
+                                            !returnableSkids.some(
+                                              (returnableSkid) =>
+                                                returnableSkid.id === skid.id,
+                                            )
+                                              ? `Already recorded skid: ${skid.skidNum}`
+                                              : skid.skidNum}
+                                          </option>
+                                        ))}
+                                      </optgroup>
                                     ))}
                                   </select>
                                   {completionSkidId && (
@@ -1881,6 +1955,13 @@ export function ActiveMovementsView({
                                     />
                                   )}
                                 </div>
+                                {selectedCompletionSkid?.locationGroup ===
+                                  'pending' && (
+                                  <p className="text-xs text-[var(--muted)]">
+                                    This skid will be recorded at GASTECH PLANT
+                                    when you finish the return.
+                                  </p>
+                                )}
                               </div>
                               {returnableSkidsLoading && (
                                 <p

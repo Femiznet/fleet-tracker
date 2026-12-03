@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import {
   boolean,
   check,
+  index,
   pgTable,
   text,
   uniqueIndex,
@@ -37,6 +38,10 @@ export const skids = pgTable(
     isNew: boolean('is_new').default(false).notNull(),
   },
   (table) => [
+    index('skids_location_verification_status_status_idx').on(
+      table.locationVerificationStatus,
+      table.status,
+    ),
     uniqueIndex('unq_skid_num_normalized').on(
       sql`UPPER(TRIM(${table.skidNum}))`,
     ),
