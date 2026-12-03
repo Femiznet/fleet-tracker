@@ -30,6 +30,12 @@ import { z } from 'zod';
 
 const truckIdSchema = z.string().uuid();
 const truckSearchSchema = z.string().trim().min(1).max(100);
+const truckShortNumberUpdateSchema = z
+  .object({
+    id: truckIdSchema,
+    slugNum: z.string().trim().max(100),
+  })
+  .strict();
 const plantTruckStatusSchema = z
   .object({
     status: z.enum(['available', 'standby', 'maintenance']),
@@ -44,6 +50,24 @@ export type PlantStatusTruckOption = {
   maintenanceNote: string | null;
 };
 
+export type TruckShortNumberOption = {
+  id: string;
+  truckNum: string;
+  slugNum: string | null;
+};
+
+function databaseErrorCode(error: unknown): string | undefined {
+  if (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    typeof error.code === 'string'
+  ) {
+    return error.code;
+  }
+  return undefined;
+}
+
 export async function listTrucksAction(): Promise<ActionResult<Truck[]>> {
   try {
     await requireAuthenticatedUser();
@@ -53,6 +77,69 @@ export async function listTrucksAction(): Promise<ActionResult<Truck[]>> {
     return {
       success: false,
       error: actionError(error, 'Failed to fetch trucks'),
+    };
+  }
+}
+
+export async function listTruckShortNumbersAction(): Promise<
+  ActionResult<TruckShortNumberOption[]>
+> {
+  try {
+    await requireAuthenticatedUser();
+    const data = await db
+      .select({
+        id: trucks.id,
+        truckNum: trucks.truckNum,
+        slugNum: trucks.slugNum,
+      })
+      .from(trucks)
+      .orderBy(asc(trucks.truckNum));
+    return { success: true, data };
+  } catch (error) {
+    return {
+      success: false,
+      error: actionError(error, 'Failed to fetch truck short numbers'),
+    };
+  }
+}
+
+export async function updateTruckShortNumberAction(
+  input: unknown,
+): Promise<ActionResult<TruckShortNumberOption>> {
+  const parsed = truckShortNumberUpdateSchema.safeParse(input);
+  if (!parsed.success) {
+    return invalidActionInput(parsed.error, 'Invalid truck short number');
+  }
+
+  try {
+    await requireAuthenticatedUser();
+    const [data] = await db
+      .update(trucks)
+      .set({ slugNum: parsed.data.slugNum || null })
+      .where(eq(trucks.id, parsed.data.id))
+      .returning({
+        id: trucks.id,
+        truckNum: trucks.truckNum,
+        slugNum: trucks.slugNum,
+      });
+
+    if (!data) return failedAction('Truck not found', 404);
+
+    revalidatePath('/register');
+    revalidatePath('/tracking');
+    return { success: true, data };
+  } catch (error) {
+    if (databaseErrorCode(error) === '23505') {
+      return failedAction(
+        'That short number is already assigned to another truck.',
+        409,
+        { code: 'TRUCK_SHORT_NUMBER_CONFLICT' },
+      );
+    }
+
+    return {
+      success: false,
+      error: actionError(error, 'Failed to update truck short number'),
     };
   }
 }

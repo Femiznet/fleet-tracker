@@ -31,6 +31,7 @@ import {
   type SkidImportField,
 } from '@/lib/skid-spreadsheet-fields';
 import { SkidInventoryManager } from './SkidInventoryManager';
+import { TruckShortNumberManager } from './TruckShortNumberManager';
 
 type ImportIssue = {
   row: number;
@@ -981,6 +982,7 @@ export function RegistrationPageClient({
         locations={locations}
         refreshVersion={inventoryRefreshVersion}
       />
+      <TruckShortNumberManager />
     </div>
   );
 }
