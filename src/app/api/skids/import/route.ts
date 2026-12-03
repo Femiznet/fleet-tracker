@@ -411,25 +411,27 @@ export async function POST(request: Request) {
   if (validCandidates.length > 0) {
     let inserted: { skidNum: string }[];
     try {
-      inserted = await db
-        .insert(skids)
-        .values(
-          validCandidates.map((candidate) => ({
-            skidNum: candidate.skidNum,
-            slugNum: candidate.slugNum,
-            customerId: null,
-            currentLoc: candidate.currentLoc,
-            locationVerificationStatus: 'pending' as const,
-            status: 'available' as const,
-            state: candidate.state,
-            isForWashing: false,
-            maintenanceNote: null,
-            plantStatusPriority: null,
-            isNew: candidate.isNew,
-          })),
-        )
-        .onConflictDoNothing()
-        .returning({ skidNum: skids.skidNum });
+      inserted = await db.transaction((tx) =>
+        tx
+          .insert(skids)
+          .values(
+            validCandidates.map((candidate) => ({
+              skidNum: candidate.skidNum,
+              slugNum: candidate.slugNum,
+              customerId: null,
+              currentLoc: candidate.currentLoc,
+              locationVerificationStatus: 'pending' as const,
+              status: 'available' as const,
+              state: candidate.state,
+              isForWashing: false,
+              maintenanceNote: null,
+              plantStatusPriority: null,
+              isNew: candidate.isNew,
+            })),
+          )
+          .onConflictDoNothing()
+          .returning({ skidNum: skids.skidNum }),
+      );
     } catch (error) {
       return Response.json(
         { error: `Could not save imported skids: ${errorMessage(error)}` },
