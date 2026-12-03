@@ -208,16 +208,17 @@ export function DispatchMessageDecision({
       const truckNumber = options.trucks.find(
         (truck) => truck.id === truckId,
       )?.truckNum;
-      const destination = options.customers.find(
+      const customer = options.customers.find(
         (customer) => customer.id === customerId,
-      )?.geofenceName;
+      );
+      const skidNumber = options.skids.find(
+        (skid) => skid.id === skidIdOut,
+      )?.skidNum;
       notify(
         'success',
         result.data.alreadyApproved
-          ? 'This WhatsApp message already has a dispatch.'
-          : `Dispatch created for truck ${truckNumber ?? truckId}${
-              destination ? ` to ${destination}` : ''
-            }.`,
+          ? `This WhatsApp message already dispatched skid ${skidNumber ?? skidIdOut} to ${customer?.name ?? 'the selected customer'}.`
+          : `Skid ${skidNumber ?? skidIdOut} dispatched to ${customer?.name ?? 'the selected customer'} by truck ${truckNumber ?? truckId}.`,
       );
       router.refresh();
     } catch (caught) {

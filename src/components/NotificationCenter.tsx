@@ -52,8 +52,10 @@ function mapDispatchNotification(
     id: notification.id,
     key: `dispatch:${notification.id}`,
     movementId: notification.movementId,
-    title: 'Automatic dispatch created',
-    message: `${notification.customerName} · Truck ${notification.truckNum}${notification.skidNum ? ` · Skid ${notification.skidNum}` : ''}`,
+    title: 'Skid dispatched',
+    message: notification.skidNum
+      ? `Skid ${notification.skidNum} dispatched to ${notification.customerName} by truck ${notification.truckNum}.`
+      : `Truck ${notification.truckNum} dispatched to ${notification.customerName}.`,
     detail: new Date(notification.createdAt).toLocaleString(),
     createdAt: notification.createdAt,
     kind: 'dispatch',

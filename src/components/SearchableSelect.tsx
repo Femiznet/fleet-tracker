@@ -21,6 +21,7 @@ export function SearchableSelect({
   clearable = true,
   className = 'mt-1 w-full',
   emptyMessage,
+  openOnType = false,
 }: {
   id: string;
   label: string;
@@ -32,6 +33,7 @@ export function SearchableSelect({
   clearable?: boolean;
   className?: string;
   emptyMessage?: string;
+  openOnType?: boolean;
 }) {
   const [query, setQuery] = useState('');
   const [isSearching, setIsSearching] = useState(false);
@@ -40,6 +42,7 @@ export function SearchableSelect({
   return (
     <Autocomplete.Root
       items={options}
+      open={openOnType ? query.trim().length > 0 : undefined}
       value={isSearching ? query : (selectedOption?.label ?? '')}
       onValueChange={(nextValue, eventDetails) => {
         if (eventDetails.reason === 'item-press') {

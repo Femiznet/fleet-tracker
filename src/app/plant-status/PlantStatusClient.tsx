@@ -2565,6 +2565,7 @@ export default function PlantStatusClient({
                   })}
                   value=""
                   placeholder="Search skids by number"
+                  openOnType
                   onChange={(id) => {
                     const skid = plantSkids.find((item) => item.id === id);
                     if (skid) selectSkid(skid);
@@ -2858,6 +2859,7 @@ export default function PlantStatusClient({
                   }))}
                   value=""
                   placeholder="Search trucks by number"
+                  openOnType
                   onChange={(id) => {
                     const truck = data.plantTrucks.find(
                       (item) => item.id === id,
