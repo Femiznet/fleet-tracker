@@ -67,6 +67,7 @@ type SkidAssetState =
   | 'maintenance';
 type TruckAssetState =
   'all' | 'available' | 'standby' | 'maintenance' | 'in_transit' | 'returning';
+const PLANT_ASSET_SKID_PAGE_SIZE = 5;
 type SnapshotAssetTarget =
   | { kind: 'skids'; owner: SkidOwner; state: SkidAssetState }
   | { kind: 'trucks'; state: TruckAssetState };
@@ -435,7 +436,7 @@ export default function PlantStatusClient({
   const [skidAssetState, setSkidAssetState] = useState<SkidAssetState>('all');
   const [truckAssetState, setTruckAssetState] =
     useState<TruckAssetState>('all');
-  const [visibleSkidCount, setVisibleSkidCount] = useState(12);
+  const [skidPage, setSkidPage] = useState(1);
   const [visibleTruckCount, setVisibleTruckCount] = useState(12);
   const [refreshing, setRefreshing] = useState(false);
   const [savingReport, setSavingReport] = useState(false);
@@ -633,7 +634,12 @@ export default function PlantStatusClient({
     const unsubscribeFromDataChanges = subscribeToFleetDataChanges(
       refreshAfterFleetDataChange,
     );
+    const initialRefreshId = window.setTimeout(() => {
+      void refreshDashboard(true);
+    }, 0);
+
     return () => {
+      window.clearTimeout(initialRefreshId);
       window.removeEventListener('focus', refreshWhenVisible);
       document.removeEventListener('visibilitychange', refreshWhenVisible);
       unsubscribeFromDataChanges();
@@ -717,7 +723,15 @@ export default function PlantStatusClient({
       })),
     ];
   }, [plantSkids, data.customerSkidLoadings, skidAssetState, skidOwner]);
-  const visibleSkidRows = filteredSkidRows.slice(0, visibleSkidCount);
+  const skidPageCount = Math.max(
+    1,
+    Math.ceil(filteredSkidRows.length / PLANT_ASSET_SKID_PAGE_SIZE),
+  );
+  const currentSkidPage = Math.min(skidPage, skidPageCount);
+  const visibleSkidRows = filteredSkidRows.slice(
+    (currentSkidPage - 1) * PLANT_ASSET_SKID_PAGE_SIZE,
+    currentSkidPage * PLANT_ASSET_SKID_PAGE_SIZE,
+  );
 
   const filteredTruckRows = useMemo(() => {
     const plantTrucks =
@@ -1485,7 +1499,7 @@ export default function PlantStatusClient({
     if (target.kind === 'skids') {
       setSkidOwner(target.owner);
       setSkidAssetState(target.state);
-      setVisibleSkidCount(12);
+      setSkidPage(1);
     } else {
       setTruckAssetState(target.state);
       setVisibleTruckCount(12);
@@ -2558,9 +2572,13 @@ export default function PlantStatusClient({
                     const ownerLabel = skid.customerId
                       ? `Customer${skid.customerName ? ` · ${skid.customerName}` : ''}`
                       : 'Company';
+                    const customerSkidLabel =
+                      skid.customerId && skid.customerName
+                        ? `${skid.customerName}(${skid.skidNum}) — `
+                        : '';
                     return {
                       value: skid.id,
-                      label: `Skid ${skid.skidNum} — ${ownerLabel} — ${stateLabel(skid.state)}`,
+                      label: `${customerSkidLabel}Skid ${skid.skidNum} — ${ownerLabel} — ${stateLabel(skid.state)}`,
                     };
                   })}
                   value=""
@@ -2593,7 +2611,7 @@ export default function PlantStatusClient({
                       ) {
                         setSkidAssetState('all');
                       }
-                      setVisibleSkidCount(12);
+                      setSkidPage(1);
                     }}
                   />
                 </div>
@@ -2617,7 +2635,7 @@ export default function PlantStatusClient({
                     ]}
                     onChange={(state) => {
                       setSkidAssetState(state);
-                      setVisibleSkidCount(12);
+                      setSkidPage(1);
                     }}
                   />
                 </div>
@@ -2836,14 +2854,48 @@ export default function PlantStatusClient({
                   No skids match these filters.
                 </p>
               )}
-              {visibleSkidRows.length < filteredSkidRows.length ? (
-                <button
-                  type="button"
-                  onClick={() => setVisibleSkidCount((count) => count + 12)}
-                  className="min-h-10 rounded-xl border border-[var(--border)] px-4 text-sm font-semibold hover:bg-[var(--bg)]"
-                >
-                  Show 12 more skids
-                </button>
+              {skidPageCount > 1 ? (
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p
+                    aria-live="polite"
+                    className="text-xs font-medium text-[var(--muted)]"
+                  >
+                    Showing{' '}
+                    {(currentSkidPage - 1) * PLANT_ASSET_SKID_PAGE_SIZE + 1}–
+                    {Math.min(
+                      currentSkidPage * PLANT_ASSET_SKID_PAGE_SIZE,
+                      filteredSkidRows.length,
+                    )}{' '}
+                    of {filteredSkidRows.length} skids
+                  </p>
+                  <nav
+                    aria-label="Plant skid asset pages"
+                    className="flex items-center gap-2"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setSkidPage(currentSkidPage - 1)}
+                      disabled={currentSkidPage === 1}
+                      className="min-h-10 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Previous
+                    </button>
+                    <span
+                      aria-current="page"
+                      className="min-w-20 text-center text-xs font-semibold text-[var(--muted)]"
+                    >
+                      Page {currentSkidPage} of {skidPageCount}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setSkidPage(currentSkidPage + 1)}
+                      disabled={currentSkidPage === skidPageCount}
+                      className="min-h-10 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Next
+                    </button>
+                  </nav>
+                </div>
               ) : null}
             </section>
           ) : (
