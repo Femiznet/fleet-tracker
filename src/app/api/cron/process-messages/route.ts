@@ -7,6 +7,7 @@ import {
 import { apiErrorResponse } from '@/lib/api-errors';
 import { cronAuthorizationError } from '@/lib/cron-auth';
 import { isCronJobEnabled } from '@/lib/cron/settings';
+import { withCronAdvisoryLock } from '@/lib/cron-lock';
 
 // export const dynamic = 'force-dynamic'; // never cache this route
 // export const maxDuration = 60;          // seconds; raise if your backlog can be large
@@ -34,8 +35,14 @@ export async function GET(request: Request) {
   }
 
   try {
-    const summary = await processPendingMessages();
-    return Response.json({ ok: true, summary });
+    const run = await withCronAdvisoryLock(
+      'process-messages',
+      () => processPendingMessages(),
+    );
+    if (!run.acquired) {
+      return Response.json({ ok: true, skipped: true, reason: 'already-running' });
+    }
+    return Response.json({ ok: true, summary: run.value });
   } catch (err) {
     return apiErrorResponse(err, 'Failed to process pending messages', 500, {
       ok: false,
