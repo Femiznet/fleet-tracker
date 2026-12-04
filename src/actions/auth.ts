@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { requireAuthenticatedUser } from '@/lib/supabase/auth';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import {
+  isCloudflareTestAuthEnabled,
   signInWithLocalTestAccount,
   signOutLocalTestAccount,
 } from '@/lib/supabase/local-test-auth';
@@ -28,6 +29,9 @@ export async function signInAction(
   if (localSignIn === 'invalid') {
     return { error: 'Unable to sign in with those credentials.' };
   }
+  if (isCloudflareTestAuthEnabled()) {
+    return { error: 'Test sign-in is unavailable for this hostname.' };
+  }
 
   const supabase = await createSupabaseServerClient({ writableCookies: true });
   const { error } = await supabase.auth.signInWithPassword({ email, password });
@@ -40,6 +44,7 @@ export async function signInAction(
 
 export async function signOutAction(): Promise<void> {
   if (await signOutLocalTestAccount()) redirect('/login');
+  if (isCloudflareTestAuthEnabled()) redirect('/login');
 
   const supabase = await createSupabaseServerClient({ writableCookies: true });
   const { error } = await supabase.auth.signOut();
@@ -54,6 +59,10 @@ export async function setPasswordAction(
   _previousState: SignInState,
   formData: FormData,
 ): Promise<SignInState> {
+  if (isCloudflareTestAuthEnabled()) {
+    return { error: 'Password changes are unavailable for the test account.' };
+  }
+
   const password = String(formData.get('password') ?? '');
   if (password.length < 8 || password.length > 128) {
     return { error: 'Use a password between 8 and 128 characters.' };

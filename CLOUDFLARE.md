@@ -22,15 +22,30 @@ OpenNext adapter, not as a static Pages site.
    Preview command (this is separate from the local `pnpm cf:preview` script).
    Alternatively, deploy from this checkout with `pnpm cf:deploy` after
    logging in with Wrangler.
-4. Add the public Supabase settings as **build variables** under Workers Builds
-   **Settings > Build** so Next.js can include them in the client bundle:
-   - `NEXT_PUBLIC_SUPABASE_URL`
-   - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
-     Add the remaining values under the Worker **Settings > Variables and
-     Secrets** for runtime use. Use variables for `ADMIN_EMAILS` and
-     `HCL_BASE_URL`; use secrets for `CRON_SECRET`, `HCL_USER`, and `HCL_PASS`
-     (the HCL values are needed only if that integration is used). Never put
-     server secrets in `NEXT_PUBLIC_` variables.
+4. Choose the authentication mode for the Worker:
+   - For Supabase Auth, add `NEXT_PUBLIC_SUPABASE_URL` and
+     `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` as Workers Builds **Settings >
+     Build** variables. Add `ADMIN_EMAILS` and `HCL_BASE_URL` as Worker runtime
+     variables, and `CRON_SECRET`, `HCL_USER`, and `HCL_PASS` as Worker runtime
+     secrets. The HCL values are needed only if that integration is used.
+   - For the fixed test account, set these Worker runtime variables:
+     `LOCAL_TEST_AUTH_ENABLED=true`,
+     `LOCAL_TEST_AUTH_ENVIRONMENT=cloudflare`, and
+     `LOCAL_TEST_AUTH_ALLOWED_HOST=<worker hostname>` (hostname only, without
+     scheme or port). For the default Worker URL, use its exact `workers.dev`
+     hostname. Set `LOCAL_TEST_AUTH_EMAIL` as a variable and
+     `LOCAL_TEST_AUTH_PASSWORD` and `LOCAL_TEST_AUTH_SECRET` as secrets. Use a
+     dedicated, strong password of at least 12 characters and a random secret
+     of at least 32 characters. Add the test account email to `ADMIN_EMAILS`
+     if it needs administrator access. In this mode, non-allowlisted hosts
+     return 404, Supabase auth routes are disabled, and server auth does not
+     fall back to Supabase. The `workers.dev` URL is public, so anyone can
+     attempt to sign in; use only an isolated test database with non-sensitive
+     data. Cloudflare Access can provide an additional gate if you later add a
+     custom hostname.
+
+   Never put server secrets in `NEXT_PUBLIC_` variables.
+
 5. Apply the committed Drizzle migrations to the database connected to
    Hyperdrive before using the app:
 
@@ -43,9 +58,11 @@ OpenNext adapter, not as a static Pages site.
    same database and set `MODE=production` before migrating. Do not run
    `pnpm db:push` in the deployment build.
 
-6. In Supabase Auth, keep public sign-ups disabled, invite an administrator
+6. For Supabase Auth, keep public sign-ups disabled, invite an administrator
    listed in `ADMIN_EMAILS`, set the Site URL to the deployed Worker URL, and
-   allow its `/auth/confirm` redirect URL.
+   allow its `/auth/confirm` redirect URL. For the fixed test account, Access is optional when using
+   the public `workers.dev` hostname; use only an isolated test database with
+   non-sensitive data.
 
 ## Local checks and operations
 

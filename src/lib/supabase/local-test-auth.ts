@@ -21,8 +21,15 @@ type LocalTestAuthConfig = {
   password: string;
   secret: string;
   allowedHosts: string[];
-  environment: 'development' | 'preview';
+  environment: 'development' | 'preview' | 'cloudflare';
 };
+
+export function isCloudflareTestAuthEnabled(): boolean {
+  return (
+    process.env.LOCAL_TEST_AUTH_ENABLED === 'true' &&
+    process.env.LOCAL_TEST_AUTH_ENVIRONMENT === 'cloudflare'
+  );
+}
 
 function getLocalTestAuthConfig(): LocalTestAuthConfig | null {
   if (process.env.LOCAL_TEST_AUTH_ENABLED !== 'true') return null;
@@ -31,10 +38,12 @@ function getLocalTestAuthConfig(): LocalTestAuthConfig | null {
       ? 'development'
       : process.env.VERCEL === '1' && process.env.VERCEL_ENV === 'preview'
         ? 'preview'
-        : null;
+        : process.env.LOCAL_TEST_AUTH_ENVIRONMENT === 'cloudflare'
+          ? 'cloudflare'
+          : null;
   if (!environment) {
     throw new Error(
-      'Test authentication is only available locally or in a Vercel Preview deployment',
+      'Test authentication is only available locally, in a Vercel Preview deployment, or with explicit Cloudflare configuration',
     );
   }
 
@@ -75,6 +84,11 @@ function getLocalTestAuthConfig(): LocalTestAuthConfig | null {
   if (environment === 'preview' && allowedHosts.length === 0) {
     throw new Error(
       'Vercel Preview test authentication requires VERCEL_URL or LOCAL_TEST_AUTH_ALLOWED_HOST',
+    );
+  }
+  if (environment === 'cloudflare' && !configuredAllowedHost) {
+    throw new Error(
+      'Cloudflare test authentication requires LOCAL_TEST_AUTH_ALLOWED_HOST',
     );
   }
 
@@ -245,7 +259,7 @@ export async function signInWithLocalTestAccount(
     sameSite: 'lax',
     path: '/',
     maxAge: SESSION_TTL_SECONDS,
-    secure: config.environment === 'preview' || forwardedProto === 'https',
+    secure: config.environment !== 'development' || forwardedProto === 'https',
   });
 
   return 'signed-in';
