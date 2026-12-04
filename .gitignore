@@ -17,6 +17,9 @@ node_modules/
 /coverage/
 /.turbo/
 /.vercel/
+/.open-next/
+/.wrangler/
+/cloudflare-env.d.ts
 /playwright-report/
 /test-results/
 *.tsbuildinfo
@@ -25,6 +28,7 @@ next-env.d.ts
 # Local environment and credentials
 .env*
 !.env.example
+.dev.vars*
 *.pem
 /setup.md
 

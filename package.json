@@ -5,6 +5,10 @@
   "scripts": {
     "dev": "pnpm features:generate && next dev",
     "build": "pnpm features:generate && next build",
+    "cf:build": "opennextjs-cloudflare build",
+    "cf:preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
+    "cf:deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+    "cf:types": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts",
     "features:generate": "tsx scripts/generate-customers-feature-registry.ts && tsx scripts/generate-message-feature-registry.ts && tsx scripts/generate-movement-feature-registry.ts && tsx scripts/generate-customer-skid-loadings-feature-registry.ts && tsx scripts/generate-plant-status-feature-registry.ts && tsx scripts/generate-trucks-feature-registry.ts",
     "start": "next start",
     "lint": "pnpm features:generate && eslint",
@@ -22,6 +26,7 @@
     "@base-ui/react": "^1.9.0",
     "@fleet/database": "workspace:*",
     "@fleet/movements": "workspace:*",
+    "@opennextjs/cloudflare": "1.20.20",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.119.2",
     "class-variance-authority": "^0.7.1",
@@ -53,7 +58,8 @@
     "prettier": "^3.10.1",
     "tailwindcss": "^4",
     "tsx": "^4.23.15",
-    "typescript": "^5"
+    "typescript": "^5",
+    "wrangler": "^4.170.0"
   },
   "packageManager": "pnpm@12.11.2"
 }

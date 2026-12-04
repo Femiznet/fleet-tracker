@@ -8,3 +8,7 @@ allowBuilds:
   esbuild@0.28.2: true
   sharp: false
   unrs-resolver: false
+
+minimumReleaseAgeExclude:
+  - '@opennextjs/aws@4.2.2'
+  - '@opennextjs/cloudflare@1.20.20'

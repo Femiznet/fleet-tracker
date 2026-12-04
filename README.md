@@ -401,6 +401,14 @@ Do not run `pnpm db:push` in the Vercel build. Disable public sign-ups in
 Supabase Auth, configure the invite email and redirect URLs described above,
 and invite at least one administrator listed in `ADMIN_EMAILS`.
 
+## Cloudflare deployment
+
+The app can run on Cloudflare Workers through the OpenNext adapter, with
+PostgreSQL connected through Hyperdrive. See [CLOUDFLARE.md](./CLOUDFLARE.md)
+for dashboard setup, secrets, database migrations, and Free-plan limits. A
+static Cloudflare Pages deployment is not supported because the app requires a
+server runtime.
+
 ## Scheduled jobs and test scripts
 
 The cron routes are HTTP endpoints; no Vercel cron schedule is included. For a
