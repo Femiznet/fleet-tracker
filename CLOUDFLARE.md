@@ -17,15 +17,20 @@ OpenNext adapter, not as a static Pages site.
    name in `wrangler.jsonc`) and connect this Git repository using Workers
    Builds. Use the repository root, `pnpm install --frozen-lockfile` as the
    install command, `pnpm cf:build` as the build command, and
-   `pnpm exec wrangler deploy` as the deploy command. Alternatively, deploy
-   from this checkout with `pnpm cf:deploy` after logging in with Wrangler.
-4. Add these values as Worker **secrets** or variables in the dashboard. Never
-   use `NEXT_PUBLIC_` for server secrets:
+   `pnpm exec wrangler deploy` as the deploy command. For non-production
+   branches, enable Preview Builds and use `pnpm exec wrangler preview` as the
+   Preview command (this is separate from the local `pnpm cf:preview` script).
+   Alternatively, deploy from this checkout with `pnpm cf:deploy` after
+   logging in with Wrangler.
+4. Add the public Supabase settings as **build variables** under Workers Builds
+   **Settings > Build** so Next.js can include them in the client bundle:
    - `NEXT_PUBLIC_SUPABASE_URL`
    - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
-   - `ADMIN_EMAILS`
-   - `CRON_SECRET`
-   - `HCL_BASE_URL`, `HCL_USER`, and `HCL_PASS` if the HCL integration is used
+     Add the remaining values under the Worker **Settings > Variables and
+     Secrets** for runtime use. Use variables for `ADMIN_EMAILS` and
+     `HCL_BASE_URL`; use secrets for `CRON_SECRET`, `HCL_USER`, and `HCL_PASS`
+     (the HCL values are needed only if that integration is used). Never put
+     server secrets in `NEXT_PUBLIC_` variables.
 5. Apply the committed Drizzle migrations to the database connected to
    Hyperdrive before using the app:
 
