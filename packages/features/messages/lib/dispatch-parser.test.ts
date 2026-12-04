@@ -46,17 +46,32 @@ test('ignores dispatch date and time when the date differs from the received day
     receivedAt: new Date('2026-12-02T10:00:00.000Z'),
   });
 
-  assert.equal(result.status, 'needs_review');
+  assert.equal(result.status, 'ok');
   assert.equal(result.data.dateOut, null);
   assert.equal(result.data.timeOut, null);
-  assert.ok(result.warnings.includes('date_not_same_as_received_day'));
+  assert.deepEqual(result.warnings, []);
 });
 
 test('ignores dispatch date and time when the received timestamp is unavailable', () => {
   const result = parseDispatchDetails(dispatchMessage('02/12/2026'));
 
-  assert.equal(result.status, 'needs_review');
+  assert.equal(result.status, 'ok');
   assert.equal(result.data.dateOut, null);
   assert.equal(result.data.timeOut, null);
-  assert.ok(result.warnings.includes('received_at_unavailable'));
+  assert.deepEqual(result.warnings, []);
+});
+
+test('allows dispatch date and time labels to be omitted', () => {
+  const result = parseDispatchDetails(`Dispatch Details
+Truck Number: T123
+Skid Number: SKD123
+Driver Name: Test Driver
+Customer: Sumal`, {
+    receivedAt: new Date('2026-12-02T10:00:00.000Z'),
+  });
+
+  assert.equal(result.status, 'ok');
+  assert.equal(result.data.dateOut, null);
+  assert.equal(result.data.timeOut, null);
+  assert.deepEqual(result.warnings, []);
 });

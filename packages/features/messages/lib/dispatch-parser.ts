@@ -178,18 +178,8 @@ export function parseDispatchDetails(
     ['truckNumber', 'skidNumber', 'driverName', 'customerName'] as const
   ).forEach(need);
 
-  // dates/times: say whether it was missing or written but unreadable
-  if (parsedDateOut === null) {
-    w.push(tidy(f.dateOut) ? 'invalid_dateOut' : 'missing_dateOut');
-  } else if (!receivedDay) {
-    w.push('received_at_unavailable');
-  } else if (!dispatchDateIsToday) {
-    w.push('date_not_same_as_received_day');
-  }
-  if (parsedTimeOut === null)
-    w.push(tidy(f.timeOut) ? 'unreadable_timeOut' : 'missing_timeOut');
-  if (tidy(f.driverContact) && data.driverContact === null)
-    w.push('invalid_driverContact');
+  // Date Out and Time Out are optional metadata.  They must never turn an
+  // otherwise valid dispatch into a review-needed/failed message.
   if (skid.many) w.push('multiple_skidNumbers');
 
   return { status: w.length ? 'needs_review' : 'ok', data, warnings: w };
