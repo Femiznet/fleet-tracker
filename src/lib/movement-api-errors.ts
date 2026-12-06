@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getApiErrorInfo } from '@/lib/api-errors';
+import { logActionFailure } from '@/lib/action-error-logging';
 import type { ApiErrorInfo } from '@/lib/api-errors';
 
 export type MovementActionError = ApiErrorInfo & {
@@ -41,8 +42,13 @@ export function getMovementActionError(
     status = 400;
   }
 
+  if (status >= 500) {
+    logActionFailure(fallback, error);
+  }
+
   return {
     ...info,
+    error: status >= 500 ? fallback : info.error,
     status,
     ...(includeOverrideFlag || requiresOverride ? { requiresOverride } : {}),
   };

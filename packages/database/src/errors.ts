@@ -11,15 +11,25 @@ export interface DbErrorInfo {
  */
 export function formatDbError(error: unknown): DbErrorInfo {
   const pgError = extractPgError(error);
+  const topMessage =
+    error instanceof Error ? error.message : String(error);
 
-  console.error('[Database Error]:', {
-    topMessage: error instanceof Error ? error.message : String(error),
-    pgMessage: pgError?.message,
-    pgCode: pgError?.code,
-    pgDetail: pgError?.detail,
-    pgHint: pgError?.hint,
-    stack: error instanceof Error ? error.stack : undefined,
-  });
+  console.error(
+    '[Database Error]:',
+    JSON.stringify({
+      topMessage: topMessage.startsWith('Failed query:')
+        ? 'Database query failed; SQL and parameters omitted'
+        : topMessage,
+      pgMessage: pgError?.message,
+      pgCode: pgError?.code,
+      pgDetail: pgError?.detail,
+      pgHint: pgError?.hint,
+      stack:
+        error instanceof Error && !topMessage.startsWith('Failed query:')
+          ? error.stack
+          : undefined,
+    }),
+  );
 
   if (!pgError) {
     return { message: 'An unexpected database error occurred' };

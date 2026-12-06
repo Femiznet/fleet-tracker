@@ -1,4 +1,6 @@
+import { formatDbError } from '@fleet/database/errors';
 import { treeifyZodError } from '@/lib/errors';
+import { logActionFailure } from '@/lib/action-error-logging';
 import type { ZodError } from 'zod';
 
 export type ActionFailure = {
@@ -57,10 +59,34 @@ export function actionError(
       : typeof record?.message === 'string' && record.message.trim()
         ? record.message
         : fallback;
+  const status =
+    typeof record?.status === 'number' ? record.status : defaultStatus;
+
+  if (message.startsWith('Failed query:')) {
+    const databaseError = formatDbError(error);
+    return {
+      error: status >= 500 ? fallback : databaseError.message,
+      status,
+      ...(databaseError.code
+        ? { code: databaseError.code }
+        : typeof record?.code === 'string'
+          ? { code: record.code }
+          : {}),
+    };
+  }
+
+  if (status >= 500) {
+    logActionFailure(fallback, error);
+    return {
+      error: fallback,
+      status,
+      ...(typeof record?.code === 'string' ? { code: record.code } : {}),
+    };
+  }
 
   return {
     error: message,
-    status: typeof record?.status === 'number' ? record.status : defaultStatus,
+    status,
     ...(typeof record?.code === 'string' ? { code: record.code } : {}),
     ...(typeof record?.field === 'string' ? { field: record.field } : {}),
   };

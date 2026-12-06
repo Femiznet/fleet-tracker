@@ -8,24 +8,12 @@ declare global {
   }
 }
 
-function getDatabaseUrl(): string {
-  if (process.env.MODE === 'dev' && process.env.ENVIRONMENT === 'development') {
-    const developmentUrl = process.env.DEV_DATABASE_URL;
-    if (!developmentUrl) {
-      throw new Error('DEV_DATABASE_URL is required when MODE=dev');
-    }
-    return developmentUrl;
-  }
-
-  let databaseUrl;
-
+function getDatabaseUrl(): { url: string; isCloudflare: boolean } {
   try {
     const hyperdrive = getCloudflareContext().env.HYPERDRIVE;
     if (hyperdrive) {
-      databaseUrl = hyperdrive.connectionString;
-    } else {
-      databaseUrl = process.env.DATABASE_URL;
-    };
+      return { url: hyperdrive.connectionString, isCloudflare: true };
+    }
   } catch (error) {
     if (
       !(error instanceof Error) ||
@@ -37,32 +25,60 @@ function getDatabaseUrl(): string {
     }
   }
 
+  if (process.env.MODE === 'dev' && process.env.ENVIRONMENT === 'development') {
+    const developmentUrl = process.env.DEV_DATABASE_URL;
+    if (!developmentUrl) {
+      throw new Error('DEV_DATABASE_URL is required when MODE=dev');
+    }
+    return { url: developmentUrl, isCloudflare: false };
+  }
+
+  const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) {
     throw new Error(
       'DATABASE_URL or a Cloudflare HYPERDRIVE binding is required',
     );
   }
 
-  return databaseUrl;
+  return { url: databaseUrl, isCloudflare: true };
 }
 
-function createDatabase() {
+const localDatabases = new Map<string, ReturnType<typeof drizzle>>();
+
+function getDatabase() {
+  const { url: connectionString, isCloudflare } = getDatabaseUrl();
+
+  // Only cache the Pool in local Node.js dev, NEVER across Cloudflare Worker requests
+  if (!isCloudflare) {
+    const existing = localDatabases.get(connectionString);
+    if (existing) return existing;
+  }
+
   const pool = new Pool({
-    connectionString: getDatabaseUrl(),
-    max: 1,
+    connectionString,
+    // Allow multiple concurrent queries within a single request (e.g., Promise.all)
+    max: 5,
     connectionTimeoutMillis: 10_000,
-    idleTimeoutMillis: 10_000,
+    idleTimeoutMillis: 1000,
   });
-  return drizzle(pool);
+
+  const database = drizzle(pool);
+
+  if (!isCloudflare) {
+    localDatabases.set(connectionString, database);
+  }
+
+  return database;
 }
 
 export const db = new Proxy({} as ReturnType<typeof drizzle>, {
   get(_target, property) {
-    const database = createDatabase();
+    const database = getDatabase();
     const value = Reflect.get(database, property, database);
     return typeof value === 'function' ? value.bind(database) : value;
   },
 });
+
 
 export type DbTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useTransition } from 'react';
+import { useEffect, useState } from 'react';
 import { Autocomplete } from '@base-ui/react/autocomplete';
 import {
   MapPinned,
@@ -83,7 +83,7 @@ export function FleetTrackingView() {
   const [resultPage, setResultPage] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
-  const [isPending, startTransition] = useTransition();
+  const [isPending, setIsPending] = useState(false);
 
   useEffect(() => {
     function refreshWhenVisible() {
@@ -107,39 +107,40 @@ export function FleetTrackingView() {
   useEffect(() => {
     let active = true;
 
-    const timeout = setTimeout(() => {
-      startTransition(async () => {
-        try {
-          const response = await getMovementLocationDashboardAction(filters);
-          if (!active) return;
+    const timeout = setTimeout(async () => {
+      setIsPending(true);
+      try {
+        const response = await getMovementLocationDashboardAction(filters);
+        if (!active) return;
 
-          if (!response.success) {
-            setError(response.error.error);
-            setResults(null);
-            return;
-          }
-
-          setDashboard(response.data);
-          setResults(response.data.results);
-          setError(null);
-        } catch (caught) {
-          if (active) {
-            setError(
-              caught instanceof Error
-                ? caught.message
-                : 'Failed to load fleet locations',
-            );
-            setResults(null);
-          }
+        if (!response.success) {
+          setError(response.error.error);
+          setResults(null);
+          return;
         }
-      });
+
+        setDashboard(response.data);
+        setResults(response.data.results);
+        setError(null);
+      } catch (caught) {
+        if (active) {
+          setError(
+            caught instanceof Error
+              ? caught.message
+              : 'Failed to load fleet locations',
+          );
+          setResults(null);
+        }
+      } finally {
+        if (active) setIsPending(false);
+      }
     }, 200);
 
     return () => {
       active = false;
       clearTimeout(timeout);
     };
-  }, [filters, refreshVersion, startTransition]);
+  }, [filters, refreshVersion]);
 
   function updateFilters(next: Partial<MovementLocationFilters>) {
     setFilters((current) => ({ ...current, ...next }));
