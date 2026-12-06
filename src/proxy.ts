@@ -6,6 +6,7 @@ import {
   isIndevelopmentMode,
   verifyLocalTestSession,
 } from '@/lib/supabase/local-test-auth';
+import { logApplicationFailure } from '@/lib/action-error-logging';
 
 function isPublicPath(pathname: string): boolean {
   return (
@@ -80,7 +81,7 @@ export async function proxy(request: NextRequest) {
     (error.name === 'AuthRetryableFetchError' ||
       (typeof error.status === 'number' && error.status >= 500))
   ) {
-    console.error('Supabase session verification failed:', error.message);
+    logApplicationFailure('Supabase session verification', error);
     if (pathname.startsWith('/api/')) {
       return Response.json(
         { error: 'Authentication service is unavailable' },

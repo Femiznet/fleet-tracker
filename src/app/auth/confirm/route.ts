@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { logApplicationFailure } from '@/lib/action-error-logging';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
 export async function GET(request: Request) {
@@ -16,7 +17,7 @@ export async function GET(request: Request) {
     type: 'invite',
   });
   if (error) {
-    console.error('Supabase invitation verification failed:', error.message);
+    logApplicationFailure('Supabase invitation verification', error);
     return NextResponse.redirect(new URL('/login?error=invite', request.url));
   }
 

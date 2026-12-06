@@ -5,6 +5,7 @@ import {
   createSkidSpreadsheetBuffer,
   parseSkidExportFields,
 } from '@/lib/skid-spreadsheets';
+import { logApplicationFailure } from '@/lib/action-error-logging';
 import { skidExportFields } from '@/lib/skid-spreadsheet-fields';
 import { authenticatedApiError } from '@/lib/supabase/auth';
 
@@ -98,6 +99,7 @@ export async function GET(request: Request) {
       },
     });
   } catch (error) {
+    logApplicationFailure('Skid inventory export', error);
     return Response.json(
       {
         error:

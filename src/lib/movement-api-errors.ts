@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { unstable_rethrow } from 'next/navigation';
 import { getApiErrorInfo } from '@/lib/api-errors';
 import { logActionFailure } from '@/lib/action-error-logging';
 import type { ApiErrorInfo } from '@/lib/api-errors';
@@ -29,6 +30,7 @@ export function getMovementActionError(
   fallback: string,
   includeOverrideFlag = false,
 ): MovementActionError {
+  unstable_rethrow(error);
   const info = getApiErrorInfo(error, fallback);
   const requiresOverride = info.error.includes('Use manual override');
   const explicitStatus = getExplicitStatus(error);

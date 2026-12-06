@@ -13,6 +13,7 @@ import {
   readSkidImportWorksheet,
   suggestSkidSlugNumber,
 } from '@/lib/skid-spreadsheets';
+import { logApplicationFailure } from '@/lib/action-error-logging';
 import {
   skidImportFields,
   type SkidImportField,
@@ -229,6 +230,7 @@ export async function POST(request: Request) {
       .from(geofenceZones)
       .orderBy(asc(geofenceZones.geofenceName));
   } catch (error) {
+    logApplicationFailure('Skid import: load geofence locations', error);
     return Response.json(
       { error: `Could not load geofence locations: ${errorMessage(error)}` },
       { status: 500 },
@@ -392,6 +394,7 @@ export async function POST(request: Request) {
           : inArray(skids.skidNum, skidNumbers),
       );
   } catch (error) {
+    logApplicationFailure('Skid import: check existing skid numbers', error);
     return Response.json(
       {
         error: `Could not check existing skid numbers: ${errorMessage(error)}`,
@@ -455,6 +458,7 @@ export async function POST(request: Request) {
           .returning({ skidNum: skids.skidNum }),
       );
     } catch (error) {
+      logApplicationFailure('Skid import: save imported skids', error);
       return Response.json(
         { error: `Could not save imported skids: ${errorMessage(error)}` },
         { status: 500 },

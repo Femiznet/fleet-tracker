@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { logApplicationFailure } from '@/lib/action-error-logging';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
 function getSafeNextPath(value: string | null, baseUrl: string): string {
@@ -28,7 +29,7 @@ export async function GET(request: Request) {
   const supabase = await createSupabaseServerClient({ writableCookies: true });
   const { error } = await supabase.auth.exchangeCodeForSession(code);
   if (error) {
-    console.error('Supabase auth callback failed:', error.message);
+    logApplicationFailure('Supabase auth callback', error);
     return NextResponse.redirect(new URL('/login?error=invite', request.url));
   }
 

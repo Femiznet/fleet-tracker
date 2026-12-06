@@ -2,6 +2,7 @@ import {
   createSkidSpreadsheetBuffer,
   parseSkidImportFields,
 } from '@/lib/skid-spreadsheets';
+import { logApplicationFailure } from '@/lib/action-error-logging';
 import { skidImportFields } from '@/lib/skid-spreadsheet-fields';
 import { authenticatedApiError } from '@/lib/supabase/auth';
 
@@ -55,6 +56,7 @@ export async function GET(request: Request) {
       },
     });
   } catch (error) {
+    logApplicationFailure('Skid import template generation', error);
     return Response.json(
       {
         error:

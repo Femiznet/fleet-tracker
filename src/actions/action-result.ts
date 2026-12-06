@@ -1,6 +1,7 @@
 import { formatDbError } from '@fleet/database/errors';
 import { treeifyZodError } from '@/lib/errors';
 import { logActionFailure } from '@/lib/action-error-logging';
+import { unstable_rethrow } from 'next/navigation';
 import type { ZodError } from 'zod';
 
 export type ActionFailure = {
@@ -52,6 +53,7 @@ export function actionError(
   fallback: string,
   defaultStatus = 500,
 ): ActionFailure {
+  unstable_rethrow(error);
   const record = isRecord(error) ? error : undefined;
   const message =
     error instanceof Error && error.message.trim()

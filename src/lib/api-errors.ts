@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
+import { unstable_rethrow } from 'next/navigation';
 import { treeifyZodError } from './errors';
+import { logApplicationFailure } from './action-error-logging';
 import type { ZodError } from 'zod';
 
 export interface ApiErrorInfo {
@@ -34,7 +36,6 @@ export function getApiErrorInfo(
       return { error: fallback, details: error };
     }
 
-    console.error(fallback, error);
     return { error: fallback };
   }
 
@@ -52,6 +53,11 @@ export function apiErrorResponse(
   status = 500,
   extra: Record<string, unknown> = {},
 ) {
+  unstable_rethrow(error);
+  if (status >= 500) {
+    logApplicationFailure(`API request: ${fallback}`, error);
+  }
+
   return NextResponse.json(
     { ...getApiErrorInfo(error, fallback), ...extra },
     { status },
