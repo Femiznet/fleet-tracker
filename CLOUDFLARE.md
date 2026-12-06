@@ -76,6 +76,13 @@ OpenNext adapter, not as a static Pages site.
 - Build and deploy from Linux/WSL or through Workers Builds. OpenNext warns that
   Windows is not fully supported; a local build on Windows may fail when it
   tries to create symlinks for the Node middleware bundle.
+- OpenNext may fail on Windows while bundling pnpm-linked dependencies. This
+  repository patches `@opennextjs/aws` to copy traced directory links as
+  junctions; `pnpm install --frozen-lockfile` applies the patch. If a local
+  build still fails or behaves unpredictably, use WSL2 with the checkout in
+  the Linux filesystem, or build through Cloudflare Workers Builds (Linux).
+  Never preview or deploy after a failed build because `.open-next` may be
+  incomplete.
 - Run `pnpm cf:types` after changing Wrangler bindings if you need generated
   Cloudflare types.
 - The cron endpoints are not automatically scheduled. Use an external
