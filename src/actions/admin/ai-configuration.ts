@@ -5,6 +5,7 @@ import {
   actionError,
   failedAction,
   invalidActionInput,
+  unavailableAction,
   type ActionResult,
 } from '@/actions/action-result';
 import { requireAdminUser } from '@/lib/supabase/auth';
@@ -15,12 +16,18 @@ import { z } from 'zod';
 import { decryptAiApiKey } from '@/lib/ai-configuration-crypto';
 import {
   deleteAiConfigurationRecord,
+  listActiveAiUpdateProviderConfigurations,
   listAiConfigurationDtos,
   swapAiConfigurationPriorityRecord,
   upsertAiConfigurationRecord,
   type AiConfigurationDto,
 } from '@/lib/ai-configuration-store';
 import { validateAiEndpoint } from '@/lib/ai-configuration-endpoint';
+import {
+  messagesFeatureAvailable,
+  parseUpdateWithAiPrimary,
+  type AiUpdateParserResult,
+} from '@/generated/messages-feature';
 
 const configurationIdSchema = z.number().int().positive();
 const apiKeySchema = z.string().trim().min(1).max(2048);
@@ -62,6 +69,11 @@ const testSchema = z.union([
     })
     .strict(),
 ]);
+const testUpdateParserSchema = z
+  .string()
+  .min(1)
+  .max(12_000)
+  .refine((value) => value.trim().length > 0, 'Message cannot be blank');
 
 export async function getAiConfigurations(): Promise<
   ActionResult<AiConfigurationDto[]>
@@ -280,6 +292,37 @@ export async function testAiConfiguration(
     return {
       success: false,
       error: actionError(error, 'Connection test failed'),
+    };
+  }
+}
+
+export async function testUpdateParserAction(
+  rawText: unknown,
+): Promise<ActionResult<AiUpdateParserResult>> {
+  if (!messagesFeatureAvailable) {
+    return unavailableAction({
+      error: 'MESSAGES_FEATURE_UNAVAILABLE',
+      message: 'The messages feature is not installed',
+    });
+  }
+
+  const parsed = testUpdateParserSchema.safeParse(rawText);
+  if (!parsed.success) {
+    return invalidActionInput(parsed.error, 'Invalid message parser input');
+  }
+
+  try {
+    await requireAdminUser();
+    const providers = await listActiveAiUpdateProviderConfigurations();
+    const data = await parseUpdateWithAiPrimary(parsed.data, {
+      providers,
+      validateEndpoint: validateAiEndpoint,
+    });
+    return { success: true, data };
+  } catch (error) {
+    return {
+      success: false,
+      error: actionError(error, 'Failed to test the message parser'),
     };
   }
 }

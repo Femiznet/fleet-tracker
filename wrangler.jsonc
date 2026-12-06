@@ -6,23 +6,22 @@
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": {
     "directory": ".open-next/assets",
-    "binding": "ASSETS",
+    "binding": "ASSETS"
   },
   "services": [
     {
       "binding": "WORKER_SELF_REFERENCE",
-      "service": "fleet-tracker",
-    },
+      "service": "fleet-tracker"
+    }
   ],
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",
-      "id": "04cb72b668be41ed9d69832400a286e3",      
+      "id": "04cb72b668be41ed9d69832400a286e3",
+      "localConnectionString": "postgres://user:password@localhost:5432/dbname"
     }
   ],
   "observability": {
-    "enabled": true,
-  },
+    "enabled": true
+  }
 }
-
-

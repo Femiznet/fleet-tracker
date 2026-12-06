@@ -5,7 +5,9 @@ import { isFeatureAvailable } from './feature-registry';
 const root = process.cwd();
 const outputPath = resolve(root, 'src', 'generated', 'messages-feature.ts');
 
-const sharedExports = `export type IncomingMessageResult =
+const sharedExports = `import type { CustomerUpdateMessage } from '@fleet/database/schema';
+
+export type IncomingMessageResult =
   | { status: 'invalid'; reason: string; error: unknown }
   | { status: 'failed'; message: string }
   | { status: 'processed' }
@@ -51,6 +53,33 @@ export type ResolveDispatchMessageEditInput =
     }
   | { messageId: string; decision: 'reject'; reason: string };
 
+export interface AiUpdateProviderConfiguration {
+  provider: string;
+  model: string;
+  endpointUrl: string;
+  apiKey: string;
+}
+
+export interface AiUpdateParserDependencies {
+  providers: readonly AiUpdateProviderConfiguration[];
+  validateEndpoint: (endpointUrl: string) => Promise<URL>;
+  fetcher?: typeof fetch;
+}
+
+export interface AiUpdateParserResult {
+  result: {
+    status: 'ok' | 'needs_review';
+    data: CustomerUpdateMessage;
+    warnings: string[];
+  };
+  provenance: {
+    stage: 'ai_verified' | 'regex_fallback';
+    provider?: string;
+    model?: string;
+    fallbackReason?: string;
+  };
+}
+
 `;
 
 const featureAvailable = isFeatureAvailable('messages');
@@ -62,6 +91,7 @@ import {
   handleIncomingMessage as handleInstalledMessages,
   listDispatchMessagesForReview as listInstalledDispatchMessagesForReview,
   matchDispatchAssetNumber as matchInstalledDispatchAssetNumber,
+  parseUpdateWithAiPrimary as parseInstalledUpdateWithAiPrimary,
   processPendingMessages as processInstalledMessages,
   rejectDispatchMessage as rejectInstalledDispatchMessage,
   resolveDispatchMessageEdit as resolveInstalledDispatchMessageEdit,
@@ -113,6 +143,18 @@ export function resolveDispatchMessageEdit(
 ) {
   return resolveInstalledDispatchMessageEdit(input, reviewerId);
 }
+
+export function parseUpdateWithAiPrimary(
+  rawText: string,
+  dependencies: AiUpdateParserDependencies,
+  messageTimestamp?: string
+): Promise<AiUpdateParserResult> {
+  return parseInstalledUpdateWithAiPrimary(
+    rawText,
+    dependencies,
+    messageTimestamp
+  );
+}
 `
   : `export const messagesFeatureAvailable: boolean = false;
 
@@ -162,6 +204,14 @@ export async function resolveDispatchMessageEdit(
   decision: 'accepted_destination_change' | 'rejected';
   destination: string | null;
 }> {
+  throw new Error('The messages feature is not installed');
+}
+
+export async function parseUpdateWithAiPrimary(
+  _rawText: string,
+  _dependencies: AiUpdateParserDependencies,
+  _messageTimestamp?: string
+): Promise<AiUpdateParserResult> {
   throw new Error('The messages feature is not installed');
 }
 `;

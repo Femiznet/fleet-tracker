@@ -7,6 +7,16 @@ export {
   resolveDispatchMessageEdit,
 } from './lib/review-repository';
 export { matchDispatchAssetNumber } from './lib/dispatch-asset-matcher';
+export {
+  parseUpdateWithAiPrimary,
+  verifyAiUpdateResponse,
+} from './lib/ai-update-parser';
+export type {
+  AiUpdateParserDependencies,
+  AiUpdateParserProvenance,
+  AiUpdateParserResult,
+  AiUpdateProviderConfiguration,
+} from './lib/ai-update-parser';
 export type {
   ApproveDispatchMessageInput,
   ResolveDispatchMessageEditInput,

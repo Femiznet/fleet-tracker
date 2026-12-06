@@ -5,9 +5,11 @@ import {
   deleteAiConfiguration,
   swapAiConfigurationPriority,
   testAiConfiguration,
+  testUpdateParserAction,
   upsertAiConfiguration,
 } from '@/actions/admin/ai-configuration';
 import type { AiConfigurationDto } from '@/lib/ai-configuration-store';
+import type { AiUpdateParserResult } from '@/generated/messages-feature';
 
 const presets = {
   'Google Gemini': {
@@ -84,6 +86,11 @@ export function AiConfigurationPanel({
   const [draftTestStatus, setDraftTestStatus] = useState<TestStatus | null>(
     null,
   );
+  const [parserInput, setParserInput] = useState('');
+  const [parserResult, setParserResult] = useState<AiUpdateParserResult | null>(
+    null,
+  );
+  const [parserError, setParserError] = useState('');
   const [isPending, startTransition] = useTransition();
 
   function startNewConfiguration() {
@@ -261,6 +268,21 @@ export function AiConfigurationPanel({
             }
           : { kind: 'error', message: result.error.error },
       }));
+    });
+  }
+
+  function testParser(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setParserError('');
+    setParserResult(null);
+    startTransition(async () => {
+      const result = await testUpdateParserAction(parserInput);
+      if (!result.success) {
+        setParserError(result.error.error);
+        return;
+      }
+
+      setParserResult(result.data);
     });
   }
 
@@ -562,6 +584,73 @@ export function AiConfigurationPanel({
           ))
         )}
       </section>
+
+      <details className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5">
+        <summary className="cursor-pointer text-lg font-bold">
+          Test Message Parser
+        </summary>
+        <p className="mt-3 text-sm text-[var(--muted)]">
+          The message text will be sent to active AI providers for testing.
+          Avoid submitting sensitive messages unless approved.
+        </p>
+        <form onSubmit={testParser} className="mt-4 grid gap-3">
+          <label className="text-sm font-semibold">
+            Station update message
+            <textarea
+              className={`${inputClassName} min-h-36 resize-y`}
+              maxLength={12_000}
+              required
+              value={parserInput}
+              disabled={isPending}
+              onChange={(event) => setParserInput(event.target.value)}
+              placeholder="Paste a station update message to test..."
+            />
+          </label>
+          <button
+            className="min-h-11 w-fit rounded-xl border border-[var(--border)] px-4 text-sm font-semibold disabled:opacity-60"
+            disabled={isPending || parserInput.trim().length === 0}
+            type="submit"
+          >
+            {isPending ? 'Testing…' : 'Test parser'}
+          </button>
+        </form>
+
+        {parserError ? (
+          <p role="alert" className="mt-4 text-sm text-[var(--critical)]">
+            {parserError}
+          </p>
+        ) : null}
+        {parserResult ? (
+          <div className="mt-5 grid gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-full border border-[var(--border)] px-3 py-1 text-sm font-semibold">
+                {parserResult.provenance.stage === 'ai_verified'
+                  ? `AI Verified: ${parserResult.provenance.provider}/${parserResult.provenance.model}`
+                  : `Regex Fallback: ${parserResult.provenance.fallbackReason}`}
+              </span>
+              <span
+                className={`rounded-full px-3 py-1 text-sm font-semibold ${
+                  parserResult.result.status === 'ok'
+                    ? 'bg-[var(--success)]/10 text-[var(--success)]'
+                    : 'bg-[var(--critical)]/10 text-[var(--critical)]'
+                }`}
+              >
+                {parserResult.result.status}
+              </span>
+            </div>
+            {parserResult.result.warnings.length > 0 ? (
+              <ul className="list-inside list-disc text-sm text-[var(--muted)]">
+                {parserResult.result.warnings.map((warning, index) => (
+                  <li key={`${warning}-${index}`}>{warning}</li>
+                ))}
+              </ul>
+            ) : null}
+            <pre className="max-h-96 overflow-auto rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4 text-xs">
+              {JSON.stringify(parserResult.result.data, null, 2)}
+            </pre>
+          </div>
+        ) : null}
+      </details>
 
       {message ? (
         <p aria-live="polite" className="text-sm text-[var(--muted)]">
