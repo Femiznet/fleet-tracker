@@ -26,8 +26,10 @@ OpenNext adapter, not as a static Pages site.
    - For Supabase Auth, add `NEXT_PUBLIC_SUPABASE_URL` and
      `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` as Workers Builds **Settings >
      Build** variables. Add `ADMIN_EMAILS` and `HCL_BASE_URL` as Worker runtime
-     variables, and `CRON_SECRET`, `HCL_USER`, and `HCL_PASS` as Worker runtime
-     secrets. The HCL values are needed only if that integration is used.
+     variables, and `CRON_SECRET`, `HCL_USER`, `HCL_PASS`, and
+     `AI_CONFIG_ENCRYPTION_KEY` as Worker runtime secrets. The HCL values are
+     needed only if that integration is used. Set the AI encryption secret to
+     a random value of at least 32 bytes before saving provider API keys.
    - For the fixed test account, set these Worker runtime variables:
      `LOCAL_TEST_AUTH_ENABLED=true`,
      `LOCAL_TEST_AUTH_ENVIRONMENT=cloudflare`, and

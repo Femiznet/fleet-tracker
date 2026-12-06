@@ -2,7 +2,7 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "fleet-tracker",
   "main": ".open-next/worker.js",
-  "compatibility_date": "2026-12-04",
+  "compatibility_date": "2026-12-06",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": {
     "directory": ".open-next/assets",
@@ -17,10 +17,12 @@
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",
-      "id": "cc08e5cac77248379113a403b5d2a6da",
-    },
+      "id": "04cb72b668be41ed9d69832400a286e3",      
+    }
   ],
   "observability": {
     "enabled": true,
   },
 }
+
+

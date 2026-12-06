@@ -85,6 +85,13 @@
       "when": 1796322274261,
       "tag": "0011_sync_gastech_plant_skid_verification",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796517804651,
+      "tag": "0012_tough_mikhail_rasputin",
+      "breakpoints": true
     }
   ]
 }

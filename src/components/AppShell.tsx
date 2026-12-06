@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import {
   ClipboardList,
   ClipboardCheck,
+  Bot,
   Factory,
   Home as HomeIcon,
   LogOut,
@@ -70,6 +71,12 @@ const navigationItems = [
     href: '/admin/cron',
     icon: Settings2,
   },
+  {
+    id: 'ai-settings',
+    label: 'AI setup',
+    href: '/admin/ai',
+    icon: Bot,
+  },
 ] as const;
 
 type ActiveSection = (typeof navigationItems)[number]['id'];
@@ -85,6 +92,7 @@ const moreNavigationItems = [
   navigationItems[6],
   navigationItems[7],
   navigationItems[8],
+  navigationItems[9],
 ] as const;
 
 function PrimaryNavigation({
