@@ -13,6 +13,7 @@ import {
   type ArrivalNotificationItem,
   type DispatchCreatedNotificationItem,
 } from '@/actions/notifications';
+import { subscribeToFleetDataChanges } from '@/lib/fleet-data-events';
 import { useToastStore } from '@/stores/toasts';
 
 type OperationsNotification = {
@@ -147,19 +148,27 @@ export function NotificationCenter() {
       void refresh();
     }, 0);
 
-    const intervalId = window.setInterval(() => {
-      if (document.visibilityState === 'visible') void refresh(true);
-    }, 20_000);
-    const refreshWhenVisible = () => {
-      if (document.visibilityState === 'visible') void refresh(true);
+    let hasPendingRefresh = false;
+    const refreshAfterFleetDataChange = () => {
+      if (document.visibilityState === 'visible') {
+        void refresh(true);
+      } else {
+        hasPendingRefresh = true;
+      }
     };
-    document.addEventListener('visibilitychange', refreshWhenVisible);
+    const handleVisibilityChange = () => {
+      if (!hasPendingRefresh || document.visibilityState !== 'visible') return;
+      hasPendingRefresh = false;
+      void refresh(true);
+    };
+    const unsubscribe = subscribeToFleetDataChanges(refreshAfterFleetDataChange);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
       mountedRef.current = false;
       window.clearTimeout(initialRefreshId);
-      window.clearInterval(intervalId);
-      document.removeEventListener('visibilitychange', refreshWhenVisible);
+      unsubscribe();
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, [refresh]);
 
@@ -328,6 +337,7 @@ export function NotificationCenter() {
                 >
                   <Link
                     href={`/movements?movementId=${encodeURIComponent(notification.movementId)}`}
+                    prefetch={false}
                     onClick={() => setIsOpen(false)}
                     className="min-w-0 flex-1 rounded-lg p-2 text-left hover:bg-[var(--surface)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                   >

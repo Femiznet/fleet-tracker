@@ -5,6 +5,7 @@ export function FleetBrand({ compact = false }: { compact?: boolean }) {
   return (
     <Link
       href="/"
+      prefetch={false}
       aria-label="Fleet Tracker home"
       className={`inline-flex shrink-0 items-center rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
         compact ? 'justify-center' : 'gap-3'

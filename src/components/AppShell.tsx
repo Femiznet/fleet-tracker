@@ -112,6 +112,7 @@ function PrimaryNavigation({
           <Link
             key={item.id}
             href={item.href}
+            prefetch={false}
             aria-current={isActive ? 'page' : undefined}
             onClick={onNavigate}
             className={`flex min-h-11 min-w-0 items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
@@ -152,6 +153,7 @@ function MobileNavigation({
           <Link
             key={item.id}
             href={item.href}
+            prefetch={false}
             aria-current={isActive ? 'page' : undefined}
             className={`flex min-h-14 flex-col items-center justify-center gap-1 px-1 py-2 text-[10px] font-semibold leading-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)] ${
               isActive ? 'text-[var(--brand)]' : 'text-[var(--muted)]'
@@ -179,6 +181,7 @@ function MobileNavigation({
                 <Link
                   key={item.id}
                   href={item.href}
+                  prefetch={false}
                   aria-current={isActive ? 'page' : undefined}
                   onClick={() => setIsMoreOpen(false)}
                   className={`flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold ${
