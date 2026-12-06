@@ -2,12 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { z } from 'zod';
 import { Activity, SlidersHorizontal } from 'lucide-react';
 import {
   cancelMovementAction,
   cancelTripAction,
   completeMovementAction,
-  listActiveMovementsAction,
   performManualDispatchAction,
   restartTripAction,
   switchDispatchTrackingModeAction,
@@ -55,6 +55,105 @@ type ReturnTripTruck = {
   geofenceType: 'plant' | 'customer' | 'service' | 'other' | null;
 };
 type ReturnTripTruckSource = ReturnTripTruck & { isAtPlant: boolean };
+type ActiveMovementPage = {
+  items: MovementListItem[];
+  nextOffset: number | null;
+};
+type ActiveMovementsQuery = {
+  limit: number;
+  offset: number;
+  movementId?: string;
+  search?: string;
+  type?: Exclude<MovementTypeFilter, 'all'>;
+  trackingMode?: Exclude<TrackingModeFilter, 'all'>;
+  progressStatus?: Exclude<ProgressStatusFilter, 'all'>;
+};
+
+const movementTypes = ['dispatch', 'service', 'others', 'pickup'] as const;
+const movementStatuses = ['in_progress', 'completed', 'cancelled'] as const;
+const trackingModes = ['live', 'manual'] as const;
+const truckStatuses = [
+  'available',
+  'in_transit',
+  'standby',
+  'at_customer',
+  'maintenance',
+] as const;
+const skidStates = ['empty', 'loading', 'loaded', 'on_hold'] as const;
+const tripDirections = ['outbound', 'inbound'] as const;
+const tripStatuses = ['in_transit', 'arrived', 'cancelled'] as const;
+const activeMovementItemSchema: z.ZodType<MovementListItem> = z.object({
+  id: z.string(),
+  type: z.enum(movementTypes),
+  status: z.enum(movementStatuses),
+  trackingMode: z.enum(trackingModes),
+  startedAt: z.coerce.date(),
+  closedAt: z.coerce.date().nullable(),
+  note: z.string().nullable(),
+  completionNote: z.string().nullable(),
+  cancellationReason: z.string().nullable(),
+  truck: z.object({
+    id: z.string(),
+    truckNum: z.string(),
+    status: z.enum(truckStatuses),
+    currentLoc: z.string(),
+  }),
+  customer: z.object({ id: z.string(), name: z.string() }).nullable(),
+  skidOut: z.object({ id: z.string(), skidNum: z.string() }).nullable(),
+  skidIn: z.object({ id: z.string(), skidNum: z.string() }).nullable(),
+  skidInState: z.enum(skidStates).nullable(),
+  trips: z.array(
+    z.object({
+      id: z.string(),
+      direction: z.enum(tripDirections),
+      status: z.enum(tripStatuses),
+      origin: z.string(),
+      destination: z.string(),
+      arrived: z.boolean(),
+      arrivedAt: z.coerce.date().nullable(),
+    }),
+  ),
+});
+const activeMovementPageSchema: z.ZodType<ActiveMovementPage> = z.object({
+  items: z.array(activeMovementItemSchema),
+  nextOffset: z.number().int().nullable(),
+});
+const activeMovementsResultSchema = z.discriminatedUnion('success', [
+  z.object({ success: z.literal(true), data: activeMovementPageSchema }),
+  z.object({
+    success: z.literal(false),
+    error: z.object({
+      error: z.string(),
+      status: z.number(),
+      code: z.string().optional(),
+      field: z.string().optional(),
+      details: z.unknown().optional(),
+      requiresOverride: z.boolean().optional(),
+    }),
+  }),
+]);
+
+async function fetchActiveMovements(
+  query: ActiveMovementsQuery,
+): Promise<ActionResult<ActiveMovementPage>> {
+  const searchParams = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined) searchParams.set(key, String(value));
+  }
+
+  const response = await fetch(
+    `/api/movements/active?${searchParams.toString()}`,
+    { cache: 'no-store' },
+  );
+  const payload: unknown = await response.json();
+  const result = activeMovementsResultSchema.safeParse(payload);
+
+  if (!result.success || (!response.ok && result.data.success)) {
+    throw new Error('Received an invalid active movements response.');
+  }
+
+  return result.data;
+}
 
 function getReturnTripTrucks(trucks: ReturnTripTruckSource[]) {
   return trucks
@@ -523,7 +622,7 @@ export function ActiveMovementsView({
       }
 
       try {
-        const result = await listActiveMovementsAction(
+        const result = await fetchActiveMovements(
           movementId
             ? { limit: PAGE_SIZE, offset: 0, movementId }
             : {
@@ -782,7 +881,7 @@ export function ActiveMovementsView({
       async () => {
         try {
           const movementId = initialMovementIdRef.current;
-          const result = await listActiveMovementsAction(
+          const result = await fetchActiveMovements(
             movementId
               ? { limit: PAGE_SIZE, offset: 0, movementId }
               : {
