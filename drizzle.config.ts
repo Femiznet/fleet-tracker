@@ -6,7 +6,8 @@ dotenv.config({
   path: '.env.local',
 });
 
-const database_url = process.env.MODE === 'dev' ?
+const database_url = process.env.MODE === 'dev' &&
+  process.env.ENVIRONMENT === 'development' ?
   process.env.DEV_DATABASE_URL : process.env.DATABASE_URL
 
 export default defineConfig({

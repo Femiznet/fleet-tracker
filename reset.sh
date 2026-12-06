@@ -5,13 +5,27 @@ set -e
 
 echo "🔄 Starting full database and migration reset..."
 
-# 1. Load environment variables from .env.local file
+# Capture CLI MODE override before loading .env.local (supports MODE='' too)
+HAS_CLI_MODE=false
+if [ -n "${MODE+x}" ]; then
+  CLI_MODE="$MODE"
+  HAS_CLI_MODE=true
+fi
+
+# 1. Safely load environment variables from .env.local (handles spaces & Windows CRLF)
 if [ -f .env.local ]; then
-  export $(cat .env.local | grep -v '^#' | xargs)
+  set -a
+  source <(tr -d '\r' < .env.local)
+  set +a
   echo "✅ Loaded environment variables from .env.local"
 else
   echo "❌ Error: .env.local file not found!"
   exit 1
+fi
+
+# Restore CLI MODE if it was provided
+if [ "$HAS_CLI_MODE" = true ]; then
+  export MODE="$CLI_MODE"
 fi
 
 # 2. Choose the same database target as Drizzle
