@@ -39,3 +39,6 @@ Thumbs.db
 
 # Generated feature registries
 /src/generated/*.ts
+
+# Added by ggshield
+.cache_ggshield
