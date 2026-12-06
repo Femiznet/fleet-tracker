@@ -8,23 +8,24 @@ declare global {
   }
 }
 
-let database: ReturnType<typeof drizzle> | undefined;
-
 function getDatabaseUrl(): string {
-  if (process.env.MODE === 'dev') {
+  if (process.env.MODE === 'dev' && process.env.ENVIRONMENT === 'development') {
     const developmentUrl = process.env.DEV_DATABASE_URL;
     if (!developmentUrl) {
       throw new Error('DEV_DATABASE_URL is required when MODE=dev');
     }
-
     return developmentUrl;
   }
 
-  let databaseUrl = process.env.DATABASE_URL;
+  let databaseUrl;
 
   try {
     const hyperdrive = getCloudflareContext().env.HYPERDRIVE;
-    if (hyperdrive) databaseUrl = hyperdrive.connectionString;
+    if (hyperdrive) {
+      databaseUrl = hyperdrive.connectionString;
+    } else {
+      databaseUrl = process.env.DATABASE_URL;
+    };
   } catch (error) {
     if (
       !(error instanceof Error) ||
@@ -45,23 +46,19 @@ function getDatabaseUrl(): string {
   return databaseUrl;
 }
 
-function getDatabase() {
-  if (!database) {
-    const pool = new Pool({
-      connectionString: getDatabaseUrl(),
-      max: 1,
-      connectionTimeoutMillis: 10_000,
-      idleTimeoutMillis: 10_000,
-    });
-    database = drizzle(pool);
-  }
-
-  return database;
+function createDatabase() {
+  const pool = new Pool({
+    connectionString: getDatabaseUrl(),
+    max: 1,
+    connectionTimeoutMillis: 10_000,
+    idleTimeoutMillis: 10_000,
+  });
+  return drizzle(pool);
 }
 
 export const db = new Proxy({} as ReturnType<typeof drizzle>, {
   get(_target, property) {
-    const database = getDatabase();
+    const database = createDatabase();
     const value = Reflect.get(database, property, database);
     return typeof value === 'function' ? value.bind(database) : value;
   },

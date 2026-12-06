@@ -1,5 +1,5 @@
 {
-  "id": "24dea11e-1a04-4771-a6b1-602ef172ac99",
+  "id": "e55d4f9b-e42a-41f5-a255-0a7df4b429cb",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -8,6 +8,12 @@
       "name": "ai_configurations",
       "schema": "",
       "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
         "endpoint_url": {
           "name": "endpoint_url",
           "type": "varchar(500)",
@@ -32,11 +38,17 @@
           "primaryKey": false,
           "notNull": true
         },
+        "priority": {
+          "name": "priority",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
         "active": {
           "name": "active",
           "type": "boolean",
           "primaryKey": false,
-          "notNull": false,
+          "notNull": true,
           "default": true
         },
         "created_at": {
@@ -452,6 +464,14 @@
           "notNull": true,
           "default": true
         },
+        "whatsapp_dispatch_mode": {
+          "name": "whatsapp_dispatch_mode",
+          "type": "whatsapp_dispatch_mode",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'manual'"
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -486,6 +506,172 @@
           ]
         }
       },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.dispatch_created_notification_dismissals": {
+      "name": "dispatch_created_notification_dismissals",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "notification_id": {
+          "name": "notification_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "dismissed_at": {
+          "name": "dismissed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "dispatch_created_notification_dismissals_notification_id_dispatch_created_notifications_id_fk": {
+          "name": "dispatch_created_notification_dismissals_notification_id_dispatch_created_notifications_id_fk",
+          "tableFrom": "dispatch_created_notification_dismissals",
+          "tableTo": "dispatch_created_notifications",
+          "columnsFrom": [
+            "notification_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "dispatch_created_notification_dismissals_user_id_notification_id_pk": {
+          "name": "dispatch_created_notification_dismissals_user_id_notification_id_pk",
+          "columns": [
+            "user_id",
+            "notification_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.dispatch_created_notifications": {
+      "name": "dispatch_created_notifications",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "message_id": {
+          "name": "message_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "movement_id": {
+          "name": "movement_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "dispatch_created_notifications_message_id_unique": {
+          "name": "dispatch_created_notifications_message_id_unique",
+          "columns": [
+            {
+              "expression": "message_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "dispatch_created_notifications_movement_id_unique": {
+          "name": "dispatch_created_notifications_movement_id_unique",
+          "columns": [
+            {
+              "expression": "movement_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "dispatch_created_notifications_created_at_idx": {
+          "name": "dispatch_created_notifications_created_at_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "dispatch_created_notifications_message_id_messages_id_fk": {
+          "name": "dispatch_created_notifications_message_id_messages_id_fk",
+          "tableFrom": "dispatch_created_notifications",
+          "tableTo": "messages",
+          "columnsFrom": [
+            "message_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "dispatch_created_notifications_movement_id_movements_id_fk": {
+          "name": "dispatch_created_notifications_movement_id_movements_id_fk",
+          "tableFrom": "dispatch_created_notifications",
+          "tableTo": "movements",
+          "columnsFrom": [
+            "movement_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -689,13 +875,35 @@
         },
         "created_at": {
           "name": "created_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false,
           "default": "now()"
         }
       },
-      "indexes": {},
+      "indexes": {
+        "messages_is_processed_created_at_idx": {
+          "name": "messages_is_processed_created_at_idx",
+          "columns": [
+            {
+              "expression": "is_processed",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "messages_customer_id_customers_id_fk": {
           "name": "messages_customer_id_customers_id_fk",
@@ -897,6 +1105,69 @@
         }
       },
       "indexes": {
+        "movements_status_created_at_idx": {
+          "name": "movements_status_created_at_idx",
+          "columns": [
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "movements_truck_status_idx": {
+          "name": "movements_truck_status_idx",
+          "columns": [
+            {
+              "expression": "truck_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "movements_customer_created_at_idx": {
+          "name": "movements_customer_created_at_idx",
+          "columns": [
+            {
+              "expression": "customer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "unq_active_movement_per_truck": {
           "name": "unq_active_movement_per_truck",
           "columns": [
@@ -909,6 +1180,22 @@
           ],
           "isUnique": true,
           "where": "\"movements\".\"status\" = 'in_progress'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "unq_active_dispatch_per_skid": {
+          "name": "unq_active_dispatch_per_skid",
+          "columns": [
+            {
+              "expression": "skid_id_out",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"movements\".\"status\" = 'in_progress' AND \"movements\".\"type\" = 'dispatch'",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -1085,15 +1372,81 @@
           "primaryKey": false,
           "notNull": false
         },
+        "review_status": {
+          "name": "review_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending'"
+        },
+        "movement_id": {
+          "name": "movement_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reviewed_at": {
+          "name": "reviewed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reviewed_by": {
+          "name": "reviewed_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rejection_reason": {
+          "name": "rejection_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "processed_at": {
           "name": "processed_at",
           "type": "timestamp",
           "primaryKey": false,
           "notNull": false,
           "default": "now()"
+        },
+        "pending_edit": {
+          "name": "pending_edit",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pending_edit_at": {
+          "name": "pending_edit_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "edit_decision_history": {
+          "name": "edit_decision_history",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
         }
       },
-      "indexes": {},
+      "indexes": {
+        "processed_messages_movement_id_unique": {
+          "name": "processed_messages_movement_id_unique",
+          "columns": [
+            {
+              "expression": "movement_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "processed_messages_message_id_messages_id_fk": {
           "name": "processed_messages_message_id_messages_id_fk",
@@ -1114,6 +1467,19 @@
           "tableTo": "customers",
           "columnsFrom": [
             "customer_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "processed_messages_movement_id_movements_id_fk": {
+          "name": "processed_messages_movement_id_movements_id_fk",
+          "tableFrom": "processed_messages",
+          "tableTo": "movements",
+          "columnsFrom": [
+            "movement_id"
           ],
           "columnsTo": [
             "id"
@@ -1172,6 +1538,13 @@
           "notNull": true,
           "default": "'pending'"
         },
+        "location_verification_status": {
+          "name": "location_verification_status",
+          "type": "skid_location_verification_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
         "status": {
           "name": "status",
           "type": "skid_status",
@@ -1216,7 +1589,65 @@
           "default": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "skids_status_location_idx": {
+          "name": "skids_status_location_idx",
+          "columns": [
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "current_loc",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "skids_location_verification_status_status_idx": {
+          "name": "skids_location_verification_status_status_idx",
+          "columns": [
+            {
+              "expression": "location_verification_status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "unq_skid_num_normalized": {
+          "name": "unq_skid_num_normalized",
+          "columns": [
+            {
+              "expression": "UPPER(TRIM(\"skid_num\"))",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "skids_customer_id_customers_id_fk": {
           "name": "skids_customer_id_customers_id_fk",
@@ -1337,6 +1768,33 @@
         }
       },
       "indexes": {
+        "trips_movement_status_direction_idx": {
+          "name": "trips_movement_status_direction_idx",
+          "columns": [
+            {
+              "expression": "movement_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "direction",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "unq_active_movement_direction": {
           "name": "unq_active_movement_direction",
           "columns": [
@@ -1476,7 +1934,23 @@
           "notNull": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "trucks_status_idx": {
+          "name": "trucks_status_idx",
+          "columns": [
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
@@ -1583,6 +2057,14 @@
         "processed"
       ]
     },
+    "public.skid_location_verification_status": {
+      "name": "skid_location_verification_status",
+      "schema": "public",
+      "values": [
+        "pending",
+        "in_plant"
+      ]
+    },
     "public.skid_state": {
       "name": "skid_state",
       "schema": "public",
@@ -1645,6 +2127,14 @@
         "standby",
         "at_customer",
         "maintenance"
+      ]
+    },
+    "public.whatsapp_dispatch_mode": {
+      "name": "whatsapp_dispatch_mode",
+      "schema": "public",
+      "values": [
+        "manual",
+        "automatic"
       ]
     }
   },

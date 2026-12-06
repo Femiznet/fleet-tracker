@@ -7,6 +7,7 @@ CREATE TYPE "public"."movement_status" AS ENUM('in_progress', 'completed', 'canc
 CREATE TYPE "public"."movement_type" AS ENUM('dispatch', 'service', 'others', 'pickup');--> statement-breakpoint
 CREATE TYPE "public"."plant_status_priority" AS ENUM('washing', 'maintenance');--> statement-breakpoint
 CREATE TYPE "public"."processing_status" AS ENUM('needs review', 'pending', 'failed', 'processed');--> statement-breakpoint
+CREATE TYPE "public"."skid_location_verification_status" AS ENUM('pending', 'in_plant');--> statement-breakpoint
 CREATE TYPE "public"."skid_state" AS ENUM('empty', 'loading', 'loaded', 'on_hold');--> statement-breakpoint
 CREATE TYPE "public"."skid_status" AS ENUM('available', 'in_transit', 'at_customer', 'maintenance');--> statement-breakpoint
 CREATE TYPE "public"."tracking_mode" AS ENUM('live', 'manual');--> statement-breakpoint
@@ -14,12 +15,15 @@ CREATE TYPE "public"."direction" AS ENUM('outbound', 'inbound');--> statement-br
 CREATE TYPE "public"."trip_status" AS ENUM('in_transit', 'arrived', 'cancelled');--> statement-breakpoint
 CREATE TYPE "public"."truck_location_source" AS ENUM('gps', 'manual');--> statement-breakpoint
 CREATE TYPE "public"."truck_status" AS ENUM('available', 'in_transit', 'standby', 'at_customer', 'maintenance');--> statement-breakpoint
+CREATE TYPE "public"."whatsapp_dispatch_mode" AS ENUM('manual', 'automatic');--> statement-breakpoint
 CREATE TABLE "ai_configurations" (
+	"id" serial PRIMARY KEY NOT NULL,
 	"endpoint_url" varchar(500) NOT NULL,
 	"provider" varchar(100) NOT NULL,
 	"model" varchar(200) NOT NULL,
 	"encrypted_api_key" text NOT NULL,
-	"active" boolean DEFAULT true,
+	"priority" integer NOT NULL,
+	"active" boolean DEFAULT true NOT NULL,
 	"created_at" timestamp DEFAULT now(),
 	"updated_at" timestamp DEFAULT now()
 );
@@ -71,10 +75,25 @@ CREATE TABLE "customers" (
 	"location" varchar(255),
 	"customer_type" "customer_type" NOT NULL,
 	"is_active" boolean DEFAULT true NOT NULL,
+	"whatsapp_dispatch_mode" "whatsapp_dispatch_mode" DEFAULT 'manual' NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "customers_name_unique" UNIQUE("name"),
 	CONSTRAINT "customers_geofence_name_unique" UNIQUE("geofence_name")
+);
+--> statement-breakpoint
+CREATE TABLE "dispatch_created_notification_dismissals" (
+	"user_id" text NOT NULL,
+	"notification_id" uuid NOT NULL,
+	"dismissed_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "dispatch_created_notification_dismissals_user_id_notification_id_pk" PRIMARY KEY("user_id","notification_id")
+);
+--> statement-breakpoint
+CREATE TABLE "dispatch_created_notifications" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"message_id" uuid NOT NULL,
+	"movement_id" uuid NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "drivers" (
@@ -107,7 +126,7 @@ CREATE TABLE "messages" (
 	"metadata" jsonb NOT NULL,
 	"type" "message_type" NOT NULL,
 	"is_processed" boolean DEFAULT false NOT NULL,
-	"created_at" timestamp DEFAULT now(),
+	"created_at" timestamp with time zone DEFAULT now(),
 	CONSTRAINT "messages_external_id_unique" UNIQUE("external_id")
 );
 --> statement-breakpoint
@@ -158,7 +177,15 @@ CREATE TABLE "processed_messages" (
 	"status" text NOT NULL,
 	"warnings" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"data" jsonb,
+	"review_status" text DEFAULT 'pending' NOT NULL,
+	"movement_id" uuid,
+	"reviewed_at" timestamp with time zone,
+	"reviewed_by" text,
+	"rejection_reason" text,
 	"processed_at" timestamp DEFAULT now(),
+	"pending_edit" jsonb,
+	"pending_edit_at" timestamp with time zone,
+	"edit_decision_history" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	CONSTRAINT "processed_messages_message_id_unique" UNIQUE("message_id")
 );
 --> statement-breakpoint
@@ -168,6 +195,7 @@ CREATE TABLE "skids" (
 	"slug_num" varchar(100),
 	"customer_id" uuid,
 	"current_loc" varchar(255) DEFAULT 'pending' NOT NULL,
+	"location_verification_status" "skid_location_verification_status",
 	"status" "skid_status" DEFAULT 'available' NOT NULL,
 	"state" "skid_state" DEFAULT 'empty' NOT NULL,
 	"is_for_washing" boolean DEFAULT false NOT NULL,
@@ -217,6 +245,9 @@ ALTER TABLE "arrival_notification_dismissals" ADD CONSTRAINT "arrival_notificati
 ALTER TABLE "arrival_notifications" ADD CONSTRAINT "arrival_notifications_movement_id_movements_id_fk" FOREIGN KEY ("movement_id") REFERENCES "public"."movements"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "arrival_notifications" ADD CONSTRAINT "arrival_notifications_trip_id_trips_id_fk" FOREIGN KEY ("trip_id") REFERENCES "public"."trips"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "customer_skid_loadings" ADD CONSTRAINT "customer_skid_loadings_customer_id_customers_id_fk" FOREIGN KEY ("customer_id") REFERENCES "public"."customers"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "dispatch_created_notification_dismissals" ADD CONSTRAINT "dispatch_created_notification_dismissals_notification_id_dispatch_created_notifications_id_fk" FOREIGN KEY ("notification_id") REFERENCES "public"."dispatch_created_notifications"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "dispatch_created_notifications" ADD CONSTRAINT "dispatch_created_notifications_message_id_messages_id_fk" FOREIGN KEY ("message_id") REFERENCES "public"."messages"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "dispatch_created_notifications" ADD CONSTRAINT "dispatch_created_notifications_movement_id_movements_id_fk" FOREIGN KEY ("movement_id") REFERENCES "public"."movements"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "drivers" ADD CONSTRAINT "drivers_current_truck_trucks_truck_num_fk" FOREIGN KEY ("current_truck") REFERENCES "public"."trucks"("truck_num") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "messages" ADD CONSTRAINT "messages_customer_id_customers_id_fk" FOREIGN KEY ("customer_id") REFERENCES "public"."customers"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "motormates" ADD CONSTRAINT "motormates_current_driver_drivers_name_fk" FOREIGN KEY ("current_driver") REFERENCES "public"."drivers"("name") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
@@ -226,14 +257,29 @@ ALTER TABLE "movements" ADD CONSTRAINT "movements_skid_id_out_skids_id_fk" FOREI
 ALTER TABLE "movements" ADD CONSTRAINT "movements_skid_id_in_skids_id_fk" FOREIGN KEY ("skid_id_in") REFERENCES "public"."skids"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "processed_messages" ADD CONSTRAINT "processed_messages_message_id_messages_id_fk" FOREIGN KEY ("message_id") REFERENCES "public"."messages"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "processed_messages" ADD CONSTRAINT "processed_messages_customer_id_customers_id_fk" FOREIGN KEY ("customer_id") REFERENCES "public"."customers"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "processed_messages" ADD CONSTRAINT "processed_messages_movement_id_movements_id_fk" FOREIGN KEY ("movement_id") REFERENCES "public"."movements"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "skids" ADD CONSTRAINT "skids_customer_id_customers_id_fk" FOREIGN KEY ("customer_id") REFERENCES "public"."customers"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "trips" ADD CONSTRAINT "trips_movement_id_movements_id_fk" FOREIGN KEY ("movement_id") REFERENCES "public"."movements"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "arrival_notifications_created_at_idx" ON "arrival_notifications" USING btree ("created_at");--> statement-breakpoint
 CREATE UNIQUE INDEX "unq_active_customer_skid_loading" ON "customer_skid_loadings" USING btree (lower(btrim("skid_num"))) WHERE "customer_skid_loadings"."dispatched_at" IS NULL;--> statement-breakpoint
 CREATE INDEX "customer_skid_loadings_dispatched_at_idx" ON "customer_skid_loadings" USING btree ("dispatched_at");--> statement-breakpoint
 CREATE INDEX "customer_skid_loadings_customer_id_idx" ON "customer_skid_loadings" USING btree ("customer_id");--> statement-breakpoint
+CREATE UNIQUE INDEX "dispatch_created_notifications_message_id_unique" ON "dispatch_created_notifications" USING btree ("message_id");--> statement-breakpoint
+CREATE UNIQUE INDEX "dispatch_created_notifications_movement_id_unique" ON "dispatch_created_notifications" USING btree ("movement_id");--> statement-breakpoint
+CREATE INDEX "dispatch_created_notifications_created_at_idx" ON "dispatch_created_notifications" USING btree ("created_at");--> statement-breakpoint
+CREATE INDEX "messages_is_processed_created_at_idx" ON "messages" USING btree ("is_processed","created_at");--> statement-breakpoint
+CREATE INDEX "movements_status_created_at_idx" ON "movements" USING btree ("status","created_at");--> statement-breakpoint
+CREATE INDEX "movements_truck_status_idx" ON "movements" USING btree ("truck_id","status");--> statement-breakpoint
+CREATE INDEX "movements_customer_created_at_idx" ON "movements" USING btree ("customer_id","created_at");--> statement-breakpoint
 CREATE UNIQUE INDEX "unq_active_movement_per_truck" ON "movements" USING btree ("truck_id") WHERE "movements"."status" = 'in_progress';--> statement-breakpoint
-CREATE UNIQUE INDEX "unq_active_movement_direction" ON "trips" USING btree ("movement_id","direction") WHERE "trips"."status" != 'cancelled';
+CREATE UNIQUE INDEX "unq_active_dispatch_per_skid" ON "movements" USING btree ("skid_id_out") WHERE "movements"."status" = 'in_progress' AND "movements"."type" = 'dispatch';--> statement-breakpoint
+CREATE UNIQUE INDEX "processed_messages_movement_id_unique" ON "processed_messages" USING btree ("movement_id");--> statement-breakpoint
+CREATE INDEX "skids_status_location_idx" ON "skids" USING btree ("status","current_loc");--> statement-breakpoint
+CREATE INDEX "skids_location_verification_status_status_idx" ON "skids" USING btree ("location_verification_status","status");--> statement-breakpoint
+CREATE UNIQUE INDEX "unq_skid_num_normalized" ON "skids" USING btree (UPPER(TRIM("skid_num")));--> statement-breakpoint
+CREATE INDEX "trips_movement_status_direction_idx" ON "trips" USING btree ("movement_id","status","direction");--> statement-breakpoint
+CREATE UNIQUE INDEX "unq_active_movement_direction" ON "trips" USING btree ("movement_id","direction") WHERE "trips"."status" != 'cancelled';--> statement-breakpoint
+CREATE INDEX "trucks_status_idx" ON "trucks" USING btree ("status");
 --> statement-breakpoint
 CREATE OR REPLACE FUNCTION create_arrival_notification()
 RETURNS TRIGGER
@@ -374,7 +420,16 @@ BEGIN
       AND UPPER(TRIM(current_loc)) != 'PENDING'
     THEN 'available'::skid_status
     ELSE status
-  END
+  END,
+      location_verification_status = CASE
+        WHEN EXISTS (
+          SELECT 1
+          FROM geofence_zones
+          WHERE type = 'plant'
+            AND UPPER(TRIM(geofence_name)) = UPPER(TRIM(skids.current_loc))
+        ) THEN 'in_plant'::skid_location_verification_status
+        ELSE 'pending'::skid_location_verification_status
+      END
   WHERE id IN (v_movement.skid_id_out, v_movement.skid_id_in)
     AND status = 'in_transit';
 END;
@@ -491,7 +546,16 @@ BEGIN
     IF v_skid_id IS NOT NULL THEN
       UPDATE skids
       SET current_loc = v_trip.skid_origin,
-          status = 'available'
+          status = 'available',
+          location_verification_status = CASE
+            WHEN EXISTS (
+              SELECT 1
+              FROM geofence_zones
+              WHERE type = 'plant'
+                AND UPPER(TRIM(geofence_name)) = UPPER(TRIM(v_trip.skid_origin))
+            ) THEN 'in_plant'::skid_location_verification_status
+            ELSE 'pending'::skid_location_verification_status
+          END
       WHERE id = v_skid_id;
     END IF;
   ELSE
@@ -523,7 +587,8 @@ BEGIN
     IF v_skid_id IS NOT NULL THEN
       UPDATE skids
       SET current_loc = v_trip.skid_origin,
-          status = 'at_customer'
+          status = 'at_customer',
+          location_verification_status = 'pending'
       WHERE id = v_skid_id;
     END IF;
   END IF;
@@ -549,6 +614,7 @@ DECLARE
   v_skid_in_id UUID;
   v_skid_in_status skid_status;
   v_skid_in_loc VARCHAR;
+  v_skid_in_location_verification skid_location_verification_status;
   v_inbound_origin VARCHAR;
   v_final_note TEXT;
   v_inbound_status trip_status;
@@ -750,8 +816,8 @@ BEGIN
 
   -- 5. Validate skid_id_in against the location where the return trip began.
   IF v_skid_in_id IS NOT NULL THEN
-    SELECT status, current_loc
-    INTO v_skid_in_status, v_skid_in_loc
+    SELECT status, current_loc, location_verification_status
+    INTO v_skid_in_status, v_skid_in_loc, v_skid_in_location_verification
     FROM skids
     WHERE id = v_skid_in_id
     FOR UPDATE;
@@ -766,12 +832,25 @@ BEGIN
           v_skid_in_status = 'in_transit'
           AND v_skid_in_id = v_movement.skid_id_out
         )
+        AND NOT (
+          v_skid_in_location_verification = 'in_plant'
+          AND UPPER(TRIM(v_skid_in_loc)) = 'GASTECH PLANT'
+        )
+        AND NOT (
+          v_skid_in_location_verification = 'pending'
+          AND v_skid_in_status != 'in_transit'
+        )
       THEN
         RAISE EXCEPTION 'Returned skid must be at a customer site (Current status: %, Location: %)', v_skid_in_status, v_skid_in_loc;
       END IF;
     ELSE
       -- For a pickup, allow 'at_customer' OR 'in_transit' (only if already attached to this pickup)
-      IF v_skid_in_status NOT IN ('at_customer', 'in_transit') THEN
+      IF v_skid_in_status NOT IN ('at_customer', 'in_transit')
+        AND NOT (
+          v_skid_in_location_verification = 'pending'
+          AND v_skid_in_status != 'in_transit'
+        )
+      THEN
         RAISE EXCEPTION 'Returned skid must be at a customer site or in transit on this pickup (Current status: %, Location: %)', v_skid_in_status, v_skid_in_loc;
       END IF;
 
@@ -782,6 +861,14 @@ BEGIN
 
     IF (v_movement.type = 'dispatch' OR v_skid_in_status = 'at_customer')
       AND UPPER(TRIM(v_skid_in_loc)) IS DISTINCT FROM UPPER(TRIM(v_inbound_origin))
+      AND NOT (
+        v_skid_in_location_verification = 'in_plant'
+        AND UPPER(TRIM(v_skid_in_loc)) = 'GASTECH PLANT'
+      )
+      AND NOT (
+        v_skid_in_location_verification = 'pending'
+        AND v_skid_in_status != 'in_transit'
+      )
     THEN
       RAISE EXCEPTION 'Returned skid is recorded at %, but the truck returned from %', v_skid_in_loc, v_inbound_origin;
     END IF;
@@ -792,19 +879,32 @@ BEGIN
   IF v_movement.type = 'dispatch' THEN
     IF v_skid_in_id IS NOT NULL AND v_skid_in_id = v_movement.skid_id_out THEN
       UPDATE skids
-      SET status = 'available',
-          current_loc = 'GASTECH PLANT'
+      SET status = CASE
+            WHEN v_skid_in_location_verification = 'pending'
+              AND v_skid_in_status = 'maintenance'
+            THEN 'maintenance'::skid_status
+            ELSE 'available'::skid_status
+          END,
+          current_loc = 'GASTECH PLANT',
+          location_verification_status = 'in_plant'
       WHERE id = v_movement.skid_id_out;
     ELSE
       UPDATE skids
       SET status = 'at_customer',
-          current_loc = COALESCE(v_customer_geofence, 'AT CUSTOMER')
+          current_loc = COALESCE(v_customer_geofence, 'AT CUSTOMER'),
+          location_verification_status = 'pending'
       WHERE id = v_movement.skid_id_out;
 
       IF v_skid_in_id IS NOT NULL THEN
         UPDATE skids
-        SET status = 'available',
-            current_loc = 'GASTECH PLANT'
+        SET status = CASE
+              WHEN v_skid_in_location_verification = 'pending'
+                AND v_skid_in_status = 'maintenance'
+              THEN 'maintenance'::skid_status
+              ELSE 'available'::skid_status
+            END,
+            current_loc = 'GASTECH PLANT',
+            location_verification_status = 'in_plant'
         WHERE id = v_skid_in_id;
       END IF;
     END IF;
@@ -812,8 +912,14 @@ BEGIN
     -- Movement type is 'pickup': mark the picked-up skid available at GASTECH PLANT
     IF v_skid_in_id IS NOT NULL THEN
       UPDATE skids
-      SET status = 'available',
-          current_loc = 'GASTECH PLANT'
+      SET status = CASE
+            WHEN v_skid_in_location_verification = 'pending'
+              AND v_skid_in_status = 'maintenance'
+            THEN 'maintenance'::skid_status
+            ELSE 'available'::skid_status
+          END,
+          current_loc = 'GASTECH PLANT',
+          location_verification_status = 'in_plant'
       WHERE id = v_skid_in_id;
     END IF;
   END IF;
@@ -868,6 +974,7 @@ DECLARE
   v_skid_state skid_state;
   v_skid_loc VARCHAR;
   v_skid_customer_id UUID;
+  v_skid_location_verification skid_location_verification_status;
   v_customer_geofence VARCHAR;
   v_movement_id UUID;
 BEGIN
@@ -883,14 +990,24 @@ BEGIN
   END IF;
 
   -- 2. Lock and validate the outgoing skid
-  SELECT status, state, current_loc, customer_id
-  INTO v_skid_status, v_skid_state, v_skid_loc, v_skid_customer_id
+  SELECT status, state, current_loc, customer_id, location_verification_status
+  INTO v_skid_status, v_skid_state, v_skid_loc, v_skid_customer_id, v_skid_location_verification
   FROM skids
   WHERE id = p_skid_id_out
   FOR UPDATE;
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Outgoing skid not found';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM movements
+    WHERE type = 'dispatch'
+      AND status = 'in_progress'
+      AND skid_id_out = p_skid_id_out
+  ) THEN
+    RAISE EXCEPTION 'Skid is already assigned to an active dispatch';
   END IF;
 
   IF v_skid_customer_id IS NOT NULL THEN
@@ -941,6 +1058,10 @@ BEGIN
       AND UPPER(TRIM(geofence_name)) = UPPER(TRIM(v_skid_loc))
   ) THEN
     RAISE EXCEPTION 'Skid must be at a geofence classified as a plant (Current location: %)', v_skid_loc;
+  END IF;
+
+  IF v_skid_location_verification = 'pending' THEN
+    RAISE EXCEPTION 'Skid location must be confirmed in the plant before dispatch';
   END IF;
 
   -- 4. Fetch and validate the customer geofence for the outbound destination
@@ -1027,11 +1148,13 @@ BEGIN
   IF p_tracking_mode = 'live' THEN
     UPDATE skids
     SET status = 'in_transit',
-        current_loc = v_truck_loc
+        current_loc = v_truck_loc,
+        location_verification_status = 'pending'
     WHERE id = p_skid_id_out;
   ELSE
     UPDATE skids
-    SET status = 'in_transit'
+    SET status = 'in_transit',
+        location_verification_status = 'pending'
     WHERE id = p_skid_id_out;
   END IF;
 
@@ -1062,6 +1185,7 @@ DECLARE
   v_return_origin TEXT;
   v_skid_status skid_status;
   v_skid_loc VARCHAR;
+  v_skid_location_verification skid_location_verification_status;
   v_final_note TEXT;
   v_movement_id UUID;
 BEGIN
@@ -1155,8 +1279,8 @@ BEGIN
 
   -- 3. Validate skid_id_in if already known at pickup time
   IF p_skid_id_in IS NOT NULL THEN
-    SELECT status, current_loc
-    INTO v_skid_status, v_skid_loc
+    SELECT status, current_loc, location_verification_status
+    INTO v_skid_status, v_skid_loc, v_skid_location_verification
     FROM skids
     WHERE id = p_skid_id_in
     FOR UPDATE;
@@ -1167,6 +1291,10 @@ BEGIN
 
     IF v_skid_status != 'at_customer' THEN
       RAISE EXCEPTION 'Skid must be at a customer site for pickup (Current status: %)', v_skid_status;
+    END IF;
+
+    IF v_skid_location_verification = 'pending' THEN
+      RAISE EXCEPTION 'Skid location must be confirmed before pickup';
     END IF;
 
     IF NOT p_force_override
@@ -1232,7 +1360,8 @@ BEGIN
   IF p_skid_id_in IS NOT NULL THEN
     UPDATE skids
     SET status = 'in_transit',
-        current_loc = COALESCE(v_return_origin, v_truck_loc)
+        current_loc = COALESCE(v_return_origin, v_truck_loc),
+        location_verification_status = 'pending'
     WHERE id = p_skid_id_in;
   END IF;
 
@@ -1467,7 +1596,8 @@ BEGIN
 
     UPDATE skids
     SET current_loc = v_customer_geofence,
-        status = 'at_customer'
+        status = 'at_customer',
+        location_verification_status = 'pending'
     WHERE id = v_movement.skid_id_out;
 
     RETURN NULL;
@@ -1498,7 +1628,11 @@ BEGIN
       RAISE EXCEPTION 'An inbound trip is already active or has arrived';
     END IF;
 
-    SELECT current_loc
+    SELECT CASE
+      WHEN current_loc IS NULL OR UPPER(TRIM(current_loc)) = 'PENDING'
+        THEN v_customer_geofence
+      ELSE current_loc
+    END
     INTO v_skid_origin
     FROM skids
     WHERE id = v_movement.skid_id_out
@@ -1673,7 +1807,8 @@ BEGIN
 
   IF v_skid_id IS NOT NULL AND v_movement.type = 'pickup' THEN
     UPDATE skids
-    SET status = 'in_transit'
+    SET status = 'in_transit',
+        location_verification_status = 'pending'
     WHERE id = v_skid_id;
   END IF;
 
@@ -1695,6 +1830,7 @@ BEGIN
      )
   THEN
     NEW.status := 'at_customer'::skid_status;
+    NEW.location_verification_status := 'pending'::skid_location_verification_status;
   END IF;
 
   RETURN NEW;
@@ -1842,7 +1978,8 @@ BEGIN
 
       UPDATE skids
       SET current_loc = v_truck_loc,
-          status = 'in_transit'
+          status = 'in_transit',
+          location_verification_status = 'pending'
       WHERE id = COALESCE(v_movement.skid_id_out, v_movement.skid_id_in)
         AND status = 'in_transit';
 
@@ -1951,11 +2088,13 @@ BEGIN
       IF v_outbound_status = 'arrived' THEN
         UPDATE skids
         SET current_loc = v_customer_geofence,
-            status = 'at_customer'
+            status = 'at_customer',
+            location_verification_status = 'pending'
         WHERE id = v_movement.skid_id_out;
       ELSE
         UPDATE skids
         SET current_loc = v_truck_loc,
+            location_verification_status = 'pending',
             status = CASE
               WHEN v_at_customer THEN 'at_customer'::skid_status
               ELSE 'in_transit'::skid_status
@@ -1997,7 +2136,8 @@ BEGIN
 
         UPDATE skids
         SET current_loc = v_customer_geofence,
-            status = 'at_customer'
+            status = 'at_customer',
+            location_verification_status = 'pending'
         WHERE id = v_movement.skid_id_out;
       ELSIF v_at_customer THEN
         UPDATE trucks
@@ -2006,7 +2146,8 @@ BEGIN
 
         UPDATE skids
         SET current_loc = v_customer_geofence,
-            status = 'at_customer'
+            status = 'at_customer',
+            location_verification_status = 'pending'
         WHERE id = v_movement.skid_id_out;
       ELSE
         SELECT current_loc
@@ -2053,7 +2194,8 @@ BEGIN
 
         UPDATE skids
         SET current_loc = v_customer_geofence,
-            status = 'at_customer'
+            status = 'at_customer',
+            location_verification_status = 'pending'
         WHERE id = v_movement.skid_id_out;
       END IF;
     END IF;
@@ -2082,6 +2224,36 @@ BEGIN
   END IF;
 END;
 $$;
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION sync_skid_location_verification_from_plant_geofence()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF NEW.current_loc IS NOT NULL
+     AND EXISTS (
+       SELECT 1
+       FROM geofence_zones
+       WHERE type = 'plant'
+         AND UPPER(TRIM(geofence_name)) = 'GASTECH PLANT'
+         AND UPPER(TRIM(geofence_name)) = UPPER(TRIM(NEW.current_loc))
+     )
+  THEN
+    NEW.location_verification_status := 'in_plant'::skid_location_verification_status;
+  ELSE
+    NEW.location_verification_status := 'pending'::skid_location_verification_status;
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_skids_location_verification_from_plant_geofence ON skids;
+
+CREATE TRIGGER trg_skids_location_verification_from_plant_geofence
+BEFORE INSERT OR UPDATE OF current_loc, location_verification_status ON skids
+FOR EACH ROW
+EXECUTE FUNCTION sync_skid_location_verification_from_plant_geofence();
 --> statement-breakpoint
 CREATE OR REPLACE FUNCTION sync_skid_status_from_geofence()
 RETURNS trigger
@@ -2260,7 +2432,8 @@ BEGIN
           IF TRIM(NEW.current_loc) = TRIM(v_customer_geofence) THEN
             UPDATE skids
             SET current_loc = v_customer_geofence,
-                status = 'at_customer'
+                status = 'at_customer',
+                location_verification_status = 'pending'
             WHERE id = v_active_skid_id
               AND status = 'in_transit';
           ELSIF EXISTS (
@@ -2271,13 +2444,15 @@ BEGIN
               AND status = 'in_transit'
           ) THEN
             UPDATE skids
-            SET current_loc = NEW.current_loc
+            SET current_loc = NEW.current_loc,
+                location_verification_status = 'pending'
             WHERE id = v_active_skid_id
               AND status = 'in_transit';
           END IF;
         ELSE
           UPDATE skids
-          SET current_loc = NEW.current_loc
+          SET current_loc = NEW.current_loc,
+              location_verification_status = 'pending'
           WHERE id = v_active_skid_id
             AND status = 'in_transit';
         END IF;
