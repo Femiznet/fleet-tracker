@@ -422,9 +422,9 @@ function CustomerDispatchModeDialog({
           </select>
           {mode === 'automatic' ? (
             <p className="mt-2 rounded-xl bg-[var(--brand-soft)] p-3 text-sm leading-5 text-[var(--muted)]">
-              Clean messages with matching truck and skid assets create a
-              dispatch automatically. Messages with warnings or errors remain in
-              review.
+              A dispatch is created automatically only when the truck, skid, and
+              customer geofence match database records. Other fields such as
+              driver name, date, and time do not block dispatch.
             </p>
           ) : null}
         </div>

@@ -263,6 +263,17 @@ async function DispatchMessageReviewContent({
             reviewStatus: message.reviewStatus,
             hasPendingEdit: Boolean(message.pendingEditText),
           });
+          const parserStatus = message.warnings.find((warning) =>
+            warning.startsWith('parser_'),
+          );
+          const isReadyForManualDispatch = message.warnings.includes(
+            'ready_for_manual_dispatch',
+          );
+          const validationWarnings = message.warnings.filter(
+            (warning) =>
+              !warning.startsWith('parser_') &&
+              warning !== 'ready_for_manual_dispatch',
+          );
 
           return (
             <article
@@ -284,6 +295,18 @@ async function DispatchMessageReviewContent({
                       >
                         {badgeLabels[badge]}
                       </span>
+                      {parserStatus ? (
+                        <span className="rounded-full border border-[var(--border)] px-2.5 py-1 text-xs font-semibold text-[var(--muted)]">
+                          {parserStatus.startsWith('parser_ai_verified:')
+                            ? `AI parsed · ${parserStatus.slice('parser_ai_verified:'.length)}`
+                            : `Regex fallback · ${parserStatus.slice('parser_regex_fallback:'.length)}`}
+                        </span>
+                      ) : null}
+                      {isReadyForManualDispatch ? (
+                        <span className="rounded-full border border-[var(--success)]/40 px-2.5 py-1 text-xs font-bold text-[var(--success)]">
+                          Ready for dispatch
+                        </span>
+                      ) : null}
                     </div>
                     <p className="mt-1 text-sm text-[var(--muted)]">
                       {formatReceivedAt(message.receivedAt)} ·{' '}
@@ -338,15 +361,25 @@ async function DispatchMessageReviewContent({
 
                   <section className="mt-5">
                     <h3 className="text-sm font-bold">Validation warnings</h3>
-                    {message.warnings.length ? (
+                    {isReadyForManualDispatch ? (
+                      <p
+                        role="status"
+                        className="mt-2 rounded-lg border border-[var(--success)]/40 bg-[var(--success)]/5 p-3 text-sm text-[var(--success)]"
+                      >
+                        Truck, skid, and customer geofence matched database
+                        records. This customer uses manual dispatch, so the
+                        message is ready for approval.
+                      </p>
+                    ) : null}
+                    {validationWarnings.length ? (
                       <ul className="mt-2 list-inside list-disc space-y-1 text-sm text-[var(--warning)]">
-                        {message.warnings.map((warning) => (
+                        {validationWarnings.map((warning) => (
                           <li key={warning}>{warning}</li>
                         ))}
                       </ul>
                     ) : (
                       <p className="mt-2 text-sm text-[var(--muted)]">
-                        No parsing warnings.
+                        No issues with the truck, skid, or customer geofence.
                       </p>
                     )}
                   </section>

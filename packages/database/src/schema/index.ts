@@ -60,6 +60,7 @@ export {
 } from './plant-status';
 export { trucks, type Truck, type NewTruck } from './trucks';
 export type {
+  AvailableTrucks,
   CustomerUpdateMessage,
   DispatchCustomerCandidate,
   DispatchCustomerResolution,

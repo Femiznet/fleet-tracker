@@ -1,26 +1,20 @@
 import { z } from 'zod';
 import {
+  parseAvailableTrucks,
   parseUpdate,
+  type AvailableTrucks,
   type CustomerUpdateMessage,
   type ParseResult,
 } from './update-parser';
+import {
+  runAiProviderFailover,
+  type AiProviderConfiguration,
+  type AiProviderDependencies,
+} from './ai-provider-failover';
 
-const TOTAL_TIMEOUT_MS = 15_000;
-const ATTEMPT_TIMEOUT_MS = 7_000;
-const MAX_RESPONSE_BYTES = 32_000;
+export type AiUpdateProviderConfiguration = AiProviderConfiguration;
 
-export type AiUpdateProviderConfiguration = {
-  provider: string;
-  model: string;
-  endpointUrl: string;
-  apiKey: string;
-};
-
-export type AiUpdateParserDependencies = {
-  providers: readonly AiUpdateProviderConfiguration[];
-  validateEndpoint: (endpointUrl: string) => Promise<URL>;
-  fetcher?: typeof fetch;
-};
+export type AiUpdateParserDependencies = AiProviderDependencies;
 
 export type AiUpdateParserProvenance = {
   stage: 'ai_verified' | 'regex_fallback';
@@ -37,7 +31,28 @@ export type AiUpdateParserResult = {
 const skidsSchema = z
   .union([
     z.string().min(1).max(100),
-    z.array(z.string().min(1).max(100)).min(2).max(100),
+    z.array(z.string().min(1).max(100)).max(100),
+  ])
+  .nullable();
+
+const truckPlateSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z0-9-]{3,12}$/)
+  .refine((plate) => /\d/.test(plate));
+
+const aiAvailableTrucksSchema = z
+  .union([
+    z
+      .object({
+        count: z.number().int().min(0).max(99).nullable(),
+        plates: z.array(truckPlateSchema).max(100),
+      })
+      .strict(),
+    z.number().int().min(0).max(99),
+    z.array(truckPlateSchema).max(100),
+    z.string().trim().min(1).max(500),
   ])
   .nullable();
 
@@ -47,7 +62,12 @@ const aiDataSchema = z
       .array(
         z
           .object({
-            id: z.number().int().min(1).max(9),
+            id: z
+              .union([
+                z.number().int(),
+                z.string().regex(/^\d+$/).transform(Number),
+              ])
+              .pipe(z.number().int().min(0).max(20)),
             pressure: z.number().nullable(),
             flowrate: z.number().nullable(),
             totalflow: z.number().nullable(),
@@ -60,20 +80,7 @@ const aiDataSchema = z
     outletpressure: z.number().nullable(),
     standbyskid: skidsSchema,
     emptyskid: skidsSchema,
-    availabletrucks: z
-      .union([
-        z.number().int().min(0).max(99),
-        z
-          .array(
-            z
-              .string()
-              .regex(/^[A-Z0-9-]{3,12}$/)
-              .refine((plate) => /\d/.test(plate)),
-          )
-          .min(1)
-          .max(100),
-      ])
-      .nullable(),
+    availabletrucks: aiAvailableTrucksSchema,
     reportedAt: z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/)
@@ -97,12 +104,33 @@ function skidValues(value: string | string[] | null): string[] | null {
   const parsed: string[] = [];
 
   for (const entry of entries) {
-    const match = /^(?:[A-Za-z]{2,}\s*)?\d{3,}$/.exec(entry.trim());
-    if (!match) return null;
-    parsed.push(entry.replace(/\s+/g, '').toUpperCase());
+    if (/^(?:nil|nill|none|n\/a|na|no|nothing|-|)$/i.test(entry.trim())) {
+      continue;
+    }
+
+    const matches = entry.match(/(?:[A-Za-z]{2,}\s*)?\d{3,}/g) ?? [];
+    if (matches.length === 0) return null;
+    parsed.push(...matches.map((match) => match.replace(/\s+/g, '').toUpperCase()));
   }
 
   return parsed;
+}
+
+function normalizeAvailableTrucks(
+  value: z.infer<typeof aiAvailableTrucksSchema>,
+): AvailableTrucks | null {
+  if (value === null) return { count: null, plates: [] };
+  if (typeof value === 'number') return { count: value, plates: [] };
+  if (typeof value === 'string') {
+    const parsed = parseAvailableTrucks(value);
+    return parsed.warn ? null : parsed.value;
+  }
+  if (Array.isArray(value)) {
+    if (value.length === 0) return { count: null, plates: [] };
+    const parsed = parseAvailableTrucks(value.join(','));
+    return parsed.warn ? null : parsed.value;
+  }
+  return value;
 }
 
 function sourceSkids(rawText: string) {
@@ -157,13 +185,93 @@ export function verifyAiUpdateResponse(
 ): VerificationResult {
   const parsed = aiResponseSchema.safeParse(output);
   if (!parsed.success) {
+    const invalidPaths = [
+      ...new Set(
+        parsed.error.issues.map((issue) =>
+          issue.path.length > 0 ? issue.path.map(String).join('.') : 'root',
+        ),
+      ),
+    ].slice(0, 5);
     return {
       success: false,
-      reason: 'AI response did not match the update schema',
+      reason: `AI response did not match the update schema (${invalidPaths.join(', ') || 'unknown fields'})`,
     };
   }
 
-  const { data } = parsed.data;
+  const modelData = parsed.data.data;
+  const sourceData = parseUpdate(rawText).data;
+  const modelIds = modelData.PRMS.map((reading) => reading.id);
+  const sourceIds = sourceData.PRMS.map((reading) => reading.id);
+  const sameIds = (left: number[], right: number[]) =>
+    left.length === right.length && left.every((id) => right.includes(id));
+
+  if (
+    modelIds.length !== sourceIds.length ||
+    new Set(modelIds).size !== modelIds.length
+  ) {
+    return {
+      success: false,
+      reason: 'AI response contained invalid PRMS IDs',
+    };
+  }
+
+  const zeroBasedIds = modelIds.map((_, index) => index);
+  const oneBasedIds = modelIds.map((_, index) => index + 1);
+  let prmsIdMap: Map<number, number>;
+  if (sameIds(modelIds, sourceIds)) {
+    prmsIdMap = new Map(sourceIds.map((id) => [id, id]));
+  } else if (sameIds(modelIds, zeroBasedIds)) {
+    prmsIdMap = new Map(zeroBasedIds.map((id, index) => [id, sourceIds[index]]));
+  } else if (sameIds(modelIds, oneBasedIds)) {
+    prmsIdMap = new Map(oneBasedIds.map((id, index) => [id, sourceIds[index]]));
+  } else {
+    return {
+      success: false,
+      reason: 'AI response contained invalid PRMS IDs',
+    };
+  }
+
+  const prms = [];
+  for (const reading of modelData.PRMS) {
+    const id = prmsIdMap.get(reading.id);
+    if (id === undefined) {
+      return {
+        success: false,
+        reason: 'AI response contained invalid PRMS IDs',
+      };
+    }
+    prms.push({ ...reading, id });
+  }
+  const sharedInUseSkids = skidValues(prms[0].skidinuse);
+  const standbySkids = skidValues(modelData.standbyskid);
+  const emptySkids = skidValues(modelData.emptyskid);
+  const availableTrucks = normalizeAvailableTrucks(
+    modelData.availabletrucks,
+  );
+  if (
+    sharedInUseSkids === null ||
+    standbySkids === null ||
+    emptySkids === null ||
+    availableTrucks === null ||
+    prms.some(
+      (reading) =>
+        JSON.stringify(skidValues(reading.skidinuse)) !==
+        JSON.stringify(sharedInUseSkids),
+    )
+  ) {
+    return { success: false, reason: 'AI response contained invalid skid IDs' };
+  }
+
+  const data: CustomerUpdateMessage = {
+    ...modelData,
+    PRMS: prms.map((reading) => ({
+      ...reading,
+      skidinuse: sharedInUseSkids,
+    })),
+    standbyskid: standbySkids,
+    emptyskid: emptySkids,
+    availabletrucks: availableTrucks,
+  };
   const numericValues = [
     ...data.PRMS.flatMap((reading) => [
       { key: 'pressure', value: reading.pressure, min: 0, max: 350 },
@@ -192,28 +300,16 @@ export function verifyAiUpdateResponse(
     };
   }
 
-  const sharedInUseSkids = skidValues(data.PRMS[0].skidinuse);
   if (data.PRMS.some((reading) => reading.pressure !== data.PRMS[0].pressure)) {
     return {
       success: false,
       reason: 'AI response contained inconsistent shared pressure',
     };
   }
-  if (
-    sharedInUseSkids === null ||
-    data.PRMS.some(
-      (reading) =>
-        JSON.stringify(skidValues(reading.skidinuse)) !==
-        JSON.stringify(sharedInUseSkids),
-    )
-  ) {
-    return { success: false, reason: 'AI response contained invalid skid IDs' };
-  }
-
   const extractedSkids = [
     ...sharedInUseSkids,
-    ...(skidValues(data.standbyskid) ?? []),
-    ...(skidValues(data.emptyskid) ?? []),
+    ...standbySkids,
+    ...emptySkids,
   ];
   const messageSkids = sourceSkids(rawText);
   if (extractedSkids.some((skid) => !messageSkids.has(skid))) {
@@ -240,85 +336,6 @@ export function verifyAiUpdateResponse(
   };
 }
 
-function raceWithSignal<T>(promise: Promise<T>, signal: AbortSignal) {
-  if (signal.aborted) return Promise.reject(signal.reason);
-
-  return new Promise<T>((resolve, reject) => {
-    const cleanup = () => signal.removeEventListener('abort', onAbort);
-    const onAbort = () => {
-      cleanup();
-      reject(signal.reason);
-    };
-
-    signal.addEventListener('abort', onAbort, { once: true });
-    promise.then(
-      (value) => {
-        cleanup();
-        resolve(value);
-      },
-      (error: unknown) => {
-        cleanup();
-        reject(error);
-      },
-    );
-  });
-}
-
-async function readBoundedResponse(response: Response) {
-  const reader = response.body?.getReader();
-  if (!reader) throw new Error('Empty provider response');
-
-  const decoder = new TextDecoder();
-  let bytesRead = 0;
-  let content = '';
-
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      bytesRead += value.byteLength;
-      if (bytesRead > MAX_RESPONSE_BYTES) {
-        await reader.cancel();
-        throw new Error('Provider response exceeded size limit');
-      }
-      content += decoder.decode(value, { stream: true });
-    }
-
-    return content + decoder.decode();
-  } finally {
-    reader.releaseLock();
-  }
-}
-
-function getChatContent(payload: unknown): string | null {
-  if (
-    typeof payload !== 'object' ||
-    payload === null ||
-    !('choices' in payload)
-  ) {
-    return null;
-  }
-
-  const choices = payload.choices;
-  if (
-    !Array.isArray(choices) ||
-    typeof choices[0] !== 'object' ||
-    choices[0] === null
-  ) {
-    return null;
-  }
-  const message = choices[0].message;
-  if (
-    typeof message !== 'object' ||
-    message === null ||
-    !('content' in message)
-  ) {
-    return null;
-  }
-
-  return typeof message.content === 'string' ? message.content : null;
-}
-
 function regexFallback(
   rawText: string,
   fallbackReason: string,
@@ -334,135 +351,58 @@ export async function parseUpdateWithAiPrimary(
   dependencies: AiUpdateParserDependencies,
   messageTimestamp?: string,
 ): Promise<AiUpdateParserResult> {
-  if (dependencies.providers.length === 0) {
-    return regexFallback(rawText, 'No active AI configurations');
-  }
-
-  const startedAt = Date.now();
-  const totalSignal = AbortSignal.timeout(TOTAL_TIMEOUT_MS);
-  const fetcher = dependencies.fetcher ?? fetch;
-  let sawVerifierRejection = false;
-  let sawTimeout = false;
-  let sawRateLimit = false;
-
-  for (const provider of dependencies.providers) {
-    const remaining = TOTAL_TIMEOUT_MS - (Date.now() - startedAt);
-    if (remaining <= 0 || totalSignal.aborted) {
-      sawTimeout = true;
-      break;
-    }
-
-    const attemptSignal = AbortSignal.timeout(
-      Math.min(ATTEMPT_TIMEOUT_MS, remaining),
-    );
-    const signal = AbortSignal.any([totalSignal, attemptSignal]);
-
-    try {
-      const endpoint = await raceWithSignal(
-        dependencies.validateEndpoint(provider.endpointUrl),
-        signal,
-      );
-      const response = await fetcher(endpoint, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${provider.apiKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          model: provider.model,
-          temperature: 0,
-          response_format: { type: 'json_object' },
-          messages: [
-            {
-              role: 'system',
-              content: [
-                'Extract a station update and return only JSON shaped as {"data":{"PRMS":[{"id":1,"pressure":null,"flowrate":null,"totalflow":null,"skidinuse":null}],"outletpressure":null,"standbyskid":null,"emptyskid":null,"availabletrucks":null,"reportedAt":null},"warnings":[]}.',
-                'Use the exact field names shown, numeric values or null (never numeric strings), and null for absent fields. Pressure and skid-in-use are shared across PRMS readings; map numbered flow-rate and total-flow values to their matching PRMS IDs.',
-                'Pressure must be 0–350, flowrate 0–5000, totalflow 0–1000000000, and outletpressure 0–60. Do not guess when a value is ambiguous, including copy-paste values like "1:0 100Scm/h"; leave it null and add a warning.',
-                'Collect skid IDs from lists, parentheses, and multiline text. Return one skid as a string and multiple skids as an array, preserving their IDs exactly.',
-                'Use reportedAt only for a date/time written in the message, formatted YYYY-MM-DDTHH:mm:ss; never infer it from the WhatsApp received timestamp. A header such as @11:58AM without a written date is not a reportedAt value.',
-              ].join(' '),
-            },
-            {
-              role: 'user',
-              content: JSON.stringify({
-                message: rawText,
-                whatsappReceivedAt: messageTimestamp ?? null,
-              }),
-            },
-          ],
+  const providerResult = await runAiProviderFailover<AiUpdateParserResult>(
+    dependencies,
+    [
+      {
+        role: 'system',
+        content: [
+          'Extract a station update and return only JSON shaped as {"data":{"PRMS":[{"id":1,"pressure":null,"flowrate":null,"totalflow":null,"skidinuse":[]}],"outletpressure":null,"standbyskid":[],"emptyskid":[],"availabletrucks":{"count":null,"plates":[]},"reportedAt":null},"warnings":[]}.',
+          'Use the exact field names shown. Use numeric values or null for scalar measurements, and [] for absent list fields. Pressure and skid-in-use are shared across PRMS readings; map numbered flow-rate and total-flow values to their matching PRMS IDs.',
+          'Pressure must be 0–350, flowrate 0–5000, totalflow 0–1000000000, and outletpressure 0–60. Do not guess when a value is ambiguous, including copy-paste values like "1:0 100Scm/h"; leave it null and add a warning.',
+          'Always return skid fields as arrays of IDs; use [] when absent. Collect skid IDs from lists, parentheses, and multiline text. For a value like "1(5210)", return ["5210"] and omit the count. Preserve IDs exactly.',
+          'Return availabletrucks as an object with a numeric count or null and a plates array; use {"count":null,"plates":[]} when absent.',
+          'Use reportedAt only for a date/time written in the message, formatted YYYY-MM-DDTHH:mm:ss; never infer it from the WhatsApp received timestamp. A header such as @11:58AM without a written date is not a reportedAt value.',
+        ].join(' '),
+      },
+      {
+        role: 'user',
+        content: JSON.stringify({
+          message: rawText,
+          whatsappReceivedAt: messageTimestamp ?? null,
         }),
-        redirect: 'error',
-        signal,
-      });
-
-      if (response.status === 429) {
-        sawRateLimit = true;
-        await raceWithSignal(
-          response.body?.cancel() ?? Promise.resolve(),
-          signal,
-        );
-        continue;
+      },
+    ],
+    (content, provider) => {
+      if (process.env.NODE_ENV === 'development') {
+        console.log('[AI update parser raw model output]');
+        console.log(content);
       }
-      if (!response.ok) {
-        await raceWithSignal(
-          response.body?.cancel() ?? Promise.resolve(),
-          signal,
-        );
-        continue;
-      }
-
-      const responseText = await raceWithSignal(
-        readBoundedResponse(response),
-        signal,
-      );
-      const providerResponse: unknown = JSON.parse(responseText);
-      const content = getChatContent(providerResponse);
-      if (!content) continue;
 
       let aiOutput: unknown;
       try {
         aiOutput = JSON.parse(content);
       } catch {
-        continue;
+        return { accepted: false };
       }
 
       const verification = verifyAiUpdateResponse(aiOutput, rawText);
-      if (!verification.success) {
-        sawVerifierRejection = true;
-        continue;
-      }
-
-      return {
-        result: verification.result,
-        provenance: {
-          stage: 'ai_verified',
-          provider: provider.provider,
-          model: provider.model,
-        },
-      };
-    } catch (error) {
-      if (totalSignal.aborted) {
-        sawTimeout = true;
-        break;
-      }
-      if (
-        error instanceof Error &&
-        (error.name === 'TimeoutError' || error.name === 'AbortError')
-      ) {
-        sawTimeout = true;
-      }
-    }
-  }
-
-  return regexFallback(
-    rawText,
-    sawVerifierRejection
-      ? 'AI responses failed verification'
-      : sawTimeout
-        ? 'AI provider request timed out'
-        : sawRateLimit
-          ? 'AI provider rate limit encountered'
-          : 'All AI providers failed',
+      return verification.success
+        ? {
+            accepted: true,
+            value: {
+              result: verification.result,
+              provenance: {
+                stage: 'ai_verified' as const,
+                provider: provider.provider,
+                model: provider.model,
+              },
+            },
+          }
+        : { accepted: false, reason: verification.reason };
+    },
   );
+
+  if (providerResult.success) return providerResult.value;
+  return regexFallback(rawText, providerResult.reason);
 }

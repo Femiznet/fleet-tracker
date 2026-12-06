@@ -4,6 +4,7 @@ import {
   parseUpdateWithAiPrimary,
   verifyAiUpdateResponse,
 } from './ai-update-parser';
+import { parseUpdate } from './update-parser';
 
 const rawText =
   'Pressure: 40 bar, Flow Rate: 500 scm/h, Total Flow: 12000, Skid in use: 2528, Standby Skid: 2505';
@@ -54,6 +55,114 @@ test('verifies exact update shape and leaves clean parses without warnings', () 
   if (!verification.success) return;
   assert.equal(verification.result.status, 'ok');
   assert.deepEqual(verification.result.warnings, []);
+  assert.deepEqual(verification.result.data.PRMS[0].skidinuse, ['2528']);
+  assert.deepEqual(verification.result.data.standbyskid, ['2505']);
+  assert.deepEqual(verification.result.data.emptyskid, []);
+  assert.deepEqual(verification.result.data.availabletrucks, {
+    count: null,
+    plates: [],
+  });
+});
+
+test('normalizes zero-based or numeric-string PRMS IDs to source IDs', () => {
+  const output = {
+    ...validOutput,
+    data: {
+      ...validOutput.data,
+      PRMS: [{ ...validOutput.data.PRMS[0], id: '0' }],
+    },
+  };
+  const verification = verifyAiUpdateResponse(output, rawText);
+
+  assert.equal(verification.success, true);
+  if (!verification.success) return;
+  assert.equal(verification.result.data.PRMS[0].id, 1);
+});
+
+test('normalizes skid count wrappers to exact IDs from the message', () => {
+  const output = {
+    ...validOutput,
+    data: {
+      ...validOutput.data,
+      standbyskid: '1(5210)',
+      emptyskid: 'Nil',
+    },
+  };
+  const message = rawText.replace('Standby Skid: 2505', 'Standby Skid: 1(5210)');
+  const verification = verifyAiUpdateResponse(output, message);
+
+  assert.equal(verification.success, true);
+  if (!verification.success) return;
+  assert.deepEqual(verification.result.data.standbyskid, ['5210']);
+  assert.deepEqual(verification.result.data.emptyskid, []);
+});
+
+test('regex parser keeps skid lists and available truck fields consistent', () => {
+  const parsed = parseUpdate(
+    `${rawText}, Empty Skid: Nil, Available Trucks: 2`,
+  );
+
+  assert.deepEqual(parsed.data.PRMS[0].skidinuse, ['2528']);
+  assert.deepEqual(parsed.data.standbyskid, ['2505']);
+  assert.deepEqual(parsed.data.emptyskid, []);
+  assert.deepEqual(parsed.data.availabletrucks, { count: 2, plates: [] });
+
+  const withPlates = parseUpdate(`${rawText}, Available Trucks: T123, T456`);
+  assert.deepEqual(withPlates.data.availabletrucks, {
+    count: null,
+    plates: ['T123', 'T456'],
+  });
+});
+
+test('accepts Gemini values that the regex parser misses in the supplied update', () => {
+  const message =
+    'Running Pressure:::::79.8bar\nBase Volume :::::23364033.00\nBASE  FLOW::::::1217.55\nONLINE SKID::::226(GASTECH)\nSTANDBY SKID::::1(2750)\nEMPTY SKID::::nil';
+  const exactAiOutput = JSON.parse(`{
+    "data": {
+      "PRMS": [
+        {
+          "id": 1,
+          "pressure": 79.8,
+          "flowrate": 1217.55,
+          "totalflow": 23364033.00,
+          "skidinuse": ["226"]
+        }
+      ],
+      "outletpressure": null,
+      "standbyskid": ["2750"],
+      "emptyskid": [],
+      "availabletrucks": {"count": null, "plates": []},
+      "reportedAt": null
+    },
+    "warnings": []
+  }`);
+
+  const verified = verifyAiUpdateResponse(exactAiOutput, message);
+  const regex = parseUpdate(message);
+
+  assert.equal(verified.success, true);
+  if (!verified.success) return;
+  assert.deepEqual(verified.result.data.PRMS[0], {
+    id: 1,
+    pressure: 79.8,
+    flowrate: 1217.55,
+    totalflow: 23364033,
+    skidinuse: ['226'],
+  });
+  assert.deepEqual(verified.result.data.standbyskid, ['2750']);
+  assert.equal(verified.result.status, 'ok');
+  assert.deepEqual(regex.data.PRMS[0], {
+    id: 1,
+    pressure: null,
+    flowrate: null,
+    totalflow: null,
+    skidinuse: ['226'],
+  });
+  assert.deepEqual(regex.warnings, [
+    'missing_pressure',
+    'missing_flowrate',
+    'missing_totalflow',
+  ]);
 });
 
 test('rejects skid IDs that are only a numeric substring', () => {
@@ -83,6 +192,15 @@ test('rejects values outside the existing parser bounds', () => {
   });
 });
 
+test('reports schema field paths without exposing rejected AI content', () => {
+  const verification = verifyAiUpdateResponse({}, rawText);
+
+  assert.deepEqual(verification, {
+    success: false,
+    reason: 'AI response did not match the update schema (data, warnings)',
+  });
+});
+
 test('rejects conflicting pressure values across shared PRMS readings', () => {
   const output = structuredClone(validOutput);
   output.data.PRMS.push({
@@ -91,7 +209,11 @@ test('rejects conflicting pressure values across shared PRMS readings', () => {
     pressure: 41,
   });
 
-  assert.deepEqual(verifyAiUpdateResponse(output, rawText), {
+  const dualPrmsText = `${rawText
+    .replace('Flow Rate:', 'Flow Rate 1:')
+    .replace('Total Flow:', 'Total Flow 1:')}, Flow Rate 2: 300, Total Flow 2: 13000`;
+
+  assert.deepEqual(verifyAiUpdateResponse(output, dualPrmsText), {
     success: false,
     reason: 'AI response contained inconsistent shared pressure',
   });
@@ -142,6 +264,24 @@ test('fails over after a verifier rejection and keeps provenance out of warnings
   assert.equal(result.provenance.provider, 'Second');
   assert.equal(result.result.status, 'ok');
   assert.deepEqual(result.result.warnings, []);
+});
+
+test('reports a safe verifier reason when every AI response is rejected', async () => {
+  const rejectedOutput = structuredClone(validOutput);
+  rejectedOutput.data.PRMS[0].skidinuse = '9999';
+
+  const result = await parseUpdateWithAiPrimary(rawText, {
+    providers: [provider('First')],
+    validateEndpoint: async (url) => new URL(url),
+    fetcher: async () => chatResponse(rejectedOutput),
+  });
+
+  assert.equal(result.provenance.stage, 'regex_fallback');
+  assert.equal(
+    result.provenance.fallbackReason,
+    'AI responses failed verification: AI response included a skid ID absent from the message',
+  );
+  assert.equal(JSON.stringify(result).includes('9999'), false);
 });
 
 test('uses the regex parser unchanged when there are no active providers', async () => {

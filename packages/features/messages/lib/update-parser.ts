@@ -1,7 +1,14 @@
 import { z } from 'zod';
-import type { CustomerUpdateMessage, Skids } from '@fleet/database/schema';
+import type {
+  AvailableTrucks,
+  CustomerUpdateMessage,
+} from '@fleet/database/schema';
 
-export type { CustomerUpdateMessage, Skids } from '@fleet/database/schema';
+export type {
+  AvailableTrucks,
+  CustomerUpdateMessage,
+  Skids,
+} from '@fleet/database/schema';
 
 /**
  * update-parser.ts - pure function, no DB, no framework.
@@ -9,7 +16,7 @@ export type { CustomerUpdateMessage, Skids } from '@fleet/database/schema';
  * parseUpdate(text)  -> { status, data, warnings }   (call it only when isUpdate is true)
  */
 
-const skids = z.union([z.string(), z.array(z.string())]).nullable();
+const skids = z.array(z.string());
 
 export const CustomerUpdateMessageSchema = z.object({
   PRMS: z.array(
@@ -24,7 +31,12 @@ export const CustomerUpdateMessageSchema = z.object({
   outletpressure: z.number().nullable(),
   standbyskid: skids,
   emptyskid: skids,
-  availabletrucks: z.union([z.number().int(), z.array(z.string())]).nullable(),
+  availabletrucks: z
+    .object({
+      count: z.number().int().nullable(),
+      plates: z.array(z.string()),
+    })
+    .strict(),
   reportedAt: z
     .string()
     .nullish()
@@ -112,18 +124,21 @@ function skidIds(v: string | undefined): string[] {
   return found.map((s) => s.replace(/\s+/g, '').toUpperCase());
 }
 
-const oneOrMany = (ids: string[]): Skids =>
-  ids.length === 0 ? null : ids.length === 1 ? ids[0] : ids;
-
-function parseTrucks(v: string | undefined): {
-  value: number | string[] | null;
+export function parseAvailableTrucks(v: string | undefined): {
+  value: AvailableTrucks;
   warn?: string;
 } {
-  if (v === undefined || isNull(v)) return { value: null };
+  if (v === undefined || isNull(v)) {
+    return { value: { count: null, plates: [] } };
+  }
   const inner = v.replace(/[()]/g, ' ').trim();
   const first = inner.split(/\s+/)[0]?.toLowerCase() ?? '';
-  if (NULL_WORDS.has(first)) return { value: null }; // "Nil <extra text>"
-  if (/^\d{1,2}$/.test(inner)) return { value: parseInt(inner, 10) }; // a count
+  if (NULL_WORDS.has(first)) {
+    return { value: { count: null, plates: [] } };
+  }
+  if (/^\d{1,2}$/.test(inner)) {
+    return { value: { count: parseInt(inner, 10), plates: [] } };
+  }
   const plates = inner
     .split(/[,&/\n]|\band\b/i)
     .map((p) => p.replace(/\s+/g, '').toUpperCase())
@@ -132,8 +147,8 @@ function parseTrucks(v: string | undefined): {
     plates.length > 0 &&
     plates.every((p) => /^[A-Z0-9-]{3,12}$/.test(p) && /\d/.test(p));
   return looksLikePlates
-    ? { value: plates }
-    : { value: null, warn: 'trucks_unparsed' };
+    ? { value: { count: null, plates } }
+    : { value: { count: null, plates: [] }, warn: 'trucks_unparsed' };
 }
 
 function reportedAt(text: string): string | null {
@@ -221,15 +236,15 @@ export function parseUpdate(
       pressure: toNumber(f.pressure),
       flowrate: toNumber(f[`flowrate${sfx}`]),
       totalflow: toNumber(f[`totalflow${sfx}`]),
-      skidinuse: oneOrMany(inUse),
+      skidinuse: inUse,
     };
   });
-  const trucks = parseTrucks(f.availabletrucks);
+  const trucks = parseAvailableTrucks(f.availabletrucks);
   const draft = {
     PRMS: prmsList,
     outletpressure: toNumber(f.outletpressure),
-    standbyskid: oneOrMany(skidIds(f.standbyskid)),
-    emptyskid: oneOrMany(skidIds(f.emptyskid)),
+    standbyskid: skidIds(f.standbyskid),
+    emptyskid: skidIds(f.emptyskid),
     availabletrucks: trucks.value,
     reportedAt: reportedAt(text),
   };

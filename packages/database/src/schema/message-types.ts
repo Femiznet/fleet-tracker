@@ -22,7 +22,12 @@ export interface DispatchMessageEditDecision {
   reason: string | null;
 }
 
-export type Skids = string | string[] | null;
+export type Skids = string[];
+
+export interface AvailableTrucks {
+  count: number | null;
+  plates: string[];
+}
 
 export interface CustomerUpdateMessage {
   PRMS: {
@@ -35,7 +40,7 @@ export interface CustomerUpdateMessage {
   outletpressure: number | null;
   standbyskid: Skids;
   emptyskid: Skids;
-  availabletrucks: number | string[] | null;
+  availabletrucks: AvailableTrucks;
   reportedAt: string | null;
 }
 

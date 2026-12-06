@@ -17,6 +17,16 @@ export type {
   AiUpdateParserResult,
   AiUpdateProviderConfiguration,
 } from './lib/ai-update-parser';
+export {
+  parseDispatchDetailsWithAiPrimary,
+  verifyAiDispatchResponse,
+} from './lib/ai-dispatch-parser';
+export type {
+  AiDispatchParserDependencies,
+  AiDispatchParserProvenance,
+  AiDispatchParserResult,
+  AiDispatchProviderConfiguration,
+} from './lib/ai-dispatch-parser';
 export type {
   ApproveDispatchMessageInput,
   ResolveDispatchMessageEditInput,

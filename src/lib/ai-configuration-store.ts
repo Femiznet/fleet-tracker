@@ -1,7 +1,10 @@
 import { asc, eq, max, sql } from 'drizzle-orm';
 import { db, type DbTransaction } from '@fleet/database';
 import { aiConfigurations } from '@fleet/database/schema';
-import type { AiUpdateProviderConfiguration } from '@/generated/messages-feature';
+import type {
+  AiDispatchProviderConfiguration,
+  AiUpdateProviderConfiguration,
+} from '@/generated/messages-feature';
 import { decryptAiApiKey, encryptAiApiKey } from './ai-configuration-crypto';
 
 export type AiConfigurationDto = {
@@ -67,9 +70,7 @@ export async function listAiConfigurationDtos(): Promise<AiConfigurationDto[]> {
   return rows.map(toDto);
 }
 
-export async function listActiveAiUpdateProviderConfigurations(): Promise<
-  AiUpdateProviderConfiguration[]
-> {
+async function listActiveAiProviderConfigurations() {
   const rows = await db
     .select({
       provider: aiConfigurations.provider,
@@ -85,6 +86,18 @@ export async function listActiveAiUpdateProviderConfigurations(): Promise<
     ...configuration,
     apiKey: decryptAiApiKey(encryptedApiKey),
   }));
+}
+
+export async function listActiveAiUpdateProviderConfigurations(): Promise<
+  AiUpdateProviderConfiguration[]
+> {
+  return listActiveAiProviderConfigurations();
+}
+
+export async function listActiveAiDispatchProviderConfigurations(): Promise<
+  AiDispatchProviderConfiguration[]
+> {
+  return listActiveAiProviderConfigurations();
 }
 
 export async function upsertAiConfigurationRecord(

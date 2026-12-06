@@ -60,6 +60,13 @@ export interface AiUpdateProviderConfiguration {
   apiKey: string;
 }
 
+export interface AiDispatchProviderConfiguration {
+  provider: string;
+  model: string;
+  endpointUrl: string;
+  apiKey: string;
+}
+
 export interface AiUpdateParserDependencies {
   providers: readonly AiUpdateProviderConfiguration[];
   validateEndpoint: (endpointUrl: string) => Promise<URL>;
@@ -86,13 +93,13 @@ const featureAvailable = isFeatureAvailable('messages');
 
 const featureExports = featureAvailable
   ? `import { findCustomerByGeofenceName } from './customers-feature';
+import { processDispatchMessagesWithAi } from '../lib/process-dispatch-messages';
 import {
   approveDispatchMessage as approveInstalledDispatchMessage,
   handleIncomingMessage as handleInstalledMessages,
   listDispatchMessagesForReview as listInstalledDispatchMessagesForReview,
   matchDispatchAssetNumber as matchInstalledDispatchAssetNumber,
   parseUpdateWithAiPrimary as parseInstalledUpdateWithAiPrimary,
-  processPendingMessages as processInstalledMessages,
   rejectDispatchMessage as rejectInstalledDispatchMessage,
   resolveDispatchMessageEdit as resolveInstalledDispatchMessageEdit,
 } from '../../packages/features/messages/index';
@@ -106,7 +113,7 @@ export async function handleIncomingMessage(
 }
 
 export function processPendingMessages() {
-  return processInstalledMessages();
+  return processDispatchMessagesWithAi();
 }
 
 export function listDispatchMessagesForReview(

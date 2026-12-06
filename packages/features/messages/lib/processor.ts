@@ -14,6 +14,8 @@ import {
 import type { GreenApiParsedMessage } from './webhook-validator';
 import {
   classifyIncomingMessageType,
+  type DispatchParseOptions,
+  type DispatchParseResult,
   parseDispatchDetails,
 } from './dispatch-parser';
 import {
@@ -25,6 +27,7 @@ import {
   AUTOMATIC_DISPATCH_REVIEWER_ID,
   getAutomaticDispatchCandidate,
 } from './automatic-dispatch';
+import { getDispatchCoreWarnings } from './dispatch-readiness';
 import { approveDispatchMessage } from './review-repository';
 import { parseGreenApiMessage } from './webhook-validator';
 import {
@@ -33,38 +36,71 @@ import {
   editMessage,
   type MessageWriteResult,
 } from './message-repository';
+import type { AiDispatchParserResult } from './ai-dispatch-parser';
 
 type ProcessingOutcome = 'ok' | 'needs_review' | 'failed' | 'ignored';
-interface AutomaticDispatchCandidate {
+const DISPATCH_PARSE_CONCURRENCY = 5;
+
+interface DispatchCandidate {
   messageId: string;
   customerId: string;
   row: NewProcessedMessage;
   details: ProcessedDispatchDetails;
+  autoDispatch: boolean;
   truckId: string | null;
   skidIdOut: string | null;
 }
+
+async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  operation: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+  const workerCount = Math.min(concurrency, items.length);
+
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (nextIndex < items.length) {
+        const index = nextIndex++;
+        results[index] = await operation(items[index]);
+      }
+    }),
+  );
+
+  return results;
+}
+
+export type DispatchMessageParser = (
+  text: string,
+  options: DispatchParseOptions,
+) =>
+  | DispatchParseResult
+  | AiDispatchParserResult
+  | Promise<DispatchParseResult | AiDispatchParserResult>;
 
 export type CustomerGeofenceLookup = (
   geofenceName: string,
 ) => Promise<{ id: string } | null>;
 
-function rowFromMessage(
+async function rowFromMessage(
   message: Message,
-  parse: typeof parseDispatchDetails,
+  parse: DispatchMessageParser,
   customerCandidates: CustomerGeofenceCandidate[],
-): NewProcessedMessage | null {
+): Promise<NewProcessedMessage | null> {
   try {
-    const result = parse(message.text, { receivedAt: message.createdAt });
+    const parsed = await parse(message.text, { receivedAt: message.createdAt });
+    const hasProvenance = 'provenance' in parsed;
+    const result = hasProvenance ? parsed.result : parsed;
     const customerMatch = result.data.customerName
       ? matchCustomerGeofence(result.data.customerName, customerCandidates)
       : { status: 'not_found' as const };
-    const warnings = [...result.warnings];
-
-    if (customerMatch.status === 'not_found' && result.data.customerName) {
-      warnings.push('customer_geofence_not_found');
-    } else if (customerMatch.status === 'ambiguous') {
-      warnings.push('ambiguous_customer_geofence');
-    }
+    const warnings = getDispatchCoreWarnings(
+      result.data,
+      customerMatch,
+      result.warnings,
+    );
 
     const customerResolution =
       customerMatch.status === 'matched'
@@ -76,12 +112,21 @@ function rowFromMessage(
             geofenceName: customerMatch.candidate.geofenceName,
           }
         : customerMatch;
-    const needsReview = result.status === 'needs_review' || warnings.length > 0;
+    if (hasProvenance) {
+      const { provenance } = parsed;
+      warnings.push(
+        provenance.stage === 'ai_verified'
+          ? `parser_ai_verified:${provenance.provider}/${provenance.model}`
+          : `parser_regex_fallback:${provenance.fallbackReason}`,
+      );
+    }
 
     return {
       messageId: message.id,
       customerId: message.customerId,
-      status: needsReview ? 'needs_review' : 'ok',
+      status: warnings.some((warning) => !warning.startsWith('parser_'))
+        ? 'needs_review'
+        : 'ok',
       warnings,
       data: { ...result.data, customerResolution },
     };
@@ -126,9 +171,7 @@ function normalizedAssetNumber(value: string) {
   return value.trim().toUpperCase();
 }
 
-async function resolveAutomaticDispatchAssets(
-  candidates: AutomaticDispatchCandidate[],
-) {
+async function resolveDispatchAssets(candidates: DispatchCandidate[]) {
   if (candidates.length === 0) return;
 
   const truckNumbers = [
@@ -207,6 +250,11 @@ async function resolveAutomaticDispatchAssets(
     if (warnings.length > 0) {
       candidate.row.status = 'needs_review';
       candidate.row.warnings = [...(candidate.row.warnings ?? []), ...warnings];
+    } else if (!candidate.autoDispatch) {
+      candidate.row.warnings = [
+        ...(candidate.row.warnings ?? []),
+        'ready_for_manual_dispatch',
+      ];
     }
   }
 }
@@ -287,7 +335,10 @@ export async function handleIncomingMessage(
   return { status: 'processed' as const };
 }
 
-export async function processPendingMessages(limit = 500) {
+export async function processPendingMessages(
+  limit = 500,
+  parse: DispatchMessageParser = parseDispatchDetails,
+) {
   const pending = await db
     .select()
     .from(messages)
@@ -307,7 +358,7 @@ export async function processPendingMessages(limit = 500) {
   };
   const rows: NewProcessedMessage[] = [];
   const skippedIds: string[] = [];
-  const automaticDispatches: AutomaticDispatchCandidate[] = [];
+  const dispatchCandidates: DispatchCandidate[] = [];
   const hasPendingDispatches = pending.some(
     (message) => message.type === 'dispatch',
   );
@@ -341,30 +392,44 @@ export async function processPendingMessages(limit = 500) {
         )
     : [];
 
-  for (const message of pending) {
-    const parse = message.type === 'dispatch' ? parseDispatchDetails : null;
+  const dispatchMessages = pending.filter((message) => {
+    if (message.type === 'dispatch') return true;
+    skippedIds.push(message.id);
+    return false;
+  });
+  const parsedRows = await mapWithConcurrency(
+    dispatchMessages,
+    DISPATCH_PARSE_CONCURRENCY,
+    (message) => rowFromMessage(message, parse, customerCandidates),
+  );
 
-    if (!parse) {
-      skippedIds.push(message.id);
-      continue;
-    }
-
-    const row = rowFromMessage(message, parse, customerCandidates);
+  for (const [index, message] of dispatchMessages.entries()) {
+    const row = parsedRows[index];
     if (row) {
       rows.push(row);
       const details = row.data && 'truckNumber' in row.data ? row.data : null;
-      const automaticCustomer = getAutomaticDispatchCandidate(
-        row.status,
-        details?.customerResolution,
-        customerCandidates,
-      );
+      const matchedCustomerId =
+        details?.customerResolution?.status === 'matched'
+          ? details.customerResolution.customerId
+          : null;
+      const matchedCustomer = matchedCustomerId
+        ? customerCandidates.find(
+            (candidate) => candidate.customerId === matchedCustomerId,
+          )
+        : undefined;
 
-      if (details && automaticCustomer) {
-        automaticDispatches.push({
+      if (details && row.status === 'ok' && matchedCustomer) {
+        const automaticCustomer = getAutomaticDispatchCandidate(
+          row.status,
+          details.customerResolution,
+          customerCandidates,
+        );
+        dispatchCandidates.push({
           messageId: message.id,
-          customerId: automaticCustomer.customerId,
+          customerId: matchedCustomer.customerId,
           row,
           details,
+          autoDispatch: automaticCustomer !== undefined,
           truckId: null,
           skidIdOut: null,
         });
@@ -374,14 +439,15 @@ export async function processPendingMessages(limit = 500) {
     }
   }
 
-  await resolveAutomaticDispatchAssets(automaticDispatches);
+  await resolveDispatchAssets(dispatchCandidates);
 
   for (let i = 0; i < rows.length; i += 1000) {
     await saveProcessedMessages(rows.slice(i, i + 1000));
   }
 
-  for (const candidate of automaticDispatches) {
+  for (const candidate of dispatchCandidates) {
     if (
+      !candidate.autoDispatch ||
       candidate.row.status !== 'ok' ||
       !candidate.truckId ||
       !candidate.skidIdOut
