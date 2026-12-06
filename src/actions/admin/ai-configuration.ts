@@ -240,7 +240,7 @@ export async function testAiConfiguration(
           max_tokens: 5,
           temperature: 0,
         }),
-        redirect: 'error',
+        redirect: 'manual',
         signal: AbortSignal.timeout(10_000),
       });
     } catch (error) {
