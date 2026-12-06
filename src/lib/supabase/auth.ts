@@ -2,7 +2,7 @@ import { cache } from 'react';
 import { createSupabaseServerClient } from './server';
 import {
   getLocalTestUser,
-  isCloudflareTestAuthEnabled,
+  isLocalTestAuthEnabled,
   type LocalTestUser,
 } from './local-test-auth';
 import type { User } from '@supabase/supabase-js';
@@ -13,7 +13,7 @@ export const getCurrentUser = cache(
   async (): Promise<AuthenticatedUser | LocalTestUser | null> => {
     const localUser = await getLocalTestUser();
     if (localUser) return localUser;
-    if (isCloudflareTestAuthEnabled()) return null;
+    if (isLocalTestAuthEnabled()) return null;
 
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase.auth.getUser();

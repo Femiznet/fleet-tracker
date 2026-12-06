@@ -20,13 +20,17 @@ type LocalTestAuthConfig = {
   email: string;
   password: string;
   secret: string;
-  allowedHosts: string[];
   environment: 'dev' | null;
 };
 
-export function isCloudflareTestAuthEnabled(): boolean {
+export function isLocalTestAuthEnabled(): boolean {
   return (
-    process.env.LOCAL_TEST_AUTH_ENABLED === 'true' &&
+    process.env.LOCAL_TEST_AUTH_ENABLED === 'true'
+  );
+}
+
+export function isIndevelopmentMode(): boolean {
+  return (
     process.env.MODE === 'dev'
   );
 }
@@ -43,15 +47,6 @@ function getLocalTestAuthConfig(): LocalTestAuthConfig | null {
   const email = process.env.LOCAL_TEST_AUTH_EMAIL?.trim().toLowerCase();
   const password = process.env.LOCAL_TEST_AUTH_PASSWORD;
   const secret = process.env.LOCAL_TEST_AUTH_SECRET;
-  const configuredAllowedHost =
-    process.env.LOCAL_TEST_AUTH_ALLOWED_HOST?.trim().toLowerCase() || null;
-  const vercelDeploymentHost =
-    environment === 'dev'
-      ? process.env.VERCEL_URL?.trim().toLowerCase() || null
-      : null;
-  const allowedHosts = [configuredAllowedHost, vercelDeploymentHost].filter(
-    (value): value is string => value !== null,
-  );
 
   if (!email || !password || !secret) {
     throw new Error(
@@ -64,90 +59,8 @@ function getLocalTestAuthConfig(): LocalTestAuthConfig | null {
   if (secret.length < 32) {
     throw new Error('LOCAL_TEST_AUTH_SECRET must be at least 32 characters');
   }
-  for (const allowedHost of allowedHosts) {
-    if (
-      normalizeHost(allowedHost) !== allowedHost ||
-      isLoopbackHostname(allowedHost)
-    ) {
-      throw new Error(
-        'Test auth allowed hosts must be hostnames without a scheme or port',
-      );
-    }
-  }
-  if (environment === 'dev' && allowedHosts.length === 0) {
-    throw new Error(
-      'Vercel Preview test authentication requires VERCEL_URL or LOCAL_TEST_AUTH_ALLOWED_HOST',
-    );
-  }
-  if (environment === 'dev' && !configuredAllowedHost) {
-    throw new Error(
-      'Cloudflare test authentication requires LOCAL_TEST_AUTH_ALLOWED_HOST',
-    );
-  }
 
-  return { email, password, secret, allowedHosts, environment };
-}
-
-function normalizeHost(host: string | null): string | null {
-  const value = host?.trim().toLowerCase();
-  if (!value) return null;
-
-  try {
-    const url = new URL(`http://${value}`);
-    if (
-      url.username ||
-      url.password ||
-      url.pathname !== '/' ||
-      url.search ||
-      url.hash
-    ) {
-      return null;
-    }
-    return url.hostname.toLowerCase().replace(/\.$/, '');
-  } catch {
-    return null;
-  }
-}
-
-function isLoopbackHostname(host: string | null): boolean {
-  return host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
-}
-
-export function isLocalTestAuthRequest(
-  host: string | null,
-  forwardedHost: string | null,
-): boolean {
-  const config = getLocalTestAuthConfig();
-  if (!config) return false;
-
-  const suppliedHosts = [
-    host,
-    ...(forwardedHost
-      ?.split(',')
-      .map((value) => value.trim())
-      .filter(Boolean) ?? []),
-  ];
-  const validHostnames = suppliedHosts
-    .map(normalizeHost)
-    .filter((value): value is string => value !== null);
-  if (
-    !validHostnames.length ||
-    validHostnames.length !== suppliedHosts.length
-  ) {
-    return false;
-  }
-  if (validHostnames.every(isLoopbackHostname)) {
-    return config.environment === 'dev';
-  }
-
-  return Boolean(
-    config.allowedHosts.length > 0 &&
-    validHostnames.some((value) => config.allowedHosts.includes(value)) &&
-    validHostnames.every(
-      (value) =>
-        config.allowedHosts.includes(value) || isLoopbackHostname(value),
-    ),
-  );
+  return { email, password, secret, environment };
 }
 
 function signPayload(payload: string, secret: string): string {
@@ -163,13 +76,13 @@ function safeEqual(left: string, right: string): boolean {
   );
 }
 
+
+
 export async function verifyLocalTestSession(
   token: string | undefined,
-  host: string | null,
-  forwardedHost: string | null,
 ): Promise<LocalTestUser | null> {
   await connection();
-  if (!isLocalTestAuthRequest(host, forwardedHost) || !token) return null;
+  if (!token) return null;
 
   const config = getLocalTestAuthConfig();
   if (!config) return null;
@@ -201,12 +114,9 @@ export async function verifyLocalTestSession(
 }
 
 export async function getLocalTestUser(): Promise<LocalTestUser | null> {
-  const requestHeaders = await headers();
   const cookieStore = await cookies();
   return await verifyLocalTestSession(
     cookieStore.get(COOKIE_NAME)?.value,
-    requestHeaders.get('host'),
-    requestHeaders.get('x-forwarded-host'),
   );
 }
 
@@ -215,14 +125,6 @@ export async function signInWithLocalTestAccount(
   password: string,
 ): Promise<'disabled' | 'invalid' | 'signed-in'> {
   const requestHeaders = await headers();
-  if (
-    !isLocalTestAuthRequest(
-      requestHeaders.get('host'),
-      requestHeaders.get('x-forwarded-host'),
-    )
-  ) {
-    return 'disabled';
-  }
 
   const config = getLocalTestAuthConfig();
   if (!config) return 'disabled';
@@ -259,15 +161,6 @@ export async function signInWithLocalTestAccount(
 }
 
 export async function signOutLocalTestAccount(): Promise<boolean> {
-  const requestHeaders = await headers();
-  if (
-    !isLocalTestAuthRequest(
-      requestHeaders.get('host'),
-      requestHeaders.get('x-forwarded-host'),
-    )
-  ) {
-    return false;
-  }
 
   const cookieStore = await cookies();
   cookieStore.set(COOKIE_NAME, '', {

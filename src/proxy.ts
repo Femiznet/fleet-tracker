@@ -2,8 +2,8 @@ import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { getSupabaseConfig } from '@/lib/supabase/config';
 import {
-  isCloudflareTestAuthEnabled,
-  isLocalTestAuthRequest,
+  isLocalTestAuthEnabled,
+  isIndevelopmentMode,
   verifyLocalTestSession,
 } from '@/lib/supabase/local-test-auth';
 
@@ -18,12 +18,7 @@ function isPublicPath(pathname: string): boolean {
 
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
-  const host = request.headers.get('host');
-  const forwardedHost = request.headers.get('x-forwarded-host');
-  if (isCloudflareTestAuthEnabled()) {
-    if (!isLocalTestAuthRequest(host, forwardedHost)) {
-      return new Response(null, { status: 404 });
-    }
+  if (isLocalTestAuthEnabled()) {
 
     if (
       pathname.startsWith('/auth/') ||
@@ -36,11 +31,9 @@ export async function proxy(request: NextRequest) {
 
   if (isPublicPath(pathname)) return NextResponse.next();
 
-  if (isLocalTestAuthRequest(host, forwardedHost)) {
+  if (isIndevelopmentMode()) {
     const localUser = await verifyLocalTestSession(
       request.cookies.get('fleet_local_test_session')?.value,
-      host,
-      forwardedHost,
     );
     if (localUser) return NextResponse.next({ request });
 

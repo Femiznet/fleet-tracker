@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { requireAuthenticatedUser } from '@/lib/supabase/auth';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import {
-  isCloudflareTestAuthEnabled,
+  isLocalTestAuthEnabled,
   signInWithLocalTestAccount,
   signOutLocalTestAccount,
 } from '@/lib/supabase/local-test-auth';
@@ -29,7 +29,7 @@ export async function signInAction(
   if (localSignIn === 'invalid') {
     return { error: 'Unable to sign in with those credentials.' };
   }
-  if (isCloudflareTestAuthEnabled()) {
+  if (isLocalTestAuthEnabled()) {
     return { error: 'Test sign-in is unavailable for this hostname.' };
   }
 
@@ -44,7 +44,7 @@ export async function signInAction(
 
 export async function signOutAction(): Promise<void> {
   if (await signOutLocalTestAccount()) redirect('/login');
-  if (isCloudflareTestAuthEnabled()) redirect('/login');
+  if (isLocalTestAuthEnabled()) redirect('/login');
 
   const supabase = await createSupabaseServerClient({ writableCookies: true });
   const { error } = await supabase.auth.signOut();
@@ -59,7 +59,7 @@ export async function setPasswordAction(
   _previousState: SignInState,
   formData: FormData,
 ): Promise<SignInState> {
-  if (isCloudflareTestAuthEnabled()) {
+  if (isLocalTestAuthEnabled()) {
     return { error: 'Password changes are unavailable for the test account.' };
   }
 

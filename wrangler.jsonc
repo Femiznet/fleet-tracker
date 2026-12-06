@@ -26,5 +26,12 @@
 	],
 	"observability": {
 		"enabled": true
+	},
+	"previews": {
+		"vars": {
+			"HCL_BASE_URL": "https://hcltrack.net",
+			"LOCAL_TEST_AUTH_ENABLED": "true",
+			"LOCAL_TEST_AUTH_ENVIRONMENT": "dev"
+		}
 	}
 }
