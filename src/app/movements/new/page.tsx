@@ -6,11 +6,8 @@ import { Button } from '@base-ui/react/button';
 import { ArrowLeft } from 'lucide-react';
 import { MovementTypeSelect } from '@fleet/movements/components';
 import { MovementForm } from '@fleet/movements/components';
-import { listReturnOriginGeofencesAction } from '@/actions/movements';
-import { listDispatchTrucksAction } from '@/actions/trucks';
-import { listDispatchSkidsAction } from '@/actions/skids';
-import { listCustomersByGeofenceTypeAction } from '@/actions/customers';
 import type { MovementType } from '@fleet/movements/components';
+import { z } from 'zod';
 import {
   useMovementFormDraftHydration,
   useMovementFormDraftStore,
@@ -26,6 +23,51 @@ const MOVEMENT_TYPES = [
   { value: 'pickup', label: 'Return to plant' },
 ] satisfies readonly { value: NewMovementType; label: string }[];
 const FLEET_DATA_REFRESH_INTERVAL_MS = 30_000;
+
+const movementOptionsDataSchema = z.object({
+  trucks: z.array(
+    z.object({
+      id: z.string(),
+      truckNum: z.string(),
+      currentLoc: z.string(),
+      isAtPlant: z.boolean(),
+      geofenceType: z.enum(['plant', 'customer', 'service', 'other']).nullable(),
+    }),
+  ),
+  customers: z.array(z.object({ id: z.string(), name: z.string() })),
+  skids: z.array(z.object({ id: z.string(), skidNum: z.string() })),
+  returnOriginGeofences: z.array(
+    z.object({ id: z.string(), name: z.string() }),
+  ),
+  returnOriginGeofencesError: z.string().nullable(),
+});
+const movementOptionsResultSchema = z.discriminatedUnion('success', [
+  z.object({ success: z.literal(true), data: movementOptionsDataSchema }),
+  z.object({
+    success: z.literal(false),
+    error: z.object({
+      error: z.string(),
+      status: z.number(),
+      code: z.string().optional(),
+    }),
+  }),
+]);
+
+async function fetchMovementOptions(
+  type: 'dispatch' | 'pickup',
+): Promise<z.infer<typeof movementOptionsResultSchema>> {
+  const response = await fetch(`/api/movements/new-options?type=${type}`, {
+    cache: 'no-store',
+  });
+  const payload: unknown = await response.json();
+  const result = movementOptionsResultSchema.safeParse(payload);
+
+  if (!result.success || (!response.ok && result.data.success)) {
+    throw new Error('Received an invalid movement options response.');
+  }
+
+  return result.data;
+}
 
 export default function NewMovementPage() {
   return (
@@ -120,43 +162,7 @@ function NewMovementPageContent() {
       setLoadError(null);
       setReturnOriginGeofencesError(null);
 
-      if (type.value === 'pickup') {
-        const [result, geofencesResult] = await Promise.all([
-          listDispatchTrucksAction(),
-          listReturnOriginGeofencesAction(),
-        ]);
-        if (!mounted) return;
-        if (!result.success) {
-          setTrucks([]);
-          setCustomers([]);
-          setSkids([]);
-          setLoadError(result.error.error);
-          setLoading(false);
-          return;
-        }
-
-        if (geofencesResult.success) {
-          setReturnOriginGeofences(geofencesResult.data);
-        } else {
-          setReturnOriginGeofences([]);
-          setReturnOriginGeofencesError(geofencesResult.error.error);
-        }
-        setTrucks(
-          result.data.map((truck) => ({
-            id: truck.id,
-            truckNum: truck.truckNum,
-            currentLoc: truck.currentLoc,
-            isAtPlant: truck.isAtPlant,
-            geofenceType: truck.geofenceType,
-          })),
-        );
-        setCustomers([]);
-        setSkids([]);
-        setLoading(false);
-        return;
-      }
-
-      if (type.value !== 'dispatch') {
+      if (type.value !== 'pickup' && type.value !== 'dispatch') {
         setTrucks([]);
         setCustomers([]);
         setSkids([]);
@@ -165,43 +171,23 @@ function NewMovementPageContent() {
         return;
       }
 
-      const [t, c, s] = await Promise.all([
-        listDispatchTrucksAction(),
-        listCustomersByGeofenceTypeAction('customer'),
-        listDispatchSkidsAction(),
-      ]);
+      const result = await fetchMovementOptions(type.value);
       if (!mounted) return;
-      if (!t.success || !c.success || !s.success) {
+      if (!result.success) {
         setTrucks([]);
         setCustomers([]);
         setSkids([]);
-        if (!t.success) setLoadError(t.error.error);
-        else if (!c.success) setLoadError(c.error.error);
-        else if (!s.success) setLoadError(s.error.error);
+        setLoadError(result.error.error);
         setLoading(false);
         return;
       }
-      setTrucks(
-        t.data.map((truck) => ({
-          id: truck.id,
-          truckNum: truck.truckNum,
-          currentLoc: truck.currentLoc,
-          isAtPlant: truck.isAtPlant,
-          geofenceType: truck.geofenceType,
-        })),
-      );
-      setCustomers(
-        c.data.map((customer) => ({
-          id: customer.id,
-          name: customer.name,
-        })),
-      );
-      setSkids(
-        s.data.map((skid) => ({
-          id: skid.id,
-          skidNum: skid.skidNum,
-        })),
-      );
+      setTrucks(result.data.trucks);
+      setCustomers(result.data.customers);
+      setSkids(result.data.skids);
+      if (type.value === 'pickup') {
+        setReturnOriginGeofences(result.data.returnOriginGeofences);
+        setReturnOriginGeofencesError(result.data.returnOriginGeofencesError);
+      }
       setLoading(false);
     }
     void load().catch((caught: unknown) => {
