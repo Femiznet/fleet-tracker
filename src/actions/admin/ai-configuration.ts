@@ -13,6 +13,7 @@ import { db } from '@fleet/database';
 import { aiConfigurations } from '@fleet/database/schema';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
+import { logActionFailure } from '@/lib/action-error-logging';
 import { decryptAiApiKey } from '@/lib/ai-configuration-crypto';
 import {
   deleteAiConfigurationRecord,
@@ -246,6 +247,7 @@ export async function testAiConfiguration(
       const timedOut =
         error instanceof Error &&
         (error.name === 'TimeoutError' || error.name === 'AbortError');
+      logActionFailure('AI configuration endpoint connection test', error);
       return failedAction(
         timedOut
           ? 'Connection test timed out'
