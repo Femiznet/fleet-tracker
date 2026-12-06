@@ -5,9 +5,13 @@ import type { ReactNode } from 'react';
 import { Autocomplete } from '@base-ui/react/autocomplete';
 import { Check, ChevronDown, ListFilter, Search } from 'lucide-react';
 import { ClearFieldButton } from '@/components/ClearFieldButton';
-import { listMovementHistoryAction } from '@/actions/movements';
+import type { ActionResult } from '@/actions/action-result';
 import { listTrucksAction } from '@/actions/trucks';
-import type { MovementListItem } from '@/generated/movements-feature';
+import type {
+  MovementListItem,
+  MovementListPage,
+} from '@/generated/movements-feature';
+import { movementListActionResponseSchema } from '@/lib/movement-response-schemas';
 import {
   useMovementFormDraftHydration,
   useMovementFormDraftStore,
@@ -24,6 +28,39 @@ import { subscribeToFleetDataChanges } from '@/lib/fleet-data-events';
 
 const PAGE_SIZE = 25;
 const FLEET_DATA_REFRESH_INTERVAL_MS = 30_000;
+
+type MovementHistoryQuery = {
+  limit: number;
+  offset: number;
+  search?: string;
+  truckId?: string;
+  type?: Exclude<MovementTypeFilter, 'all'>;
+  status?: Exclude<HistoryStatusFilter, 'all'>;
+  fromDate?: string;
+  toDate?: string;
+};
+
+async function fetchMovementHistory(
+  query: MovementHistoryQuery,
+): Promise<ActionResult<MovementListPage>> {
+  const searchParams = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined) searchParams.set(key, String(value));
+  }
+
+  const response = await fetch(
+    `/api/movements/history?${searchParams.toString()}`,
+    { cache: 'no-store' },
+  );
+  const payload: unknown = await response.json();
+  const result = movementListActionResponseSchema.safeParse(payload);
+
+  if (!result.success || (!response.ok && result.data.success)) {
+    throw new Error('Received an invalid movement history response.');
+  }
+
+  return result.data;
+}
 
 const movementTypeOptions: {
   value: MovementTypeFilter;
@@ -255,7 +292,7 @@ export function MovementHistoryView() {
     const timeout = window.setTimeout(
       async () => {
         try {
-          const result = await listMovementHistoryAction({
+          const result = await fetchMovementHistory({
             limit: PAGE_SIZE,
             offset,
             ...(normalizedSearch ? { search: normalizedSearch } : {}),
