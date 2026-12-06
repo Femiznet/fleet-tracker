@@ -10,9 +10,17 @@ export interface DbErrorInfo {
  * check) and extracts the offending field name where possible.
  */
 export function formatDbError(error: unknown): DbErrorInfo {
-  console.error('[Database Error]:', error);
-
   const pgError = extractPgError(error);
+
+  console.error('[Database Error]:', {
+    topMessage: error instanceof Error ? error.message : String(error),
+    pgMessage: pgError?.message,
+    pgCode: pgError?.code,
+    pgDetail: pgError?.detail,
+    pgHint: pgError?.hint,
+    stack: error instanceof Error ? error.stack : undefined,
+  });
+
   if (!pgError) {
     return { message: 'An unexpected database error occurred' };
   }
@@ -67,23 +75,36 @@ export function formatDbError(error: unknown): DbErrorInfo {
 }
 
 function extractPgError(error: unknown): Record<string, unknown> | null {
-  if (!error || typeof error !== 'object') {
-    return null;
+  let current: unknown = error;
+  let depth = 0;
+
+  while (current && typeof current === 'object' && depth < 5) {
+    const err = current as Record<string, unknown>;
+
+    // Return immediately if we hit an error with a Postgres/Node error code (e.g., '42P01', 'ECONNREFUSED')
+    if (err.code) {
+      return err;
+    }
+
+    // Handle AggregateError (common with pg connection failures on Workers)
+    if (Array.isArray(err.errors) && err.errors.length > 0) {
+      current = err.errors[0];
+      depth++;
+      continue;
+    }
+
+    current = err.cause;
+    depth++;
   }
 
-  const err = error as Record<string, unknown>;
-
-  if (
-    err.cause &&
-    typeof err.cause === 'object' &&
-    (err.cause as Record<string, unknown>).code
-  ) {
-    return err.cause as Record<string, unknown>;
-  }
-
-  if (err.code) {
-    return err;
+  // Fallback: return the deepest cause message if no .code existed
+  if (error && typeof error === 'object') {
+    const rootCause = (error as Record<string, unknown>).cause;
+    if (rootCause && typeof rootCause === 'object') {
+      return rootCause as Record<string, unknown>;
+    }
   }
 
   return null;
 }
+
