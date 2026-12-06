@@ -70,16 +70,6 @@ function normalizeSkidNumber(value: string) {
   return /^(?:[A-Z]{2,})?\d{3,}$/.test(normalized) ? normalized : null;
 }
 
-function normalizeCustomerName(value: string) {
-  return value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim()
-    .replace(/\s+/g, ' ');
-}
-
 function includesExactPhrase(rawText: string, value: string) {
   const words = value.trim().split(/\s+/).filter(Boolean);
   if (words.length === 0) return false;
@@ -115,17 +105,11 @@ export function verifyAiDispatchResponse(
   const regexSkidNumber = regexResult.data.skidNumber
     ? normalizeSkidNumber(regexResult.data.skidNumber)
     : null;
-  const regexCustomerName = regexResult.data.customerName
-    ? normalizeCustomerName(regexResult.data.customerName)
-    : null;
-
   if (
     (aiData.truckNumber && !truckNumber) ||
     (aiData.skidNumber && !skidNumber) ||
     (regexTruckNumber && truckNumber !== regexTruckNumber) ||
     (regexSkidNumber && skidNumber !== regexSkidNumber) ||
-    (regexResult.data.customerName &&
-      normalizeCustomerName(aiData.customerName ?? '') !== regexCustomerName) ||
     (rawTruckNumber && !includesExactPhrase(rawText, rawTruckNumber)) ||
     (rawSkidNumber && !includesExactPhrase(rawText, rawSkidNumber)) ||
     (aiData.customerName &&

@@ -81,6 +81,18 @@ test('rejects a truck, skid, or customer value absent from the message', () => {
   });
 });
 
+test('accepts the full AI customer geofence when regex truncates at its label word', () => {
+  const message = rawText.replace('Customer: Sumal', 'Customer: Sumal Customer Zone');
+  const output = structuredClone(validOutput);
+  output.data.customerName = 'Sumal Customer Zone';
+
+  const verification = verifyAiDispatchResponse(output, message);
+
+  assert.equal(verification.success, true);
+  if (!verification.success) return;
+  assert.equal(verification.result.data.customerName, 'Sumal Customer Zone');
+});
+
 test('rejects core values that conflict with fields recognized by the regex parser', () => {
   const output = structuredClone(validOutput);
   output.data.truckNumber = 'T999';
