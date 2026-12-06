@@ -8,11 +8,10 @@ import {
   dismissAllDispatchCreatedNotificationsAction,
   dismissArrivalNotificationAction,
   dismissDispatchCreatedNotificationAction,
-  listArrivalNotificationsAction,
-  listDispatchCreatedNotificationsAction,
   type ArrivalNotificationItem,
   type DispatchCreatedNotificationItem,
 } from '@/actions/notifications';
+import type { ActionResult } from '@/actions/action-result';
 import { subscribeToFleetDataChanges } from '@/lib/fleet-data-events';
 import { useToastStore } from '@/stores/toasts';
 
@@ -26,6 +25,79 @@ type OperationsNotification = {
   createdAt: string;
   kind: 'arrival' | 'dispatch';
 };
+
+type NotificationLists = {
+  arrivals: {
+    notifications: ArrivalNotificationItem[];
+    unreadCount: number;
+  };
+  dispatches: {
+    notifications: DispatchCreatedNotificationItem[];
+    unreadCount: number;
+  };
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function isArrivalNotification(
+  value: unknown,
+): value is ArrivalNotificationItem {
+  return (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    typeof value.movementId === 'string' &&
+    (value.direction === 'inbound' || value.direction === 'outbound') &&
+    typeof value.truckNum === 'string' &&
+    typeof value.destination === 'string' &&
+    (value.trackingMode === 'live' || value.trackingMode === 'manual') &&
+    typeof value.arrivedAt === 'string'
+  );
+}
+
+function isDispatchNotification(
+  value: unknown,
+): value is DispatchCreatedNotificationItem {
+  return (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    typeof value.movementId === 'string' &&
+    typeof value.customerName === 'string' &&
+    typeof value.truckNum === 'string' &&
+    (typeof value.skidNum === 'string' || value.skidNum === null) &&
+    typeof value.createdAt === 'string'
+  );
+}
+
+function isNotificationLists(value: unknown): value is NotificationLists {
+  return (
+    isRecord(value) &&
+    isRecord(value.arrivals) &&
+    Array.isArray(value.arrivals.notifications) &&
+    value.arrivals.notifications.every(isArrivalNotification) &&
+    typeof value.arrivals.unreadCount === 'number' &&
+    Number.isFinite(value.arrivals.unreadCount) &&
+    isRecord(value.dispatches) &&
+    Array.isArray(value.dispatches.notifications) &&
+    value.dispatches.notifications.every(isDispatchNotification) &&
+    typeof value.dispatches.unreadCount === 'number' &&
+    Number.isFinite(value.dispatches.unreadCount)
+  );
+}
+
+function isNotificationResult(
+  value: unknown,
+): value is ActionResult<NotificationLists> {
+  if (!isRecord(value)) return false;
+  if (value.success === true) return isNotificationLists(value.data);
+  if (value.success !== false || !isRecord(value.error)) return false;
+
+  return (
+    typeof value.error.error === 'string' &&
+    typeof value.error.status === 'number'
+  );
+}
 
 function mapArrivalNotification(
   notification: ArrivalNotificationItem,
@@ -82,26 +154,36 @@ export function NotificationCenter() {
   const refresh = useCallback(
     async (announceNew = false) => {
       try {
-        const [arrivalsResult, dispatchesResult] = await Promise.all([
-          listArrivalNotificationsAction(),
-          listDispatchCreatedNotificationsAction(),
-        ]);
+        const response = await fetch('/api/notifications', {
+          cache: 'no-store',
+        });
+        const payload: unknown = await response.json();
         if (!mountedRef.current) return;
-        if (!arrivalsResult.success || !dispatchesResult.success) {
+        if (!response.ok) {
           setLoadError(
-            !arrivalsResult.success
-              ? arrivalsResult.error.error
-              : !dispatchesResult.success
-                ? dispatchesResult.error.error
+            isNotificationResult(payload) && !payload.success
+              ? payload.error.error
+              : isRecord(payload) && typeof payload.error === 'string'
+                ? payload.error
                 : 'Could not load operations alerts.',
           );
           setIsLoading(false);
           return;
         }
 
+        if (!isNotificationResult(payload)) {
+          throw new Error('Received an invalid operations alerts response.');
+        }
+        if (!payload.success) {
+          setLoadError(payload.error.error);
+          setIsLoading(false);
+          return;
+        }
+
+        const { arrivals, dispatches } = payload.data;
         const allNotifications = [
-          ...arrivalsResult.data.notifications.map(mapArrivalNotification),
-          ...dispatchesResult.data.notifications.map(mapDispatchNotification),
+          ...arrivals.notifications.map(mapArrivalNotification),
+          ...dispatches.notifications.map(mapDispatchNotification),
         ].sort(
           (left, right) =>
             new Date(right.createdAt).getTime() -
@@ -125,7 +207,7 @@ export function NotificationCenter() {
         hasLoadedRef.current = true;
         setNotifications(allNotifications.slice(0, 30));
         setUnreadCount(
-          arrivalsResult.data.unreadCount + dispatchesResult.data.unreadCount,
+          arrivals.unreadCount + dispatches.unreadCount,
         );
         setLoadError(null);
         setIsLoading(false);
