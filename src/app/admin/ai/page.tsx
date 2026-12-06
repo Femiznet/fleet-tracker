@@ -3,8 +3,6 @@ import { AiConfigurationPanel } from './AiConfigurationPanel';
 import { listAiConfigurationDtos } from '@/lib/ai-configuration-store';
 import { getCurrentUser, isAdminEmail } from '@/lib/supabase/auth';
 
-export const instant = false;
-
 export default async function AiSettingsPage() {
   await connection();
   const user = await getCurrentUser();

@@ -3,8 +3,6 @@ import { CronJobsPanel } from './CronJobsPanel';
 import { listCronJobSettings } from '@/lib/cron/settings';
 import { getCurrentUser, isAdminEmail } from '@/lib/supabase/auth';
 
-export const instant = false;
-
 export default async function CronSettingsPage() {
   await connection();
   const user = await getCurrentUser();
