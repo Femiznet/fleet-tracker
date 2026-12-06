@@ -9,7 +9,7 @@ import {
   Truck,
   X,
 } from 'lucide-react';
-import { getMovementLocationDashboardAction } from '@/actions/movements/location-summary';
+import type { ActionResult } from '@/actions/action-result';
 import { subscribeToFleetDataChanges } from '@/lib/fleet-data-events';
 import type {
   MovementLocationAssetFilter,
@@ -41,6 +41,67 @@ const assetFilters: {
   { value: 'truck', label: 'Trucks' },
   { value: 'skid', label: 'Skids' },
 ];
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function isMovementLocationCategory(
+  value: unknown,
+): value is MovementLocationCategory {
+  return (
+    value === 'plant' || value === 'customer' || value === 'outside_plant'
+  );
+}
+
+function isMovementLocationDashboard(
+  value: unknown,
+): value is MovementLocationDashboard {
+  return (
+    isRecord(value) &&
+    Array.isArray(value.summary) &&
+    value.summary.every(
+      (item: unknown) =>
+        isRecord(item) &&
+        isMovementLocationCategory(item.category) &&
+        typeof item.truckCount === 'number' &&
+        Number.isFinite(item.truckCount) &&
+        typeof item.skidCount === 'number' &&
+        Number.isFinite(item.skidCount),
+    ) &&
+    Array.isArray(value.locations) &&
+    value.locations.every(
+      (item: unknown) =>
+        isRecord(item) &&
+        typeof item.name === 'string' &&
+        isMovementLocationCategory(item.category),
+    ) &&
+    Array.isArray(value.results) &&
+    value.results.every(
+      (item: unknown) =>
+        isRecord(item) &&
+        typeof item.id === 'string' &&
+        (item.assetType === 'truck' || item.assetType === 'skid') &&
+        typeof item.assetNumber === 'string' &&
+        isMovementLocationCategory(item.category) &&
+        typeof item.locationName === 'string',
+    ) &&
+    typeof value.truncated === 'boolean'
+  );
+}
+
+function isLocationDashboardResult(
+  value: unknown,
+): value is ActionResult<MovementLocationDashboard> {
+  if (!isRecord(value)) return false;
+  if (value.success === true) return isMovementLocationDashboard(value.data);
+  if (value.success !== false || !isRecord(value.error)) return false;
+
+  return (
+    typeof value.error.error === 'string' &&
+    typeof value.error.status === 'number'
+  );
+}
 
 function getAssetCounts(
   summary: MovementLocationSummary[] | undefined,
@@ -110,17 +171,36 @@ export function FleetTrackingView() {
     const timeout = setTimeout(async () => {
       setIsPending(true);
       try {
-        const response = await getMovementLocationDashboardAction(filters);
+        const query = new URLSearchParams(filters);
+        const response = await fetch(
+          `/api/movements/location-summary?${query}`,
+          { cache: 'no-store' },
+        );
+        const payload: unknown = await response.json();
         if (!active) return;
 
-        if (!response.success) {
-          setError(response.error.error);
+        if (!response.ok) {
+          const errorMessage =
+            isLocationDashboardResult(payload) && !payload.success
+              ? payload.error.error
+              : isRecord(payload) && typeof payload.error === 'string'
+                ? payload.error
+                : 'Failed to load fleet locations';
+          throw new Error(errorMessage);
+        }
+
+        if (!isLocationDashboardResult(payload)) {
+          throw new Error('Received an invalid fleet location response.');
+        }
+
+        if (!payload.success) {
+          setError(payload.error.error);
           setResults(null);
           return;
         }
 
-        setDashboard(response.data);
-        setResults(response.data.results);
+        setDashboard(payload.data);
+        setResults(payload.data.results);
         setError(null);
       } catch (caught) {
         if (active) {
