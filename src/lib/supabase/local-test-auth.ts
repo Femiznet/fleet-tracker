@@ -21,26 +21,19 @@ type LocalTestAuthConfig = {
   password: string;
   secret: string;
   allowedHosts: string[];
-  environment: 'development' | 'preview' | 'cloudflare';
+  environment: 'dev' | null;
 };
 
 export function isCloudflareTestAuthEnabled(): boolean {
   return (
     process.env.LOCAL_TEST_AUTH_ENABLED === 'true' &&
-    process.env.LOCAL_TEST_AUTH_ENVIRONMENT === 'cloudflare'
+    process.env.MODE === 'dev'
   );
 }
 
 function getLocalTestAuthConfig(): LocalTestAuthConfig | null {
   if (process.env.LOCAL_TEST_AUTH_ENABLED !== 'true') return null;
-  const environment =
-    process.env.NODE_ENV === 'development' && process.env.VERCEL !== '1'
-      ? 'development'
-      : process.env.VERCEL === '1' && process.env.VERCEL_ENV === 'preview'
-        ? 'preview'
-        : process.env.LOCAL_TEST_AUTH_ENVIRONMENT === 'cloudflare'
-          ? 'cloudflare'
-          : null;
+  const environment = process.env.MODE === 'dev' ? 'dev' : null
   if (!environment) {
     throw new Error(
       'Test authentication is only available locally, in a Vercel Preview deployment, or with explicit Cloudflare configuration',
@@ -53,7 +46,7 @@ function getLocalTestAuthConfig(): LocalTestAuthConfig | null {
   const configuredAllowedHost =
     process.env.LOCAL_TEST_AUTH_ALLOWED_HOST?.trim().toLowerCase() || null;
   const vercelDeploymentHost =
-    environment === 'preview'
+    environment === 'dev'
       ? process.env.VERCEL_URL?.trim().toLowerCase() || null
       : null;
   const allowedHosts = [configuredAllowedHost, vercelDeploymentHost].filter(
@@ -81,12 +74,12 @@ function getLocalTestAuthConfig(): LocalTestAuthConfig | null {
       );
     }
   }
-  if (environment === 'preview' && allowedHosts.length === 0) {
+  if (environment === 'dev' && allowedHosts.length === 0) {
     throw new Error(
       'Vercel Preview test authentication requires VERCEL_URL or LOCAL_TEST_AUTH_ALLOWED_HOST',
     );
   }
-  if (environment === 'cloudflare' && !configuredAllowedHost) {
+  if (environment === 'dev' && !configuredAllowedHost) {
     throw new Error(
       'Cloudflare test authentication requires LOCAL_TEST_AUTH_ALLOWED_HOST',
     );
@@ -144,7 +137,7 @@ export function isLocalTestAuthRequest(
     return false;
   }
   if (validHostnames.every(isLoopbackHostname)) {
-    return config.environment === 'development';
+    return config.environment === 'dev';
   }
 
   return Boolean(
@@ -259,7 +252,7 @@ export async function signInWithLocalTestAccount(
     sameSite: 'lax',
     path: '/',
     maxAge: SESSION_TTL_SECONDS,
-    secure: config.environment !== 'development' || forwardedProto === 'https',
+    secure: config.environment !== 'dev' || forwardedProto === 'https',
   });
 
   return 'signed-in';

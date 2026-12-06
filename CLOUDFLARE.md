@@ -32,7 +32,7 @@ OpenNext adapter, not as a static Pages site.
      a random value of at least 32 bytes before saving provider API keys.
    - For the fixed test account, set these Worker runtime variables:
      `LOCAL_TEST_AUTH_ENABLED=true`,
-     `LOCAL_TEST_AUTH_ENVIRONMENT=cloudflare`, and
+     `MODE=cloudflare`, and
      `LOCAL_TEST_AUTH_ALLOWED_HOST=<worker hostname>` (hostname only, without
      scheme or port). For the default Worker URL, use its exact `workers.dev`
      hostname. Set `LOCAL_TEST_AUTH_EMAIL` as a variable and

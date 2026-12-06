@@ -7,7 +7,7 @@ import {
 
 const authEnvironmentKeys = [
   'LOCAL_TEST_AUTH_ENABLED',
-  'LOCAL_TEST_AUTH_ENVIRONMENT',
+  'MODE',
   'LOCAL_TEST_AUTH_ALLOWED_HOST',
   'LOCAL_TEST_AUTH_EMAIL',
   'LOCAL_TEST_AUTH_PASSWORD',
@@ -25,7 +25,7 @@ function withCloudflareTestAuth(
   );
 
   process.env.LOCAL_TEST_AUTH_ENABLED = 'true';
-  process.env.LOCAL_TEST_AUTH_ENVIRONMENT = 'cloudflare';
+  process.env.MODE = 'dev';
   process.env.LOCAL_TEST_AUTH_EMAIL = 'tester@example.com';
   process.env.LOCAL_TEST_AUTH_PASSWORD = 'a-long-test-password';
   process.env.LOCAL_TEST_AUTH_SECRET =
