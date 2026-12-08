@@ -15,6 +15,8 @@ export {
   tripStatusEnum,
   truckLocationSourceEnum,
   truckStatusEnum,
+  waybillStageLogTypeEnum,
+  waybillStatusEnum,
   whatsappDispatchModeEnum,
 } from './enums';
 export { aiConfigurations } from './ai-configuration';
@@ -79,4 +81,10 @@ export {
   type SkidFilling,
   type NewSkidFilling,
 } from './skid-fillings';
+export {
+  waybillStageLogs,
+  type WaybillStageLog,
+  type NewWaybillStageLog,
+} from './waybill-stage-logs';
+export { waybills, type Waybill, type NewWaybill } from './waybills';
 export { trips, type Trip, type NewTrip } from './trips';

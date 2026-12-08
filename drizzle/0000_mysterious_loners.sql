@@ -15,6 +15,8 @@ CREATE TYPE "public"."direction" AS ENUM('outbound', 'inbound');--> statement-br
 CREATE TYPE "public"."trip_status" AS ENUM('in_transit', 'arrived', 'cancelled');--> statement-breakpoint
 CREATE TYPE "public"."truck_location_source" AS ENUM('gps', 'manual');--> statement-breakpoint
 CREATE TYPE "public"."truck_status" AS ENUM('available', 'in_transit', 'standby', 'at_customer', 'maintenance');--> statement-breakpoint
+CREATE TYPE "public"."waybill_stage_log_type" AS ENUM('SKID_LOADING_TIME', 'OPERATION_TO_LOG', 'LOGISTICS_TO_ERP', 'ERP_TO_LOGISTICS', 'GATE_OUT_TIME');--> statement-breakpoint
+CREATE TYPE "public"."waybill_status" AS ENUM('operations', 'logistics', 'erp', 'delivery');--> statement-breakpoint
 CREATE TYPE "public"."whatsapp_dispatch_mode" AS ENUM('manual', 'automatic');--> statement-breakpoint
 CREATE TABLE "ai_configurations" (
 	"id" serial PRIMARY KEY NOT NULL,
@@ -94,6 +96,12 @@ CREATE TABLE "dispatch_created_notifications" (
 	"message_id" uuid NOT NULL,
 	"movement_id" uuid NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "dispensers" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"disp_no" varchar(100) NOT NULL,
+	CONSTRAINT "dispensers_disp_no_unique" UNIQUE("disp_no")
 );
 --> statement-breakpoint
 CREATE TABLE "drivers" (
@@ -189,6 +197,21 @@ CREATE TABLE "processed_messages" (
 	CONSTRAINT "processed_messages_message_id_unique" UNIQUE("message_id")
 );
 --> statement-breakpoint
+CREATE TABLE "skid_fillings" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"skid_id" uuid NOT NULL,
+	"dispenser_id" uuid NOT NULL,
+	"residual_pressure" numeric(8, 2) NOT NULL,
+	"discharge_pressure" numeric(8, 2) DEFAULT '250' NOT NULL,
+	"start_time" timestamp with time zone DEFAULT now() NOT NULL,
+	"stop_time" timestamp with time zone,
+	"total_time" interval,
+	"initial_kg" numeric(12, 3) NOT NULL,
+	"final_kg" numeric(12, 3),
+	"net_kg" numeric(12, 3) GENERATED ALWAYS AS ("final_kg" - "initial_kg") STORED,
+	"scm_filled" numeric(12, 3) GENERATED ALWAYS AS (("final_kg" - "initial_kg") * 1.4) STORED
+);
+--> statement-breakpoint
 CREATE TABLE "skids" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"skid_num" varchar(100) NOT NULL,
@@ -241,6 +264,45 @@ CREATE TABLE "trucks" (
 	CONSTRAINT "trucks_slug_num_unique" UNIQUE("slug_num")
 );
 --> statement-breakpoint
+CREATE TABLE "waybill_stage_logs" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"waybill_id" uuid NOT NULL,
+	"stage" "waybill_stage_log_type" NOT NULL,
+	"department_stage" varchar(100),
+	"name_on_duty" varchar(255),
+	"stage_date" date,
+	"stage_time" time,
+	"signature_url" text,
+	"total_time" interval
+);
+--> statement-breakpoint
+CREATE TABLE "waybills" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"status" "waybill_status" DEFAULT 'operations' NOT NULL,
+	"skid_filling_id" uuid NOT NULL,
+	"waybill_number" varchar(100),
+	"order_date" date,
+	"loading_station" varchar(255),
+	"temperature_c" numeric(8, 2) DEFAULT '35',
+	"remark" text,
+	"prepared_by_name" varchar(255),
+	"prepared_by_signature_url" text,
+	"time_credited" timestamp with time zone,
+	"ship_to" varchar(255),
+	"location" varchar(255),
+	"driver_name" varchar(255),
+	"lorry_number" varchar(100),
+	"driver_signature_url" text,
+	"departure_time" timestamp with time zone,
+	"authorizing_signature_url" text,
+	"goods_received_by" varchar(255),
+	"received_at" timestamp with time zone,
+	"receiver_signature_url" text,
+	"bottom_remark" text,
+	"motor_mate" varchar(255),
+	CONSTRAINT "waybills_waybill_number_unique" UNIQUE("waybill_number")
+);
+--> statement-breakpoint
 ALTER TABLE "arrival_notification_dismissals" ADD CONSTRAINT "arrival_notification_dismissals_notification_id_arrival_notifications_id_fk" FOREIGN KEY ("notification_id") REFERENCES "public"."arrival_notifications"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "arrival_notifications" ADD CONSTRAINT "arrival_notifications_movement_id_movements_id_fk" FOREIGN KEY ("movement_id") REFERENCES "public"."movements"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "arrival_notifications" ADD CONSTRAINT "arrival_notifications_trip_id_trips_id_fk" FOREIGN KEY ("trip_id") REFERENCES "public"."trips"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -258,8 +320,12 @@ ALTER TABLE "movements" ADD CONSTRAINT "movements_skid_id_in_skids_id_fk" FOREIG
 ALTER TABLE "processed_messages" ADD CONSTRAINT "processed_messages_message_id_messages_id_fk" FOREIGN KEY ("message_id") REFERENCES "public"."messages"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "processed_messages" ADD CONSTRAINT "processed_messages_customer_id_customers_id_fk" FOREIGN KEY ("customer_id") REFERENCES "public"."customers"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "processed_messages" ADD CONSTRAINT "processed_messages_movement_id_movements_id_fk" FOREIGN KEY ("movement_id") REFERENCES "public"."movements"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "skid_fillings" ADD CONSTRAINT "skid_fillings_skid_id_skids_id_fk" FOREIGN KEY ("skid_id") REFERENCES "public"."skids"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "skid_fillings" ADD CONSTRAINT "skid_fillings_dispenser_id_dispensers_id_fk" FOREIGN KEY ("dispenser_id") REFERENCES "public"."dispensers"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "skids" ADD CONSTRAINT "skids_customer_id_customers_id_fk" FOREIGN KEY ("customer_id") REFERENCES "public"."customers"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "trips" ADD CONSTRAINT "trips_movement_id_movements_id_fk" FOREIGN KEY ("movement_id") REFERENCES "public"."movements"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "waybill_stage_logs" ADD CONSTRAINT "waybill_stage_logs_waybill_id_waybills_id_fk" FOREIGN KEY ("waybill_id") REFERENCES "public"."waybills"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "waybills" ADD CONSTRAINT "waybills_skid_filling_id_skid_fillings_id_fk" FOREIGN KEY ("skid_filling_id") REFERENCES "public"."skid_fillings"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "arrival_notifications_created_at_idx" ON "arrival_notifications" USING btree ("created_at");--> statement-breakpoint
 CREATE UNIQUE INDEX "unq_active_customer_skid_loading" ON "customer_skid_loadings" USING btree (lower(btrim("skid_num"))) WHERE "customer_skid_loadings"."dispatched_at" IS NULL;--> statement-breakpoint
 CREATE INDEX "customer_skid_loadings_dispatched_at_idx" ON "customer_skid_loadings" USING btree ("dispatched_at");--> statement-breakpoint
@@ -274,12 +340,16 @@ CREATE INDEX "movements_customer_created_at_idx" ON "movements" USING btree ("cu
 CREATE UNIQUE INDEX "unq_active_movement_per_truck" ON "movements" USING btree ("truck_id") WHERE "movements"."status" = 'in_progress';--> statement-breakpoint
 CREATE UNIQUE INDEX "unq_active_dispatch_per_skid" ON "movements" USING btree ("skid_id_out") WHERE "movements"."status" = 'in_progress' AND "movements"."type" = 'dispatch';--> statement-breakpoint
 CREATE UNIQUE INDEX "processed_messages_movement_id_unique" ON "processed_messages" USING btree ("movement_id");--> statement-breakpoint
+CREATE INDEX "skid_fillings_skid_id_idx" ON "skid_fillings" USING btree ("skid_id");--> statement-breakpoint
+CREATE INDEX "skid_fillings_dispenser_id_idx" ON "skid_fillings" USING btree ("dispenser_id");--> statement-breakpoint
 CREATE INDEX "skids_status_location_idx" ON "skids" USING btree ("status","current_loc");--> statement-breakpoint
 CREATE INDEX "skids_location_verification_status_status_idx" ON "skids" USING btree ("location_verification_status","status");--> statement-breakpoint
 CREATE UNIQUE INDEX "unq_skid_num_normalized" ON "skids" USING btree (UPPER(TRIM("skid_num")));--> statement-breakpoint
 CREATE INDEX "trips_movement_status_direction_idx" ON "trips" USING btree ("movement_id","status","direction");--> statement-breakpoint
 CREATE UNIQUE INDEX "unq_active_movement_direction" ON "trips" USING btree ("movement_id","direction") WHERE "trips"."status" != 'cancelled';--> statement-breakpoint
-CREATE INDEX "trucks_status_idx" ON "trucks" USING btree ("status");
+CREATE INDEX "trucks_status_idx" ON "trucks" USING btree ("status");--> statement-breakpoint
+CREATE INDEX "waybill_stage_logs_waybill_id_idx" ON "waybill_stage_logs" USING btree ("waybill_id");--> statement-breakpoint
+CREATE INDEX "waybills_skid_filling_id_idx" ON "waybills" USING btree ("skid_filling_id");
 --> statement-breakpoint
 CREATE OR REPLACE FUNCTION create_arrival_notification()
 RETURNS TRIGGER

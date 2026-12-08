@@ -84,3 +84,18 @@ export const truckStatusEnum = pgEnum('truck_status', [
   'at_customer',
   'maintenance',
 ]);
+
+export const waybillStatusEnum = pgEnum('waybill_status', [
+  'operations',
+  'logistics',
+  'erp',
+  'delivery',
+]);
+
+export const waybillStageLogTypeEnum = pgEnum('waybill_stage_log_type', [
+  'SKID_LOADING_TIME',
+  'OPERATION_TO_LOG',
+  'LOGISTICS_TO_ERP',
+  'ERP_TO_LOGISTICS',
+  'GATE_OUT_TIME',
+]);

@@ -1,5 +1,5 @@
 {
-  "id": "3626e71b-1144-41b4-8ef6-4228db2bd554",
+  "id": "124c78f9-9147-448d-b08a-f02fa99e7ec7",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -672,6 +672,40 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.dispensers": {
+      "name": "dispensers",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "disp_no": {
+          "name": "disp_no",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "dispensers_disp_no_unique": {
+          "name": "dispensers_disp_no_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "disp_no"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -1502,6 +1536,160 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.skid_fillings": {
+      "name": "skid_fillings",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "skid_id": {
+          "name": "skid_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "dispenser_id": {
+          "name": "dispenser_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "residual_pressure": {
+          "name": "residual_pressure",
+          "type": "numeric(8, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "discharge_pressure": {
+          "name": "discharge_pressure",
+          "type": "numeric(8, 2)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'250'"
+        },
+        "start_time": {
+          "name": "start_time",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "stop_time": {
+          "name": "stop_time",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "total_time": {
+          "name": "total_time",
+          "type": "interval",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "initial_kg": {
+          "name": "initial_kg",
+          "type": "numeric(12, 3)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "final_kg": {
+          "name": "final_kg",
+          "type": "numeric(12, 3)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "net_kg": {
+          "name": "net_kg",
+          "type": "numeric(12, 3)",
+          "primaryKey": false,
+          "notNull": false,
+          "generated": {
+            "as": "\"final_kg\" - \"initial_kg\"",
+            "type": "stored"
+          }
+        },
+        "scm_filled": {
+          "name": "scm_filled",
+          "type": "numeric(12, 3)",
+          "primaryKey": false,
+          "notNull": false,
+          "generated": {
+            "as": "(\"final_kg\" - \"initial_kg\") * 1.4",
+            "type": "stored"
+          }
+        }
+      },
+      "indexes": {
+        "skid_fillings_skid_id_idx": {
+          "name": "skid_fillings_skid_id_idx",
+          "columns": [
+            {
+              "expression": "skid_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "skid_fillings_dispenser_id_idx": {
+          "name": "skid_fillings_dispenser_id_idx",
+          "columns": [
+            {
+              "expression": "dispenser_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "skid_fillings_skid_id_skids_id_fk": {
+          "name": "skid_fillings_skid_id_skids_id_fk",
+          "tableFrom": "skid_fillings",
+          "tableTo": "skids",
+          "columnsFrom": [
+            "skid_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "skid_fillings_dispenser_id_dispensers_id_fk": {
+          "name": "skid_fillings_dispenser_id_dispensers_id_fk",
+          "tableFrom": "skid_fillings",
+          "tableTo": "dispensers",
+          "columnsFrom": [
+            "dispenser_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.skids": {
       "name": "skids",
       "schema": "",
@@ -1972,6 +2160,298 @@
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
+    },
+    "public.waybill_stage_logs": {
+      "name": "waybill_stage_logs",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "waybill_id": {
+          "name": "waybill_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "stage": {
+          "name": "stage",
+          "type": "waybill_stage_log_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "department_stage": {
+          "name": "department_stage",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "name_on_duty": {
+          "name": "name_on_duty",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "stage_date": {
+          "name": "stage_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "stage_time": {
+          "name": "stage_time",
+          "type": "time",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "signature_url": {
+          "name": "signature_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "total_time": {
+          "name": "total_time",
+          "type": "interval",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "waybill_stage_logs_waybill_id_idx": {
+          "name": "waybill_stage_logs_waybill_id_idx",
+          "columns": [
+            {
+              "expression": "waybill_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "waybill_stage_logs_waybill_id_waybills_id_fk": {
+          "name": "waybill_stage_logs_waybill_id_waybills_id_fk",
+          "tableFrom": "waybill_stage_logs",
+          "tableTo": "waybills",
+          "columnsFrom": [
+            "waybill_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.waybills": {
+      "name": "waybills",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "status": {
+          "name": "status",
+          "type": "waybill_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'operations'"
+        },
+        "skid_filling_id": {
+          "name": "skid_filling_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "waybill_number": {
+          "name": "waybill_number",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "order_date": {
+          "name": "order_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "loading_station": {
+          "name": "loading_station",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "temperature_c": {
+          "name": "temperature_c",
+          "type": "numeric(8, 2)",
+          "primaryKey": false,
+          "notNull": false,
+          "default": "'35'"
+        },
+        "remark": {
+          "name": "remark",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "prepared_by_name": {
+          "name": "prepared_by_name",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "prepared_by_signature_url": {
+          "name": "prepared_by_signature_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "time_credited": {
+          "name": "time_credited",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ship_to": {
+          "name": "ship_to",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "location": {
+          "name": "location",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "driver_name": {
+          "name": "driver_name",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "lorry_number": {
+          "name": "lorry_number",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "driver_signature_url": {
+          "name": "driver_signature_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "departure_time": {
+          "name": "departure_time",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "authorizing_signature_url": {
+          "name": "authorizing_signature_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "goods_received_by": {
+          "name": "goods_received_by",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "received_at": {
+          "name": "received_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "receiver_signature_url": {
+          "name": "receiver_signature_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "bottom_remark": {
+          "name": "bottom_remark",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "motor_mate": {
+          "name": "motor_mate",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "waybills_skid_filling_id_idx": {
+          "name": "waybills_skid_filling_id_idx",
+          "columns": [
+            {
+              "expression": "skid_filling_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "waybills_skid_filling_id_skid_fillings_id_fk": {
+          "name": "waybills_skid_filling_id_skid_fillings_id_fk",
+          "tableFrom": "waybills",
+          "tableTo": "skid_fillings",
+          "columnsFrom": [
+            "skid_filling_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "waybills_waybill_number_unique": {
+          "name": "waybills_waybill_number_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "waybill_number"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
     }
   },
   "enums": {
@@ -2127,6 +2607,27 @@
         "standby",
         "at_customer",
         "maintenance"
+      ]
+    },
+    "public.waybill_stage_log_type": {
+      "name": "waybill_stage_log_type",
+      "schema": "public",
+      "values": [
+        "SKID_LOADING_TIME",
+        "OPERATION_TO_LOG",
+        "LOGISTICS_TO_ERP",
+        "ERP_TO_LOGISTICS",
+        "GATE_OUT_TIME"
+      ]
+    },
+    "public.waybill_status": {
+      "name": "waybill_status",
+      "schema": "public",
+      "values": [
+        "operations",
+        "logistics",
+        "erp",
+        "delivery"
       ]
     },
     "public.whatsapp_dispatch_mode": {

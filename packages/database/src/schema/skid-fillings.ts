@@ -20,8 +20,11 @@ export const skidFillings = pgTable(
     dispenserId: uuid('dispenser_id')
       .notNull()
       .references(() => dispensers.id),
-    resPressure: numeric('res_pressure', { precision: 8, scale: 2 }).notNull(),
-    dischPressure: numeric('disch_pressure', { precision: 8, scale: 2 })
+    residualPressure: numeric('residual_pressure', {
+      precision: 8,
+      scale: 2,
+    }).notNull(),
+    dischargePressure: numeric('discharge_pressure', { precision: 8, scale: 2 })
       .notNull()
       .default('250'),
     startTime: timestamp('start_time', { withTimezone: true })
