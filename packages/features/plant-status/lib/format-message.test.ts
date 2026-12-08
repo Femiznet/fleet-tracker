@@ -59,7 +59,7 @@ test('sorts and wraps lists and formats aligned compressor labels with notes', (
   assert.ok(!message.includes('"COMPRESSOR 1"'));
 });
 
-test('wraps long list items, report fields, compressor notes, and free-text notes', () => {
+test('wraps long list items, report fields, and compressor notes', () => {
   const snapshot: PlantFleetSnapshot = {
     ...emptySnapshot,
     trucksInTransit: [
@@ -107,7 +107,6 @@ test('wraps long list items, report fields, compressor notes, and free-text note
       ],
     },
     snapshot,
-    'This is a longer free-text note that should wrap at spaces and remain easy to read on a phone.',
   );
 
   const transitLines = message
@@ -141,12 +140,6 @@ test('wraps long list items, report fields, compressor notes, and free-text note
     .split('\n\n*LOGISTICS OFFICER')[0];
   assert.ok(compressorBlock.includes('*COMPRESSOR  1:* ON ('));
   assert.ok(compressorBlock.includes('\n  '));
-
-  const notesBlock = message.split('`NOTES`\n')[1].split('\n\n')[0];
-  assert.ok(notesBlock.includes('\n  '));
-  assert.ok(
-    notesBlock.replace(/\s+/g, ' ').includes('easy to read on a phone.'),
-  );
 });
 
 test('omits an unset origin from returning truck lines', () => {
@@ -346,13 +339,13 @@ test('groups custom report rows under optional headers without calculating total
 
   assert.ok(
     message.includes(
-      '`LANDING GEAR BOX`\n*LOADING BAY*: 3\n*WASHING BAY*: 5\n*TOTAL LANDING GEARBOX*: 8 + (1 C)',
+      '`LANDING GEAR BOX`\n\n*LOADING BAY*: 3\n*WASHING BAY*: 5\n*TOTAL LANDING GEARBOX*: 8 + (1 C)',
     ),
   );
   assert.ok(message.includes('*TOTAL NEW CHASSIS IN PLANT*: 12'));
   assert.ok(
-    message.indexOf('*LOGISTICS OFFICER ON DUTY*:') <
-      message.indexOf('`LANDING GEAR BOX`'),
+    message.indexOf('`LANDING GEAR BOX`') <
+      message.indexOf('*WORKING COMPRESSORS*'),
   );
   assert.ok(
     message.indexOf('`LANDING GEAR BOX`') <

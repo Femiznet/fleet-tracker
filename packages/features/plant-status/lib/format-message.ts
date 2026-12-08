@@ -133,6 +133,9 @@ export function formatPlantStatusMessage(
     .join('\n');
 
   const extraLines = formatReportFields(reportFields(metrics));
+  const noteLines = notes?.trim()
+    ? ['`NOTES`', ...wrapText(notes.trim())]
+    : [];
 
   return [
     '`PLANT STATUS`',
@@ -204,7 +207,7 @@ export function formatPlantStatusMessage(
     '*[SKIDS]*:',
     formatWrappedEntries(
       snapshot.maintenance.skids.map((skid) =>
-        formatSkidStatus(skid.skidNum, skid.state,
+        formatSkidStatus(skid.skidNum, skid.state, [
           ...(skid.maintenanceNote ? [`(${skid.maintenanceNote})`] : []),
         ]),
       ),
@@ -242,6 +245,8 @@ export function formatPlantStatusMessage(
     '',
     '*LOGISTICS OFFICER ON DUTY*:',
     `\`${officersOnDuty.toUpperCase()}\``,
+    '',
+    ...(noteLines.length ? ['', ...noteLines] : []),
   ]
     .join('\n')
     .trim();
