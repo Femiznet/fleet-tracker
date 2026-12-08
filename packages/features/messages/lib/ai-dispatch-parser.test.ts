@@ -82,7 +82,10 @@ test('rejects a truck, skid, or customer value absent from the message', () => {
 });
 
 test('accepts the full AI customer geofence when regex truncates at its label word', () => {
-  const message = rawText.replace('Customer: Sumal', 'Customer: Sumal Customer Zone');
+  const message = rawText.replace(
+    'Customer: Sumal',
+    'Customer: Sumal Customer Zone',
+  );
   const output = structuredClone(validOutput);
   output.data.customerName = 'Sumal Customer Zone';
 
@@ -144,6 +147,7 @@ test('fails over after rejecting an AI response and preserves provider provenanc
         assert.equal(request.max_tokens, 400);
         assert.equal(request.temperature, 0);
         assert.deepEqual(request.response_format, { type: 'json_object' });
+        assert.equal(init?.redirect, 'manual');
         calls.push(new URL(input.toString()).hostname);
         return chatResponse(calls.length === 1 ? rejected : validOutput);
       },

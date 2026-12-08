@@ -17,14 +17,13 @@ export interface AiChatMessage {
 }
 
 export type AiProviderVerification<T> =
-  | { accepted: true; value: T }
-  | { accepted: false; reason?: string };
+  { accepted: true; value: T } | { accepted: false; reason?: string };
 
 export type AiProviderFailoverResult<T> =
   { success: true; value: T } | { success: false; reason: string };
 
-const TOTAL_TIMEOUT_MS = 15_000;
-const ATTEMPT_TIMEOUT_MS = 7_000;
+const TOTAL_TIMEOUT_MS = 30_000;
+const ATTEMPT_TIMEOUT_MS = 12_000;
 const MAX_RESPONSE_BYTES = 32_000;
 
 function raceWithSignal<T>(promise: Promise<T>, signal: AbortSignal) {
@@ -126,6 +125,9 @@ export async function runAiProviderFailover<T>(
   const verifierFailureReasons = new Set<string>();
   let sawTimeout = false;
   let sawRateLimit = false;
+  const responseStatuses = new Set<number>();
+  let requestFailure: string | undefined;
+  let sawInvalidResponse = false;
 
   for (const provider of dependencies.providers) {
     const remaining = TOTAL_TIMEOUT_MS - (Date.now() - startedAt);
@@ -158,7 +160,7 @@ export async function runAiProviderFailover<T>(
             ...(maxTokens === undefined ? {} : { max_tokens: maxTokens }),
             messages,
           }),
-          redirect: 'error',
+          redirect: 'manual',
           signal,
         }),
         signal,
@@ -166,6 +168,7 @@ export async function runAiProviderFailover<T>(
 
       if (response.status === 429) {
         sawRateLimit = true;
+        responseStatuses.add(response.status);
         await raceWithSignal(
           response.body?.cancel() ?? Promise.resolve(),
           signal,
@@ -173,6 +176,7 @@ export async function runAiProviderFailover<T>(
         continue;
       }
       if (!response.ok) {
+        responseStatuses.add(response.status);
         await raceWithSignal(
           response.body?.cancel() ?? Promise.resolve(),
           signal,
@@ -188,10 +192,14 @@ export async function runAiProviderFailover<T>(
       try {
         payload = JSON.parse(responseText);
       } catch {
+        sawInvalidResponse = true;
         continue;
       }
       const content = getChatContent(payload);
-      if (content === null) continue;
+      if (content === null) {
+        sawInvalidResponse = true;
+        continue;
+      }
 
       const verification = verify(content, provider);
       if (verification.accepted) {
@@ -211,6 +219,25 @@ export async function runAiProviderFailover<T>(
         (error.name === 'TimeoutError' || error.name === 'AbortError')
       ) {
         sawTimeout = true;
+      } else {
+        if (error instanceof Error && error.message.startsWith('Endpoint ')) {
+          requestFailure = error.message;
+        } else if (error instanceof Error) {
+          let safeMessage = error.message;
+          if (provider.apiKey) {
+            safeMessage = safeMessage.replaceAll(provider.apiKey, '[REDACTED]');
+          }
+          safeMessage = safeMessage
+            .replaceAll(provider.endpointUrl, '[REDACTED_ENDPOINT]')
+            .replace(/Bearer\s+[^\s]+/gi, 'Bearer [REDACTED]')
+            .replace(/api[_-]?key[=:]\s*[^\s]+/gi, 'API key [REDACTED]')
+            .slice(0, 200);
+          requestFailure = safeMessage
+            ? `AI provider request failed (${error.name}: ${safeMessage})`
+            : `AI provider request failed (${error.name})`;
+        } else {
+          requestFailure = 'AI provider request failed (unknown error)';
+        }
       }
     }
   }
@@ -223,8 +250,15 @@ export async function runAiProviderFailover<T>(
         : 'AI responses failed verification'
       : sawTimeout
         ? 'AI provider request timed out'
-        : sawRateLimit
-          ? 'AI provider rate limit encountered'
-          : 'All AI providers failed',
+        : responseStatuses.size > 0
+          ? sawRateLimit && responseStatuses.size === 1
+            ? 'AI provider rate limit encountered'
+            : `AI provider returned HTTP ${[...responseStatuses].join(', ')}`
+          : sawRateLimit
+            ? 'AI provider rate limit encountered'
+            : (requestFailure ??
+              (sawInvalidResponse
+                ? 'AI provider returned an invalid response'
+                : 'All AI providers failed')),
   };
 }

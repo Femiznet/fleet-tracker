@@ -88,7 +88,10 @@ test('normalizes skid count wrappers to exact IDs from the message', () => {
       emptyskid: 'Nil',
     },
   };
-  const message = rawText.replace('Standby Skid: 2505', 'Standby Skid: 1(5210)');
+  const message = rawText.replace(
+    'Standby Skid: 2505',
+    'Standby Skid: 1(5210)',
+  );
   const verification = verifyAiUpdateResponse(output, message);
 
   assert.equal(verification.success, true);
@@ -211,7 +214,10 @@ test('rejects conflicting pressure values across shared PRMS readings', () => {
 
   const dualPrmsText = `${rawText
     .replace('Flow Rate:', 'Flow Rate 1:')
-    .replace('Total Flow:', 'Total Flow 1:')}, Flow Rate 2: 300, Total Flow 2: 13000`;
+    .replace(
+      'Total Flow:',
+      'Total Flow 1:',
+    )}, Flow Rate 2: 300, Total Flow 2: 13000`;
 
   assert.deepEqual(verifyAiUpdateResponse(output, dualPrmsText), {
     success: false,
@@ -309,7 +315,29 @@ test('falls back after provider failures without exposing provider errors', asyn
   });
 
   assert.equal(result.provenance.stage, 'regex_fallback');
-  assert.equal(result.provenance.fallbackReason, 'All AI providers failed');
+  assert.equal(
+    result.provenance.fallbackReason,
+    'AI provider request failed (Error: request failed with [REDACTED])',
+  );
   assert.equal(result.result.status, 'ok');
   assert.equal(JSON.stringify(result).includes('secret-test-key'), false);
+});
+
+test('reports provider HTTP status without exposing the response body', async () => {
+  const result = await parseUpdateWithAiPrimary(rawText, {
+    providers: [provider('First')],
+    validateEndpoint: async (url) => new URL(url),
+    fetcher: async () =>
+      new Response('sensitive provider response', { status: 400 }),
+  });
+
+  assert.equal(result.provenance.stage, 'regex_fallback');
+  assert.equal(
+    result.provenance.fallbackReason,
+    'AI provider returned HTTP 400',
+  );
+  assert.equal(
+    JSON.stringify(result).includes('sensitive provider response'),
+    false,
+  );
 });
