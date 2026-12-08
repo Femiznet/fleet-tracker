@@ -1,12 +1,21 @@
 export {
   CngOperationsError,
   createSkidFilling,
+  createSkidFillingAndWaybill,
   createWaybill,
 } from './operations';
 export type {
   CreateSkidFillingInput,
-  CreateWaybill,
+  CreateSkidFillingAndWaybillResult,
   CreateWaybillInput,
+  CreateWaybillResult,
 } from './operations';
+export {
+  LogisticsWorkflowError,
+  recordLogisticsToErpHandoff,
+  updateLogisticsAndHandoff,
+  updateLogisticsDetails,
+} from './logistics';
+export type { UpdateLogisticsDetailsInput } from './logistics';
 export { getWaybillDetails } from './queries';
 export type { WaybillDetails } from './queries';

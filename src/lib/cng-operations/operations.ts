@@ -2,7 +2,7 @@ import 'server-only';
 
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { db } from '@fleet/database';
+import { db, dbtx, type DbTransaction } from '@fleet/database';
 import {
   dispensers,
   skidFillings,
@@ -27,8 +27,6 @@ function decimalInput(
     .transform((value) => String(value))
     .pipe(z.string().regex(pattern, 'Invalid numeric value'));
 }
-
-const uuidSchema = z.string().uuid();
 
 const createSkidFillingSchema = z
   .object({
@@ -61,14 +59,12 @@ const createSkidFillingSchema = z
     },
   );
 
-const createWaybillSchema = z
-  .object({
-    skid_filling_id: uuidSchema,
-  })
-  .strict();
-
 export type CreateSkidFillingInput = z.input<typeof createSkidFillingSchema>;
-export type CreateWaybillInput = z.input<typeof createWaybillSchema>;
+export type CreateWaybillInput = string;
+export type CreateWaybillResult = {
+  waybill: Waybill;
+  created: boolean;
+};
 
 export class CngOperationsError extends Error {
   constructor(
@@ -81,122 +77,153 @@ export class CngOperationsError extends Error {
   }
 }
 
+type ParsedCreateSkidFillingInput = z.output<typeof createSkidFillingSchema>;
+
+async function createSkidFillingInTransaction(
+  input: ParsedCreateSkidFillingInput,
+  tx: DbTransaction,
+): Promise<SkidFilling> {
+  const conn = dbtx(tx);
+  const [skid] = await conn
+    .select({ id: skids.id })
+    .from(skids)
+    .where(eq(skids.skidNum, input.skid_number));
+
+  if (!skid) {
+    throw new CngOperationsError('Skid not found', 'SKID_NOT_FOUND');
+  }
+
+  const [dispenser] = await conn
+    .select({ id: dispensers.id })
+    .from(dispensers)
+    .where(eq(dispensers.dispNo, input.dispenser_number))
+    .for('update');
+
+  if (!dispenser) {
+    throw new CngOperationsError('Dispenser not found', 'DISPENSER_NOT_FOUND');
+  }
+
+  const [filling] = await conn
+    .insert(skidFillings)
+    .values({
+      skidId: skid.id,
+      dispenserId: dispenser.id,
+      residualPressure: input.res_pressure,
+      startTime: input.start_time ?? null,
+      stopTime: input.stop_time ?? null,
+      initialKg: input.initial_kg,
+      finalKg: input.final_kg,
+    })
+    .returning();
+
+  if (!filling) {
+    throw new Error('Skid filling was not created');
+  }
+
+  const [updatedDispenser] = await conn
+    .update(dispensers)
+    .set({ currentKg: input.final_kg })
+    .where(eq(dispensers.id, dispenser.id))
+    .returning({ id: dispensers.id });
+
+  if (!updatedDispenser) {
+    throw new CngOperationsError('Dispenser not found', 'DISPENSER_NOT_FOUND');
+  }
+
+  return filling;
+}
+
 export async function createSkidFilling(
   input: CreateSkidFillingInput,
+  tx?: DbTransaction,
 ): Promise<SkidFilling> {
   const parsed = createSkidFillingSchema.parse(input);
 
-  return db.transaction(async (tx) => {
-    const [skid] = await tx
-      .select({ id: skids.id })
-      .from(skids)
-      .where(eq(skids.skidNum, parsed.skid_number));
+  if (tx) {
+    return createSkidFillingInTransaction(parsed, tx);
+  }
 
-    if (!skid) {
-      throw new CngOperationsError('Skid not found', 'SKID_NOT_FOUND');
-    }
-
-    const [dispenser] = await tx
-      .select({ id: dispensers.id })
-      .from(dispensers)
-      .where(eq(dispensers.dispNo, parsed.dispenser_number))
-      .for('update');
-
-    if (!dispenser) {
-      throw new CngOperationsError(
-        'Dispenser not found',
-        'DISPENSER_NOT_FOUND',
-      );
-    }
-
-    const [filling] = await tx
-      .insert(skidFillings)
-      .values({
-        skidId: skid.id,
-        dispenserId: dispenser.id,
-        residualPressure: parsed.res_pressure,
-        startTime: parsed.start_time ?? null,
-        stopTime: parsed.stop_time ?? null,
-        initialKg: parsed.initial_kg,
-        finalKg: parsed.final_kg,
-      })
-      .returning();
-
-    if (!filling) {
-      throw new Error('Skid filling was not created');
-    }
-
-    const [updatedDispenser] = await tx
-      .update(dispensers)
-      .set({ currentKg: parsed.final_kg })
-      .where(eq(dispensers.id, dispenser.id))
-      .returning({ id: dispensers.id });
-
-    if (!updatedDispenser) {
-      throw new CngOperationsError(
-        'Dispenser not found',
-        'DISPENSER_NOT_FOUND',
-      );
-    }
-
-    return filling;
-  });
+  return db.transaction((transaction) =>
+    createSkidFillingInTransaction(parsed, transaction),
+  );
 }
 
-export type CreateWaybill = {
-  waybill: Waybill;
-  created: boolean;
-};
+async function createWaybillInTransaction(
+  skidFillingId: string,
+  tx: DbTransaction,
+): Promise<CreateWaybillResult> {
+  const conn = dbtx(tx);
+  const [filling] = await conn
+    .select({ id: skidFillings.id })
+    .from(skidFillings)
+    .where(eq(skidFillings.id, skidFillingId))
+    .for('update');
 
-export async function createWaybill(
-  input: CreateWaybillInput,
-): Promise<CreateWaybill> {
-  const parsed = createWaybillSchema.parse(input);
+  if (!filling) {
+    throw new CngOperationsError(
+      'Skid filling not found',
+      'SKID_FILLING_NOT_FOUND',
+    );
+  }
 
-  return db.transaction(async (tx) => {
-    const [filling] = await tx
-      .select({ id: skidFillings.id })
-      .from(skidFillings)
-      .where(eq(skidFillings.id, parsed.skid_filling_id))
-      .for('update');
+  const [existingWaybill] = await conn
+    .select()
+    .from(waybills)
+    .where(eq(waybills.skidFillingId, skidFillingId));
 
-    if (!filling) {
-      throw new CngOperationsError(
-        'Skid filling not found',
-        'SKID_FILLING_NOT_FOUND',
-      );
-    }
+  if (existingWaybill) {
+    return { waybill: existingWaybill, created: false };
+  }
 
-    const [existingWaybill] = await tx
+  const [waybill] = await conn
+    .insert(waybills)
+    .values({ skidFillingId })
+    .onConflictDoNothing({ target: waybills.skidFillingId })
+    .returning();
+
+  if (!waybill) {
+    const [confirmedWaybill] = await conn
       .select()
       .from(waybills)
-      .where(eq(waybills.skidFillingId, parsed.skid_filling_id));
+      .where(eq(waybills.skidFillingId, skidFillingId));
 
-    if (existingWaybill) {
-      return { waybill: existingWaybill, created: false };
+    if (!confirmedWaybill) {
+      throw new Error('Waybill was not created or found');
     }
 
-    const [waybill] = await tx
-      .insert(waybills)
-      .values({
-        skidFillingId: parsed.skid_filling_id,
-      })
-      .onConflictDoNothing({ target: waybills.skidFillingId })
-      .returning();
+    return { waybill: confirmedWaybill, created: false };
+  }
 
-    if (!waybill) {
-      const [confirmedWaybill] = await tx
-        .select()
-        .from(waybills)
-        .where(eq(waybills.skidFillingId, parsed.skid_filling_id));
+  return { waybill, created: true };
+}
 
-      if (!confirmedWaybill) {
-        throw new Error('Waybill was not created or found');
-      }
+export async function createWaybill(
+  skidFillingId: CreateWaybillInput,
+  tx?: DbTransaction,
+): Promise<CreateWaybillResult> {
+  const parsedId = z.string().uuid().parse(skidFillingId);
 
-      return { waybill: confirmedWaybill, created: false };
-    }
+  if (tx) {
+    return createWaybillInTransaction(parsedId, tx);
+  }
 
-    return { waybill, created: true };
+  return db.transaction((transaction) =>
+    createWaybillInTransaction(parsedId, transaction),
+  );
+}
+
+export type CreateSkidFillingAndWaybillResult = {
+  filling: SkidFilling;
+  waybill: Waybill;
+};
+
+export async function createSkidFillingAndWaybill(
+  input: CreateSkidFillingInput,
+): Promise<CreateSkidFillingAndWaybillResult> {
+  return db.transaction(async (tx) => {
+    const filling = await createSkidFilling(input, tx);
+    const waybill = await createWaybill(filling.id, tx);
+
+    return { filling, waybill: waybill.waybill };
   });
 }
