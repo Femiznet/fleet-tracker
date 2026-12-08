@@ -92,6 +92,11 @@ export const waybillStatusEnum = pgEnum('waybill_status', [
   'delivery',
 ]);
 
+export const waybillAssignmentEndReasonEnum = pgEnum(
+  'waybill_assignment_end_reason',
+  ['trip_completed', 'reassigned', 'legacy_import'],
+);
+
 export const waybillStageLogTypeEnum = pgEnum('waybill_stage_log_type', [
   'SKID_LOADING_TIME',
   'OPERATION_TO_LOG',

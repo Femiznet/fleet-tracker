@@ -15,6 +15,7 @@ export {
   tripStatusEnum,
   truckLocationSourceEnum,
   truckStatusEnum,
+  waybillAssignmentEndReasonEnum,
   waybillStageLogTypeEnum,
   waybillStatusEnum,
   whatsappDispatchModeEnum,
@@ -51,6 +52,11 @@ export {
 } from './messages';
 export { drivers, type Driver, type NewDriver } from './drivers';
 export { dispensers, type Dispenser, type NewDispenser } from './dispensers';
+export {
+  driverRosterAssignments,
+  type DriverRosterAssignment,
+  type NewDriverRosterAssignment,
+} from './driver-roster-assignments';
 export { geofenceZones } from './geofence-zone';
 export { motormates, type Motormate, type NewMotormate } from './motormates';
 export {
@@ -81,6 +87,11 @@ export {
   type SkidFilling,
   type NewSkidFilling,
 } from './skid-fillings';
+export {
+  waybillAssignments,
+  type WaybillAssignment,
+  type NewWaybillAssignment,
+} from './waybill-assignments';
 export {
   waybillStageLogs,
   type WaybillStageLog,

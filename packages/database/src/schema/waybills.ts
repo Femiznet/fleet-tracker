@@ -32,8 +32,6 @@ export const waybills = pgTable(
     timeCredited: timestamp('time_credited', { withTimezone: true }),
     shipTo: varchar('ship_to', { length: 255 }),
     location: varchar('location', { length: 255 }),
-    driverName: varchar('driver_name', { length: 255 }),
-    lorryNumber: varchar('lorry_number', { length: 100 }),
     driverSignatureUrl: text('driver_signature_url'),
     departureTime: timestamp('departure_time', { withTimezone: true }),
     authorizingSignatureUrl: text('authorizing_signature_url'),
@@ -41,7 +39,6 @@ export const waybills = pgTable(
     receivedAt: timestamp('received_at', { withTimezone: true }),
     receiverSignatureUrl: text('receiver_signature_url'),
     bottomRemark: text('bottom_remark'),
-    motorMate: varchar('motor_mate', { length: 255 }),
   },
   (table) => [
     uniqueIndex('waybills_skid_filling_id_unique').on(table.skidFillingId),

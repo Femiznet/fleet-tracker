@@ -1,13 +1,15 @@
 import 'server-only';
 
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db, dbtx, type DbTransaction } from '@fleet/database';
 import {
+  waybillAssignments,
   waybillStageLogs,
   waybills,
   type Waybill,
 } from '@fleet/database/schema';
+import { assignWaybillResources } from './assignments';
 
 const updateLogisticsDetailsSchema = z
   .object({
@@ -16,9 +18,9 @@ const updateLogisticsDetailsSchema = z
     loading_station: z.string().trim().min(1).max(255),
     ship_to: z.string().trim().min(1).max(255),
     location: z.string().trim().min(1).max(255),
-    driver_name: z.string().trim().min(1).max(255),
-    lorry_number: z.string().trim().min(1).max(100),
-    motor_mate: z.string().trim().min(1).max(255),
+    driver_id: z.string().uuid(),
+    truck_id: z.string().uuid(),
+    motormate_id: z.string().uuid(),
   })
   .strict();
 
@@ -75,9 +77,6 @@ async function updateLogisticsDetailsInTransaction(
       loadingStation: input.loading_station,
       shipTo: input.ship_to,
       location: input.location,
-      driverName: input.driver_name,
-      lorryNumber: input.lorry_number,
-      motorMate: input.motor_mate,
       status: 'logistics',
     })
     .where(eq(waybills.id, input.waybill_id))
@@ -86,6 +85,16 @@ async function updateLogisticsDetailsInTransaction(
   if (!waybill) {
     throw new LogisticsWorkflowError('Waybill not found', 'WAYBILL_NOT_FOUND');
   }
+
+  await assignWaybillResources(
+    {
+      waybill_id: waybill.id,
+      driver_id: input.driver_id,
+      truck_id: input.truck_id,
+      motormate_id: input.motormate_id,
+    },
+    tx,
+  );
 
   return waybill;
 }
@@ -118,9 +127,6 @@ async function recordLogisticsToErpHandoffInTransaction(
       loadingStation: waybills.loadingStation,
       shipTo: waybills.shipTo,
       location: waybills.location,
-      driverName: waybills.driverName,
-      lorryNumber: waybills.lorryNumber,
-      motorMate: waybills.motorMate,
     })
     .from(waybills)
     .where(eq(waybills.id, waybillId))
@@ -137,14 +143,23 @@ async function recordLogisticsToErpHandoffInTransaction(
     );
   }
 
+  const [activeAssignment] = await conn
+    .select({ id: waybillAssignments.id })
+    .from(waybillAssignments)
+    .where(
+      and(
+        eq(waybillAssignments.waybillId, existingWaybill.id),
+        isNull(waybillAssignments.endedAt),
+      ),
+    )
+    .limit(1);
+
   if (
     !existingWaybill.orderDate ||
     !existingWaybill.loadingStation?.trim() ||
     !existingWaybill.shipTo?.trim() ||
     !existingWaybill.location?.trim() ||
-    !existingWaybill.driverName?.trim() ||
-    !existingWaybill.lorryNumber?.trim() ||
-    !existingWaybill.motorMate?.trim()
+    !activeAssignment
   ) {
     throw new LogisticsWorkflowError(
       'Logistics details must be complete before handoff',

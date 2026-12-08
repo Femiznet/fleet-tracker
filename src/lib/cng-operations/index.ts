@@ -1,4 +1,14 @@
 export {
+  AssignmentError,
+  assignWaybillResources,
+  changeDriverRosterAssignment,
+  completeWaybillTrip,
+} from './assignments';
+export type {
+  AssignWaybillResourcesInput,
+  ChangeDriverRosterAssignmentInput,
+} from './assignments';
+export {
   CngOperationsError,
   createSkidFilling,
   createSkidFillingAndWaybill,
