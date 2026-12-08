@@ -15,6 +15,13 @@
       "when": 1796735489907,
       "tag": "0001_generate-total-time",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796737989201,
+      "tag": "0002_optional-loading-times",
+      "breakpoints": true
     }
   ]
 }

@@ -27,9 +27,7 @@ export const skidFillings = pgTable(
     dischargePressure: numeric('discharge_pressure', { precision: 8, scale: 2 })
       .notNull()
       .default('250'),
-    startTime: timestamp('start_time', { withTimezone: true })
-      .notNull()
-      .defaultNow(),
+    startTime: timestamp('start_time', { withTimezone: true }),
     stopTime: timestamp('stop_time', { withTimezone: true }),
     totalTime: interval('total_time').generatedAlwaysAs(
       sql`"stop_time" - "start_time"`,
