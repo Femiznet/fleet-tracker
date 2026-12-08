@@ -48,6 +48,7 @@ export {
   type NewProcessedMessage,
 } from './messages';
 export { drivers, type Driver, type NewDriver } from './drivers';
+export { dispensers, type Dispenser, type NewDispenser } from './dispensers';
 export { geofenceZones } from './geofence-zone';
 export { motormates, type Motormate, type NewMotormate } from './motormates';
 export {
@@ -73,4 +74,9 @@ export type {
 } from './message-types';
 export { movements } from './movements';
 export { skids, type Skid, type NewSkid } from './skids';
+export {
+  skidFillings,
+  type SkidFilling,
+  type NewSkidFilling,
+} from './skid-fillings';
 export { trips, type Trip, type NewTrip } from './trips';
