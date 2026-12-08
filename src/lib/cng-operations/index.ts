@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { asc, eq, sql } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '@fleet/database';
 import {
@@ -122,7 +122,6 @@ export async function createSkidFilling(input: unknown): Promise<SkidFilling> {
           : {}),
         startTime: parsed.start_time,
         stopTime: parsed.stop_time,
-        totalTime: sql`${parsed.stop_time}::timestamptz - ${parsed.start_time}::timestamptz`,
         initialKg: parsed.initial_kg,
         finalKg: parsed.final_kg,
       })

@@ -31,7 +31,9 @@ export const skidFillings = pgTable(
       .notNull()
       .defaultNow(),
     stopTime: timestamp('stop_time', { withTimezone: true }),
-    totalTime: interval('total_time'),
+    totalTime: interval('total_time').generatedAlwaysAs(
+      sql`"stop_time" - "start_time"`,
+    ),
     initialKg: numeric('initial_kg', { precision: 12, scale: 3 }).notNull(),
     finalKg: numeric('final_kg', { precision: 12, scale: 3 }),
     netKg: numeric('net_kg', { precision: 12, scale: 3 }).generatedAlwaysAs(
