@@ -17,7 +17,8 @@ const updateLogisticsDetailsSchema = z
     order_date: z.iso.date(),
     loading_station: z.string().trim().min(1).max(255),
     ship_to: z.string().trim().min(1).max(255),
-    location: z.string().trim().min(1).max(255),
+    location: z.string().trim().min(1).max(255).nullable(),
+    prepared_by_name: z.string().trim().min(1).max(255),
     driver_id: z.string().uuid(),
     truck_id: z.string().uuid(),
     motormate_id: z.string().uuid(),
@@ -77,6 +78,7 @@ async function updateLogisticsDetailsInTransaction(
       loadingStation: input.loading_station,
       shipTo: input.ship_to,
       location: input.location,
+      preparedByName: input.prepared_by_name,
       status: 'logistics',
     })
     .where(eq(waybills.id, input.waybill_id))
@@ -158,7 +160,6 @@ async function recordLogisticsToErpHandoffInTransaction(
     !existingWaybill.orderDate ||
     !existingWaybill.loadingStation?.trim() ||
     !existingWaybill.shipTo?.trim() ||
-    !existingWaybill.location?.trim() ||
     !activeAssignment
   ) {
     throw new LogisticsWorkflowError(
