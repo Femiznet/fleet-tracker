@@ -6,7 +6,7 @@ import { Button } from '@base-ui/react/button';
 import { Switch } from '@base-ui/react/switch';
 import { createDispatchAction, createPickupAction } from '@/actions/movements';
 import { ClearFieldButton } from '@/components/ClearFieldButton';
-import { announceFleetDataChanged } from '@/lib/fleet-data-events';
+import { announceFleetDataChanged } from '@/lib/events/fleet-data-events';
 import {
   emptyDispatchFormDraft,
   useMovementFormDraftHydration,

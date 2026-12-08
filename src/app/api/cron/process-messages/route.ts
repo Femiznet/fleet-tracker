@@ -4,10 +4,10 @@ import {
   messagesFeatureAvailable,
   processPendingMessages,
 } from '@/generated/messages-feature';
-import { apiErrorResponse } from '@/lib/api-errors';
-import { cronAuthorizationError } from '@/lib/cron-auth';
+import { apiErrorResponse } from '@/lib/api/api-errors';
+import { cronAuthorizationError } from '@/lib/cron/cron-auth';
 import { isCronJobEnabled } from '@/lib/cron/settings';
-import { withCronAdvisoryLock } from '@/lib/cron-lock';
+import { withCronAdvisoryLock } from '@/lib/cron/cron-lock';
 
 // export const dynamic = 'force-dynamic'; // never cache this route
 // export const maxDuration = 60;          // seconds; raise if your backlog can be large

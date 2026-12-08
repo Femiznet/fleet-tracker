@@ -101,6 +101,7 @@ CREATE TABLE "dispatch_created_notifications" (
 CREATE TABLE "dispensers" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"disp_no" varchar(100) NOT NULL,
+	"current_kg" numeric(12, 3) DEFAULT '0' NOT NULL,
 	CONSTRAINT "dispensers_disp_no_unique" UNIQUE("disp_no")
 );
 --> statement-breakpoint
@@ -349,7 +350,7 @@ CREATE INDEX "trips_movement_status_direction_idx" ON "trips" USING btree ("move
 CREATE UNIQUE INDEX "unq_active_movement_direction" ON "trips" USING btree ("movement_id","direction") WHERE "trips"."status" != 'cancelled';--> statement-breakpoint
 CREATE INDEX "trucks_status_idx" ON "trucks" USING btree ("status");--> statement-breakpoint
 CREATE INDEX "waybill_stage_logs_waybill_id_idx" ON "waybill_stage_logs" USING btree ("waybill_id");--> statement-breakpoint
-CREATE INDEX "waybills_skid_filling_id_idx" ON "waybills" USING btree ("skid_filling_id");
+CREATE UNIQUE INDEX "waybills_skid_filling_id_unique" ON "waybills" USING btree ("skid_filling_id");
 --> statement-breakpoint
 CREATE OR REPLACE FUNCTION create_arrival_notification()
 RETURNS TRIGGER

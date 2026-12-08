@@ -1,7 +1,7 @@
 // app/api/cron/sync-locations/route.ts
 import { NextResponse } from 'next/server';
-import { apiErrorResponse } from '@/lib/api-errors';
-import { cronAuthorizationError } from '@/lib/cron-auth';
+import { apiErrorResponse } from '@/lib/api/api-errors';
+import { cronAuthorizationError } from '@/lib/cron/cron-auth';
 import { isCronJobEnabled } from '@/lib/cron/settings';
 import {
   processBatchTruckLocations,
@@ -10,7 +10,7 @@ import {
 } from '@/generated/trucks-feature';
 import { getCleanAddress } from '@/lib/hcltracker/address';
 import { getCleanVehicles, type CleanVehicle } from '@/lib/hcltracker/vehicles';
-import { withCronAdvisoryLock } from '@/lib/cron-lock';
+import { withCronAdvisoryLock } from '@/lib/cron/cron-lock';
 
 const VEHICLE_PAGE_SIZE = 100;
 const LOCATION_BATCH_SIZE = 100;

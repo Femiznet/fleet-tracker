@@ -30,15 +30,9 @@ function safeMessage(message: string): string {
       /\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?):\/\/[^\s"'<>]+/gi,
       '[REDACTED DATABASE URL]',
     )
-    .replace(
-      /\b(https?:\/\/)([^\s/?#:@]+:[^\s/?#@]+)@/gi,
-      '$1[REDACTED]@',
-    )
+    .replace(/\b(https?:\/\/)([^\s/?#:@]+:[^\s/?#@]+)@/gi, '$1[REDACTED]@')
     .replace(/\b(https?:\/\/[^\s?#]+)\?[^\s#]*/gi, '$1?[REDACTED]')
-    .replace(
-      /\bbearer\s+[a-z0-9._~+/-]+=*/gi,
-      'Bearer [REDACTED]',
-    )
+    .replace(/\bbearer\s+[a-z0-9._~+/-]+=*/gi, 'Bearer [REDACTED]')
     .replace(
       /(["']?(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|passwd|secret|authorization)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;}]+)/gi,
       '$1[REDACTED]',
@@ -68,8 +62,7 @@ function getFailureDetails(error: unknown): FailureDetails[] {
         : typeof current.message === 'string'
           ? current.message
           : undefined;
-    const code =
-      typeof current.code === 'string' ? current.code : undefined;
+    const code = typeof current.code === 'string' ? current.code : undefined;
     const status =
       typeof current.status === 'number' ? current.status : undefined;
     const name =
@@ -114,10 +107,7 @@ export function logActionFailure(action: string, error: unknown): void {
   logFailure('[Server Action Failure]', 'action', action, error);
 }
 
-export function logApplicationFailure(
-  context: string,
-  error: unknown,
-): void {
+export function logApplicationFailure(context: string, error: unknown): void {
   unstable_rethrow(error);
   logFailure('[Application Failure]', 'context', context, error);
 }

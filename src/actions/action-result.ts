@@ -1,6 +1,6 @@
 import { formatDbError } from '@fleet/database/errors';
-import { treeifyZodError } from '@/lib/errors';
-import { logActionFailure } from '@/lib/action-error-logging';
+import { treeifyZodError } from '@/lib/validation/errors';
+import { logActionFailure } from '@/lib/logging/action-error-logging';
 import { unstable_rethrow } from 'next/navigation';
 import type { ZodError } from 'zod';
 

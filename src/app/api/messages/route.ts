@@ -1,4 +1,4 @@
-import { apiErrorResponse } from '@/lib/api-errors';
+import { apiErrorResponse } from '@/lib/api/api-errors';
 import {
   handleIncomingMessage,
   messagesFeatureAvailable,

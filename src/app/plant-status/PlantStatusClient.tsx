@@ -42,7 +42,7 @@ import type { PlantStatusTruckOption } from '@/actions/trucks';
 import {
   announceFleetDataChanged,
   subscribeToFleetDataChanges,
-} from '@/lib/fleet-data-events';
+} from '@/lib/events/fleet-data-events';
 import {
   createPlantStatusDraftId,
   usePlantStatusDraftHydration,

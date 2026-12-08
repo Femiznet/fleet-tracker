@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { unstable_rethrow } from 'next/navigation';
-import { treeifyZodError } from './errors';
-import { logApplicationFailure } from './action-error-logging';
+import { logApplicationFailure } from '../logging/action-error-logging';
+import { treeifyZodError } from '../validation/errors';
 import type { ZodError } from 'zod';
 
 export interface ApiErrorInfo {

@@ -1,9 +1,9 @@
 import {
   createSkidSpreadsheetBuffer,
   parseSkidImportFields,
-} from '@/lib/skid-spreadsheets';
-import { logApplicationFailure } from '@/lib/action-error-logging';
-import { skidImportFields } from '@/lib/skid-spreadsheet-fields';
+} from '@/lib/skids/skid-spreadsheets';
+import { logApplicationFailure } from '@/lib/logging/action-error-logging';
+import { skidImportFields } from '@/lib/skids/skid-spreadsheet-fields';
 import { authenticatedApiError } from '@/lib/supabase/auth';
 
 function isSpreadsheetFormat(value: string | null): value is 'csv' | 'xlsx' {

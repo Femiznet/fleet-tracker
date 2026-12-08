@@ -24,7 +24,7 @@ import {
   restartTrip,
   switchDispatchTrackingMode,
 } from '@/generated/movements-feature';
-import { getMovementActionError } from '@/lib/movement-api-errors';
+import { getMovementActionError } from '@/lib/movements/movement-api-errors';
 import {
   completeMovementRequestSchema,
   cancelMovementRequestSchema,

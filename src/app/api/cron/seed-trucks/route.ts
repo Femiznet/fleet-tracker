@@ -1,7 +1,7 @@
 // app/api/cron/seed-trucks/route.ts
 import { NextResponse } from 'next/server';
-import { apiErrorResponse } from '@/lib/api-errors';
-import { cronAuthorizationError } from '@/lib/cron-auth';
+import { apiErrorResponse } from '@/lib/api/api-errors';
+import { cronAuthorizationError } from '@/lib/cron/cron-auth';
 import { seedTrucksFromHclTracker } from '@/lib/cron/seed-trucks';
 import {
   trucksFeatureAvailable,

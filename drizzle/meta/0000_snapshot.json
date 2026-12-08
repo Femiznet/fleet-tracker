@@ -1,5 +1,5 @@
 {
-  "id": "124c78f9-9147-448d-b08a-f02fa99e7ec7",
+  "id": "67967057-361d-4d1d-a44f-d93cf90823de",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -692,6 +692,13 @@
           "type": "varchar(100)",
           "primaryKey": false,
           "notNull": true
+        },
+        "current_kg": {
+          "name": "current_kg",
+          "type": "numeric(12, 3)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'0'"
         }
       },
       "indexes": {},
@@ -2408,8 +2415,8 @@
         }
       },
       "indexes": {
-        "waybills_skid_filling_id_idx": {
-          "name": "waybills_skid_filling_id_idx",
+        "waybills_skid_filling_id_unique": {
+          "name": "waybills_skid_filling_id_unique",
           "columns": [
             {
               "expression": "skid_filling_id",
@@ -2418,7 +2425,7 @@
               "nulls": "last"
             }
           ],
-          "isUnique": false,
+          "isUnique": true,
           "concurrently": false,
           "method": "btree",
           "with": {}

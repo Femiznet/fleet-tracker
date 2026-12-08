@@ -12,7 +12,7 @@ import {
   type DispatchCreatedNotificationItem,
 } from '@/actions/notifications';
 import type { ActionResult } from '@/actions/action-result';
-import { subscribeToFleetDataChanges } from '@/lib/fleet-data-events';
+import { subscribeToFleetDataChanges } from '@/lib/events/fleet-data-events';
 import { useToastStore } from '@/stores/toasts';
 
 type OperationsNotification = {

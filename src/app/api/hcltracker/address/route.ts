@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { apiValidationErrorResponse } from '@/lib/api-errors';
+import { apiValidationErrorResponse } from '@/lib/api/api-errors';
 import {
   addressCoordinatesSchema,
   fetchHclAddress,

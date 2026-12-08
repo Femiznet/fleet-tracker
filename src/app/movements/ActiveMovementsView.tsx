@@ -19,11 +19,11 @@ import type {
   MovementListItem,
   MovementListPage,
 } from '@/generated/movements-feature';
-import { movementListActionResponseSchema } from '@/lib/movement-response-schemas';
+import { movementListActionResponseSchema } from '@/lib/movements/movement-response-schemas';
 import {
   announceFleetDataChanged,
   subscribeToFleetDataChanges,
-} from '@/lib/fleet-data-events';
+} from '@/lib/events/fleet-data-events';
 import {
   useMovementFormDraftHydration,
   useMovementFormDraftStore,

@@ -13,7 +13,7 @@ import {
   useMovementFormDraftStore,
   type NewMovementType,
 } from '@/stores/movement-form-drafts';
-import { subscribeToFleetDataChanges } from '@/lib/fleet-data-events';
+import { subscribeToFleetDataChanges } from '@/lib/events/fleet-data-events';
 import { MovementWorkspaceNavigation } from '../MovementWorkspaceNavigation';
 
 const MOVEMENT_TYPES = [

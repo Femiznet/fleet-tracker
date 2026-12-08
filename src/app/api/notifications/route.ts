@@ -2,7 +2,7 @@ import {
   listArrivalNotificationsAction,
   listDispatchCreatedNotificationsAction,
 } from '@/actions/notifications';
-import { actionResponse } from '@/lib/action-response';
+import { actionResponse } from '@/lib/api/action-response';
 
 export async function GET() {
   const [arrivals, dispatches] = await Promise.all([

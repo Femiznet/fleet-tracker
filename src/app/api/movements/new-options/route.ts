@@ -3,7 +3,7 @@ import { listCustomersByGeofenceTypeAction } from '@/actions/customers';
 import { listReturnOriginGeofencesAction } from '@/actions/movements';
 import { listDispatchSkidsAction } from '@/actions/skids';
 import { listDispatchTrucksAction } from '@/actions/trucks';
-import { actionResponse } from '@/lib/action-response';
+import { actionResponse } from '@/lib/api/action-response';
 import { z } from 'zod';
 
 const movementTypeSchema = z.enum(['dispatch', 'pickup']);

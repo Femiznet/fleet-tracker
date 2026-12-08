@@ -10,7 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import type { ActionResult } from '@/actions/action-result';
-import { subscribeToFleetDataChanges } from '@/lib/fleet-data-events';
+import { subscribeToFleetDataChanges } from '@/lib/events/fleet-data-events';
 import type {
   MovementLocationAssetFilter,
   MovementLocationCategory,

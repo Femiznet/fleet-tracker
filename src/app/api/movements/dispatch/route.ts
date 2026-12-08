@@ -1,6 +1,6 @@
 import { createDispatchAction } from '@/actions/movements';
 import { failedAction } from '@/actions/action-result';
-import { actionResponse } from '@/lib/action-response';
+import { actionResponse } from '@/lib/api/action-response';
 import { authenticatedApiError } from '@/lib/supabase/auth';
 
 export async function POST(req: Request) {

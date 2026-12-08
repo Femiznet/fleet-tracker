@@ -8,7 +8,7 @@ import {
   testUpdateParserAction,
   upsertAiConfiguration,
 } from '@/actions/admin/ai-configuration';
-import type { AiConfigurationDto } from '@/lib/ai-configuration-store';
+import type { AiConfigurationDto } from '@/lib/ai-configuration/ai-configuration-store';
 import type { AiUpdateParserResult } from '@/generated/messages-feature';
 
 const presets = {

@@ -13,8 +13,8 @@ import { db } from '@fleet/database';
 import { aiConfigurations } from '@fleet/database/schema';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-import { logActionFailure } from '@/lib/action-error-logging';
-import { decryptAiApiKey } from '@/lib/ai-configuration-crypto';
+import { logActionFailure } from '@/lib/logging/action-error-logging';
+import { decryptAiApiKey } from '@/lib/ai-configuration/ai-configuration-crypto';
 import {
   deleteAiConfigurationRecord,
   listActiveAiUpdateProviderConfigurations,
@@ -22,8 +22,8 @@ import {
   swapAiConfigurationPriorityRecord,
   upsertAiConfigurationRecord,
   type AiConfigurationDto,
-} from '@/lib/ai-configuration-store';
-import { validateAiEndpoint } from '@/lib/ai-configuration-endpoint';
+} from '@/lib/ai-configuration/ai-configuration-store';
+import { validateAiEndpoint } from '@/lib/ai-configuration/ai-configuration-endpoint';
 import {
   messagesFeatureAvailable,
   parseUpdateWithAiPrimary,

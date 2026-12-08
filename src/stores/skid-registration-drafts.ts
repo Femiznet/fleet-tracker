@@ -8,7 +8,7 @@ import {
   skidImportFields,
   type SkidExportField,
   type SkidImportField,
-} from '@/lib/skid-spreadsheet-fields';
+} from '@/lib/skids/skid-spreadsheet-fields';
 
 export type SkidState = 'empty' | 'loading' | 'loaded' | 'on_hold';
 export type SpreadsheetFormat = 'csv' | 'xlsx';

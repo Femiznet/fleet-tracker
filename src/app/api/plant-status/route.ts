@@ -3,7 +3,7 @@ import {
   updatePlantStatusAction,
 } from '@/actions/plant-status';
 import { failedAction } from '@/actions/action-result';
-import { actionResponse } from '@/lib/action-response';
+import { actionResponse } from '@/lib/api/action-response';
 import { authenticatedApiError } from '@/lib/supabase/auth';
 
 /**

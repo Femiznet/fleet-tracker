@@ -16,7 +16,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { registerSkidAction } from '@/actions/skids';
-import { announceFleetDataChanged } from '@/lib/fleet-data-events';
+import { announceFleetDataChanged } from '@/lib/events/fleet-data-events';
 import { useToastStore } from '@/stores/toasts';
 import {
   useSkidRegistrationDraftHydration,
@@ -29,7 +29,7 @@ import {
   skidImportFields,
   type SkidExportField,
   type SkidImportField,
-} from '@/lib/skid-spreadsheet-fields';
+} from '@/lib/skids/skid-spreadsheet-fields';
 import { SkidInventoryManager } from './SkidInventoryManager';
 import { TruckShortNumberManager } from './TruckShortNumberManager';
 

@@ -1,5 +1,5 @@
 import { listActiveMovementsAction } from '@/actions/movements';
-import { actionResponse } from '@/lib/action-response';
+import { actionResponse } from '@/lib/api/action-response';
 
 export async function GET(request: Request) {
   const searchParams = new URL(request.url).searchParams;

@@ -8,7 +8,7 @@ import {
   updateSkidManagementItemAction,
   type SkidManagementItem,
 } from '@/actions/skids';
-import { announceFleetDataChanged } from '@/lib/fleet-data-events';
+import { announceFleetDataChanged } from '@/lib/events/fleet-data-events';
 import { useSkidRegistrationDraftStore } from '@/stores/skid-registration-drafts';
 import { useToastStore } from '@/stores/toasts';
 

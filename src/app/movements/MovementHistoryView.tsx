@@ -11,7 +11,7 @@ import type {
   MovementListItem,
   MovementListPage,
 } from '@/generated/movements-feature';
-import { movementListActionResponseSchema } from '@/lib/movement-response-schemas';
+import { movementListActionResponseSchema } from '@/lib/movements/movement-response-schemas';
 import {
   useMovementFormDraftHydration,
   useMovementFormDraftStore,
@@ -24,7 +24,7 @@ import {
   getMovementTypeLabel,
   getStatusBadgeClasses,
 } from './movement-ui';
-import { subscribeToFleetDataChanges } from '@/lib/fleet-data-events';
+import { subscribeToFleetDataChanges } from '@/lib/events/fleet-data-events';
 
 const PAGE_SIZE = 25;
 const FLEET_DATA_REFRESH_INTERVAL_MS = 30_000;

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { apiErrorResponse } from '@/lib/api-errors';
+import { apiErrorResponse } from '@/lib/api/api-errors';
 
 export const HCL_URL = process.env.HCL_BASE_URL!;
 

@@ -5,7 +5,7 @@ import {
   changeDispatchDestinationAction,
   listDispatchDestinationCustomersAction,
 } from '@/actions/movements';
-import { announceFleetDataChanged } from '@/lib/fleet-data-events';
+import { announceFleetDataChanged } from '@/lib/events/fleet-data-events';
 import { useToastStore } from '@/stores/toasts';
 
 interface DestinationCustomer {

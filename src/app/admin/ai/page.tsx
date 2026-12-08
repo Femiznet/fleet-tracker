@@ -1,6 +1,6 @@
 import { connection } from 'next/server';
 import { AiConfigurationPanel } from './AiConfigurationPanel';
-import { listAiConfigurationDtos } from '@/lib/ai-configuration-store';
+import { listAiConfigurationDtos } from '@/lib/ai-configuration/ai-configuration-store';
 import { getCurrentUser, isAdminEmail } from '@/lib/supabase/auth';
 
 export default async function AiSettingsPage() {

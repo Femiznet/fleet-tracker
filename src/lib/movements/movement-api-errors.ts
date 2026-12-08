@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
 import { unstable_rethrow } from 'next/navigation';
-import { getApiErrorInfo } from '@/lib/api-errors';
-import { logActionFailure } from '@/lib/action-error-logging';
-import type { ApiErrorInfo } from '@/lib/api-errors';
+import { getApiErrorInfo } from '@/lib/api/api-errors';
+import { logActionFailure } from '@/lib/logging/action-error-logging';
+import type { ApiErrorInfo } from '@/lib/api/api-errors';
 
 export type MovementActionError = ApiErrorInfo & {
   status: number;

@@ -6,7 +6,7 @@ import {
   isIndevelopmentMode,
   verifyLocalTestSession,
 } from '@/lib/supabase/local-test-auth';
-import { logApplicationFailure } from '@/lib/action-error-logging';
+import { logApplicationFailure } from '@/lib/logging/action-error-logging';
 
 function isPublicPath(pathname: string): boolean {
   return (

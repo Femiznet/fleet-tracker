@@ -1,11 +1,11 @@
 import {
   date,
-  index,
   numeric,
   pgTable,
   text,
   timestamp,
   uuid,
+  uniqueIndex,
   varchar,
 } from 'drizzle-orm/pg-core';
 import { skidFillings } from './skid-fillings';
@@ -43,7 +43,9 @@ export const waybills = pgTable(
     bottomRemark: text('bottom_remark'),
     motorMate: varchar('motor_mate', { length: 255 }),
   },
-  (table) => [index('waybills_skid_filling_id_idx').on(table.skidFillingId)],
+  (table) => [
+    uniqueIndex('waybills_skid_filling_id_unique').on(table.skidFillingId),
+  ],
 );
 
 export type Waybill = typeof waybills.$inferSelect;

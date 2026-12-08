@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { logApplicationFailure } from '@/lib/action-error-logging';
+import { logApplicationFailure } from '@/lib/logging/action-error-logging';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
 function getSafeNextPath(value: string | null, baseUrl: string): string {

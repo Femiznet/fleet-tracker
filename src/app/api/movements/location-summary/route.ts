@@ -1,5 +1,5 @@
 import { getMovementLocationDashboardAction } from '@/actions/movements/location-summary';
-import { actionResponse } from '@/lib/action-response';
+import { actionResponse } from '@/lib/api/action-response';
 import { authenticatedApiError } from '@/lib/supabase/auth';
 
 export async function GET(request: Request) {

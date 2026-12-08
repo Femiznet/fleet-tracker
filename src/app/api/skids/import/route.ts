@@ -12,12 +12,12 @@ import {
   parseSkidImportFields,
   readSkidImportWorksheet,
   suggestSkidSlugNumber,
-} from '@/lib/skid-spreadsheets';
-import { logApplicationFailure } from '@/lib/action-error-logging';
+} from '@/lib/skids/skid-spreadsheets';
+import { logApplicationFailure } from '@/lib/logging/action-error-logging';
 import {
   skidImportFields,
   type SkidImportField,
-} from '@/lib/skid-spreadsheet-fields';
+} from '@/lib/skids/skid-spreadsheet-fields';
 import { authenticatedApiError } from '@/lib/supabase/auth';
 
 type ImportIssue = {

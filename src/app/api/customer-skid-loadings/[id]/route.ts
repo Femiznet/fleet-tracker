@@ -1,6 +1,6 @@
 import { updateCustomerSkidLoadingAction } from '@/actions/customer-skid-loadings';
 import { failedAction } from '@/actions/action-result';
-import { actionResponse } from '@/lib/action-response';
+import { actionResponse } from '@/lib/api/action-response';
 import { authenticatedApiError } from '@/lib/supabase/auth';
 
 type RouteContext = {
