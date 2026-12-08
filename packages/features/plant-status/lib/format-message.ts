@@ -204,9 +204,7 @@ export function formatPlantStatusMessage(
     '*[SKIDS]*:',
     formatWrappedEntries(
       snapshot.maintenance.skids.map((skid) =>
-        formatSkidStatus(skid.skidNum, skid.state, [
-          ...(skid.isForWashing ? ['Washing'] : []),
-          ...(skid.isNew ? ['New'] : []),
+        formatSkidStatus(skid.skidNum, skid.state,
           ...(skid.maintenanceNote ? [`(${skid.maintenanceNote})`] : []),
         ]),
       ),
