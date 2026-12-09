@@ -27,10 +27,12 @@ export function CronJobsPanel({
 }) {
   const [settings, setSettings] = useState(initialSettings);
   const [message, setMessage] = useState('');
+  const [pendingAction, setPendingAction] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   function toggleJob(setting: CronJobSetting) {
     setMessage('');
+    setPendingAction(`job-${setting.name}`);
     startTransition(async () => {
       const result = await setCronJobEnabledAction({
         name: setting.name,
@@ -38,6 +40,7 @@ export function CronJobsPanel({
       });
 
       if (!result.success) {
+        setPendingAction(null);
         setMessage(result.error.error);
         return;
       }
@@ -47,13 +50,16 @@ export function CronJobsPanel({
           item.name === setting.name ? result.data : item,
         ),
       );
+      setPendingAction(null);
     });
   }
 
   function seedTrucks() {
     setMessage('');
+    setPendingAction('seed-trucks');
     startTransition(async () => {
       const result = await seedTrucksAction();
+      setPendingAction(null);
       setMessage(
         result.success
           ? `Truck seeding completed. Added ${result.data} new truck${result.data === 1 ? '' : 's'}.`
@@ -85,11 +91,15 @@ export function CronJobsPanel({
                   ? 'bg-[var(--success)] text-white'
                   : 'border border-[var(--border)] bg-[var(--bg)] text-[var(--fg)]'
               }`}
-              disabled={isPending}
+              disabled={isPending && pendingAction === `job-${setting.name}`}
               onClick={() => toggleJob(setting)}
               type="button"
             >
-              {setting.enabled ? 'Enabled - turn off' : 'Disabled - turn on'}
+              {isPending && pendingAction === `job-${setting.name}`
+                ? 'Updating…'
+                : setting.enabled
+                  ? 'Enabled - turn off'
+                  : 'Disabled - turn on'}
             </button>
           </section>
         );
@@ -103,11 +113,13 @@ export function CronJobsPanel({
         </p>
         <button
           className="mt-4 min-h-11 rounded-xl bg-[var(--brand)] px-4 text-sm font-bold text-[var(--brand-foreground)] disabled:opacity-60"
-          disabled={isPending}
+          disabled={isPending && pendingAction === 'seed-trucks'}
           onClick={seedTrucks}
           type="button"
         >
-          {isPending ? 'Working...' : 'Seed trucks now'}
+          {isPending && pendingAction === 'seed-trucks'
+            ? 'Working...'
+            : 'Seed trucks now'}
         </button>
       </section>
 
