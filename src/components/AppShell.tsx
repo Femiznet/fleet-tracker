@@ -169,7 +169,7 @@ function MobileNavigation({
   return (
     <nav
       aria-label="Mobile navigation"
-      className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-[var(--border)] bg-[var(--card)]/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgb(23_42_58/0.08)] backdrop-blur md:hidden print:hidden"
+      className="z-30 grid shrink-0 grid-cols-5 border-t border-[var(--border)] bg-[var(--card)]/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgb(23_42_58/0.08)] backdrop-blur md:hidden print:hidden"
     >
       {mobileNavigationItems.map((item) => {
         const Icon = item.icon;
@@ -256,7 +256,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   if (isAuthPage) return <>{children}</>;
 
   return (
-    <div className="min-h-screen w-full min-w-0 max-w-full overflow-x-clip md:flex">
+    <div className="flex h-dvh w-full min-w-0 max-w-full flex-col overflow-x-clip md:min-h-screen md:h-auto md:flex-row print:block print:h-auto print:min-h-0">
       <aside
         className={`fixed inset-y-0 left-0 z-40 hidden min-w-0 flex-col border-r border-[var(--border)] bg-[var(--card)] p-3 md:flex print:hidden ${
           isSidebarCollapsed ? 'w-20' : 'w-64'
@@ -318,13 +318,13 @@ export function AppShell({ children }: { children: ReactNode }) {
       </aside>
 
       <div
-        className={`w-full min-w-0 max-w-full flex-1 overflow-x-clip print:ml-0 print:w-full print:overflow-visible ${
+        className={`flex min-h-0 w-full min-w-0 max-w-full flex-1 flex-col overflow-x-clip print:ml-0 print:w-full print:overflow-visible print:min-h-0 ${
           isSidebarCollapsed
-            ? 'md:ml-20 md:w-[calc(100%-5rem)]'
-            : 'md:ml-64 md:w-[calc(100%-16rem)]'
+            ? 'md:ml-20 md:w-[calc(100%-5rem)] md:min-h-screen md:overflow-visible'
+            : 'md:ml-64 md:w-[calc(100%-16rem)] md:min-h-screen md:overflow-visible'
         }`}
       >
-        <header className="sticky top-0 z-40 flex min-h-14 w-full min-w-0 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--bg)]/95 px-3 py-2 shadow-sm backdrop-blur sm:px-6 md:justify-end print:hidden">
+        <header className="z-40 flex min-h-14 shrink-0 w-full min-w-0 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--bg)]/95 px-3 py-2 shadow-sm backdrop-blur sm:px-6 md:sticky md:top-0 md:justify-end print:hidden">
           <div className="min-w-0 flex-1 md:hidden">
             <FleetBrand />
           </div>
@@ -341,7 +341,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </form>
           </div>
         </header>
-        <div className="w-full min-w-0 max-w-full pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0 print:pb-0">
+        <div className="min-h-0 w-full min-w-0 max-w-full flex-1 overflow-y-auto overscroll-y-contain md:flex-none md:overflow-visible print:overflow-visible print:pb-0">
           {children}
         </div>
       </div>
