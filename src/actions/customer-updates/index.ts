@@ -130,10 +130,35 @@ export async function listCustomerUpdatesAction(): Promise<ActionResult<Customer
       }
     }
 
-    const customerUpdates = [...grouped.values()].sort((a, b) =>
-      (b.latest.receivedAt ?? '').localeCompare(a.latest.receivedAt ?? '') ||
-      a.customerName.localeCompare(b.customerName),
+    const allCustomers = await db
+      .select({
+        customerId: customers.id,
+        customerName: customers.name,
+        location: customers.location,
+      })
+      .from(customers)
+      .where(eq(customers.isActive, true))
+      .orderBy(customers.name);
+
+    const customerUpdates: CustomerUpdateSummary[] = allCustomers.map((customer) =>
+      grouped.get(customer.customerId) ?? {
+        customerId: customer.customerId,
+        customerName: customer.customerName,
+        location: customer.location,
+        latest: null,
+        history: [],
+        hasUnreadUpdate: false,
+        pressure: null,
+        flowRate: null,
+        remainingHours: null,
+      },
     );
+
+    customerUpdates.sort((a, b) => {
+      const aTime = a.latest?.receivedAt ?? '';
+      const bTime = b.latest?.receivedAt ?? '';
+      return bTime.localeCompare(aTime) || a.customerName.localeCompare(b.customerName);
+    });
 
     return {
       success: true,

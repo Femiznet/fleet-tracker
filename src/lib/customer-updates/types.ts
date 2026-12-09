@@ -16,7 +16,7 @@ export type CustomerUpdateSummary = {
   customerId: string;
   customerName: string;
   location: string | null;
-  latest: CustomerUpdateHistoryItem;
+  latest: CustomerUpdateHistoryItem | null;
   history: CustomerUpdateHistoryItem[];
   hasUnreadUpdate: boolean;
   pressure: number | null;
