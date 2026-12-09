@@ -37,6 +37,8 @@ import {
   type MessageWriteResult,
 } from './message-repository';
 import type { AiDispatchParserResult } from './ai-dispatch-parser';
+import { isUpdate, parseUpdate } from './update-parser';
+import type { CustomerUpdateMessage } from '@fleet/database/schema';
 
 type ProcessingOutcome = 'ok' | 'needs_review' | 'failed' | 'ignored';
 const DISPATCH_PARSE_CONCURRENCY = 5;
@@ -394,9 +396,53 @@ export async function processPendingMessages(
 
   const dispatchMessages = pending.filter((message) => {
     if (message.type === 'dispatch') return true;
-    skippedIds.push(message.id);
     return false;
   });
+
+  const updateMessages = pending.filter((message) => {
+    if (message.type === 'update') return true;
+    return false;
+  });
+
+  for (const message of updateMessages) {
+    try {
+      if (!isUpdate(message.text)) {
+        rows.push({
+          messageId: message.id,
+          customerId: message.customerId,
+          status: 'failed',
+          warnings: ['not_a_customer_update'],
+          data: null,
+        });
+        skippedIds.push(message.id);
+        continue;
+      }
+
+      const parsed = parseUpdate(message.text);
+      const data: CustomerUpdateMessage = parsed.data;
+      rows.push({
+        messageId: message.id,
+        customerId: message.customerId,
+        status: parsed.status,
+        warnings: parsed.warnings,
+        data,
+      });
+    } catch (error) {
+      rows.push({
+        messageId: message.id,
+        customerId: message.customerId,
+        status: 'failed',
+        warnings: [error instanceof Error ? error.message : String(error)],
+        data: null,
+      });
+    }
+  }
+
+  for (const message of pending) {
+    if (message.type !== 'dispatch' && message.type !== 'update') {
+      skippedIds.push(message.id);
+    }
+  }
   const parsedRows = await mapWithConcurrency(
     dispatchMessages,
     DISPATCH_PARSE_CONCURRENCY,

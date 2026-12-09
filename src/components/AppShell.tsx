@@ -8,6 +8,7 @@ import {
   ClipboardCheck,
   Bot,
   Factory,
+  Gauge as GaugeIcon,
   Truck as TruckIcon,
   Gauge,
   Home as HomeIcon,
@@ -62,6 +63,12 @@ const navigationItems = [
     icon: Users,
   },
   {
+    id: 'customer-updates',
+    label: 'Customer updates',
+    href: '/customer-updates',
+    icon: GaugeIcon,
+  },
+  {
     id: 'plant-status',
     label: 'Plant status',
     href: '/plant-status',
@@ -109,6 +116,7 @@ const moreNavigationItems = [
   navigationItems[9],
   navigationItems[10],
   navigationItems[11],
+  navigationItems[12],
 ] as const;
 
 function PrimaryNavigation({
