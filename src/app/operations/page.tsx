@@ -1,16 +1,26 @@
 import { OperationsForm } from '@/components/modules/operations/OperationsForm';
 import { createOperationsRecordAction } from '@/actions/cng-operations';
-import { listOperationsOptions } from '@/lib/cng-operations/queries';
-import type { OperationsOptions } from '@/lib/cng-operations/ui-types';
+import {
+  listOperationsOptions,
+  listPendingOperationsWaybills,
+} from '@/lib/cng-operations/queries';
+import type {
+  OperationsOptions,
+  OperationsReceipt,
+} from '@/lib/cng-operations/ui-types';
 import { requireAuthenticatedUser } from '@/lib/supabase/auth';
 
 export default async function OperationsPage() {
   await requireAuthenticatedUser();
   let options: OperationsOptions = { skids: [], dispensers: [] };
+  let pendingWaybills: OperationsReceipt[] = [];
   let optionsError: string | null = null;
 
   try {
-    options = await listOperationsOptions();
+    [options, pendingWaybills] = await Promise.all([
+      listOperationsOptions(),
+      listPendingOperationsWaybills(),
+    ]);
   } catch {
     optionsError =
       'Operations data is unavailable. Check that the database schema is initialized.';
@@ -31,6 +41,7 @@ export default async function OperationsPage() {
 
         <OperationsForm
           options={options}
+          pendingWaybills={pendingWaybills}
           optionsError={optionsError}
           createAction={createOperationsRecordAction}
         />

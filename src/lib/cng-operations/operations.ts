@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db, dbtx, type DbTransaction } from '@fleet/database';
 import {
@@ -11,6 +11,7 @@ import {
   type SkidFilling,
   type Waybill,
 } from '@fleet/database/schema';
+import type { OperationsWaybillSnapshot } from '@fleet/database/schema';
 
 function decimalInput(
   integerDigits: number,
@@ -70,7 +71,10 @@ export class CngOperationsError extends Error {
   constructor(
     message: string,
     readonly code:
-      'DISPENSER_NOT_FOUND' | 'SKID_NOT_FOUND' | 'SKID_FILLING_NOT_FOUND',
+      | 'DISPENSER_NOT_FOUND'
+      | 'SKID_NOT_FOUND'
+      | 'SKID_FILLING_NOT_FOUND'
+      | 'WAYBILL_PAIR_PENDING',
   ) {
     super(message);
     this.name = 'CngOperationsError';
@@ -101,6 +105,26 @@ async function createSkidFillingInTransaction(
 
   if (!dispenser) {
     throw new CngOperationsError('Dispenser not found', 'DISPENSER_NOT_FOUND');
+  }
+
+  const [pendingWaybill] = await conn
+    .select({ id: waybills.id })
+    .from(waybills)
+    .innerJoin(skidFillings, eq(waybills.skidFillingId, skidFillings.id))
+    .where(
+      and(
+        eq(waybills.status, 'operations'),
+        eq(skidFillings.skidId, skid.id),
+        eq(skidFillings.dispenserId, dispenser.id),
+      ),
+    )
+    .limit(1);
+
+  if (pendingWaybill) {
+    throw new CngOperationsError(
+      'A pending waybill already exists for this skid and dispenser.',
+      'WAYBILL_PAIR_PENDING',
+    );
   }
 
   const [filling] = await conn
@@ -154,8 +178,10 @@ async function createWaybillInTransaction(
 ): Promise<CreateWaybillResult> {
   const conn = dbtx(tx);
   const [filling] = await conn
-    .select({ id: skidFillings.id })
+    .select({ filling: skidFillings, skid: skids, dispenser: dispensers })
     .from(skidFillings)
+    .innerJoin(skids, eq(skidFillings.skidId, skids.id))
+    .innerJoin(dispensers, eq(skidFillings.dispenserId, dispensers.id))
     .where(eq(skidFillings.id, skidFillingId))
     .for('update');
 
@@ -175,9 +201,39 @@ async function createWaybillInTransaction(
     return { waybill: existingWaybill, created: false };
   }
 
+  const createdAt = new Date();
+  const snapshot: OperationsWaybillSnapshot = {
+    createdAt: createdAt.toISOString(),
+    waybillNumber: null,
+    orderDate: null,
+    loadingStation: null,
+    shipTo: null,
+    location: null,
+    temperatureC: '35',
+    remark: null,
+    preparedByName: null,
+    timeCredited: null,
+    skidNumber: filling.skid.skidNum,
+    dispenserNumber: filling.dispenser.dispNo,
+    residualPressure: filling.filling.residualPressure,
+    dischargePressure: filling.filling.dischargePressure,
+    startTime: filling.filling.startTime?.toISOString() ?? null,
+    stopTime: filling.filling.stopTime?.toISOString() ?? null,
+    initialKg: filling.filling.initialKg,
+    finalKg: filling.filling.finalKg,
+    netKg: filling.filling.netKg,
+    scmFilled: filling.filling.scmFilled,
+  };
+
   const [waybill] = await conn
     .insert(waybills)
-    .values({ skidFillingId })
+    .values({
+      skidFillingId,
+      skidId: filling.filling.skidId,
+      dispenserId: filling.filling.dispenserId,
+      createdAt,
+      operationsSnapshot: snapshot,
+    })
     .onConflictDoNothing({ target: waybills.skidFillingId })
     .returning();
 

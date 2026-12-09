@@ -97,5 +97,10 @@ export {
   type WaybillStageLog,
   type NewWaybillStageLog,
 } from './waybill-stage-logs';
-export { waybills, type Waybill, type NewWaybill } from './waybills';
+export {
+  waybills,
+  type Waybill,
+  type NewWaybill,
+  type OperationsWaybillSnapshot,
+} from './waybills';
 export { trips, type Trip, type NewTrip } from './trips';

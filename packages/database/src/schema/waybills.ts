@@ -1,5 +1,7 @@
+import { sql } from 'drizzle-orm';
 import {
   date,
+  jsonb,
   numeric,
   pgTable,
   text,
@@ -9,7 +11,32 @@ import {
   varchar,
 } from 'drizzle-orm/pg-core';
 import { skidFillings } from './skid-fillings';
+import { dispensers } from './dispensers';
+import { skids } from './skids';
 import { waybillStatusEnum } from './enums';
+
+export type OperationsWaybillSnapshot = {
+  createdAt: string;
+  waybillNumber: string | null;
+  orderDate: string | null;
+  loadingStation: string | null;
+  shipTo: string | null;
+  location: string | null;
+  temperatureC: string | null;
+  remark: string | null;
+  preparedByName: string | null;
+  timeCredited: string | null;
+  skidNumber: string;
+  dispenserNumber: string;
+  residualPressure: string;
+  dischargePressure: string;
+  startTime: string | null;
+  stopTime: string | null;
+  initialKg: string;
+  finalKg: string | null;
+  netKg: string | null;
+  scmFilled: string | null;
+};
 
 export const waybills = pgTable(
   'waybills',
@@ -19,6 +46,14 @@ export const waybills = pgTable(
     skidFillingId: uuid('skid_filling_id')
       .notNull()
       .references(() => skidFillings.id),
+    skidId: uuid('skid_id').references(() => skids.id),
+    dispenserId: uuid('dispenser_id').references(() => dispensers.id),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    operationsSnapshot: jsonb('operations_snapshot').$type<
+      OperationsWaybillSnapshot
+    >(),
     waybillNumber: varchar('waybill_number', { length: 100 }).unique(),
     orderDate: date('order_date', { mode: 'string' }),
     loadingStation: varchar('loading_station', { length: 255 }),
@@ -42,6 +77,9 @@ export const waybills = pgTable(
   },
   (table) => [
     uniqueIndex('waybills_skid_filling_id_unique').on(table.skidFillingId),
+    uniqueIndex('waybills_pending_assets_unique')
+      .on(table.skidId, table.dispenserId)
+      .where(sql`${table.status} = 'operations'`),
   ],
 );
 

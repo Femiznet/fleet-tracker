@@ -1,5 +1,5 @@
 {
-  "id": "913c61b4-9545-47a6-a40e-12e8bd92cc70",
+  "id": "7df49c2b-665d-4256-983f-c43a34213d65",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -2598,6 +2598,31 @@
           "primaryKey": false,
           "notNull": true
         },
+        "skid_id": {
+          "name": "skid_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "dispenser_id": {
+          "name": "dispenser_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "operations_snapshot": {
+          "name": "operations_snapshot",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "waybill_number": {
           "name": "waybill_number",
           "type": "varchar(100)",
@@ -2717,6 +2742,28 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "waybills_pending_assets_unique": {
+          "name": "waybills_pending_assets_unique",
+          "columns": [
+            {
+              "expression": "skid_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "dispenser_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"waybills\".\"status\" = 'operations'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -2726,6 +2773,32 @@
           "tableTo": "skid_fillings",
           "columnsFrom": [
             "skid_filling_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "waybills_skid_id_skids_id_fk": {
+          "name": "waybills_skid_id_skids_id_fk",
+          "tableFrom": "waybills",
+          "tableTo": "skids",
+          "columnsFrom": [
+            "skid_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "waybills_dispenser_id_dispensers_id_fk": {
+          "name": "waybills_dispenser_id_dispensers_id_fk",
+          "tableFrom": "waybills",
+          "tableTo": "dispensers",
+          "columnsFrom": [
+            "dispenser_id"
           ],
           "columnsTo": [
             "id"

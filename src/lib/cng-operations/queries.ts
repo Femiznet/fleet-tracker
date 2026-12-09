@@ -23,6 +23,7 @@ import {
   type Waybill,
   type WaybillStageLog,
 } from '@fleet/database/schema';
+import type { OperationsReceipt } from './ui-types';
 
 export type OperationsOptions = {
   skids: { skidNum: string }[];
@@ -39,6 +40,55 @@ export async function listOperationsOptions(): Promise<OperationsOptions> {
   ]);
 
   return { skids: skidRows, dispensers: dispenserRows };
+}
+
+export async function listPendingOperationsWaybills(): Promise<
+  OperationsReceipt[]
+> {
+  const rows = await db
+    .select({
+      waybill: waybills,
+      filling: skidFillings,
+      skid: skids,
+      dispenser: dispensers,
+    })
+    .from(waybills)
+    .innerJoin(skidFillings, eq(waybills.skidFillingId, skidFillings.id))
+    .innerJoin(skids, eq(skidFillings.skidId, skids.id))
+    .innerJoin(dispensers, eq(skidFillings.dispenserId, dispensers.id))
+    .where(eq(waybills.status, 'operations'))
+    .orderBy(asc(waybills.createdAt), asc(waybills.id));
+
+  return rows.map(({ waybill, filling, skid, dispenser }) => {
+    const snapshot = waybill.operationsSnapshot ?? {
+      createdAt: waybill.createdAt.toISOString(),
+      waybillNumber: waybill.waybillNumber,
+      orderDate: waybill.orderDate,
+      loadingStation: waybill.loadingStation,
+      shipTo: waybill.shipTo,
+      location: waybill.location,
+      temperatureC: waybill.temperatureC,
+      remark: waybill.remark,
+      preparedByName: waybill.preparedByName,
+      timeCredited: waybill.timeCredited?.toISOString() ?? null,
+      skidNumber: skid.skidNum,
+      dispenserNumber: dispenser.dispNo,
+      residualPressure: filling.residualPressure,
+      dischargePressure: filling.dischargePressure,
+      startTime: filling.startTime?.toISOString() ?? null,
+      stopTime: filling.stopTime?.toISOString() ?? null,
+      initialKg: filling.initialKg,
+      finalKg: filling.finalKg,
+      netKg: filling.netKg,
+      scmFilled: filling.scmFilled,
+    };
+
+    return {
+      ...snapshot,
+      fillingId: filling.id,
+      waybillId: waybill.id,
+    };
+  });
 }
 
 const uuidSchema = z.string().uuid();

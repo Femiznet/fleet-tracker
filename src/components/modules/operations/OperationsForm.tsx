@@ -1,13 +1,23 @@
 'use client';
 
 import {
+  useEffect,
   useState,
   useSyncExternalStore,
   useTransition,
   type FormEvent,
 } from 'react';
 import { Autocomplete } from '@base-ui/react/autocomplete';
-import { Check, ChevronDown, Printer, Save } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Printer,
+  Save,
+  Search,
+  X,
+} from 'lucide-react';
 import { showToast } from '@/lib/toasts';
 import type {
   OperationsActionResult,
@@ -17,6 +27,7 @@ import type {
 
 type OperationsFormProps = {
   options?: OperationsOptions;
+  pendingWaybills?: OperationsReceipt[];
   optionsError?: string | null;
   createAction?: (input: unknown) => Promise<OperationsActionResult>;
 };
@@ -118,6 +129,7 @@ function restoreOperationsDraft(storedDraft: string | null): OperationsDraft {
 }
 
 type SearchableAssetOption = { value: string; label: string };
+const pendingWaybillsPerPage = 5;
 
 type SearchableAssetSelectProps = {
   id?: string;
@@ -144,6 +156,7 @@ function SearchableAssetSelect({
 }: SearchableAssetSelectProps = {}) {
   const [query, setQuery] = useState('');
   const [isSearching, setIsSearching] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
   const selectedOption = options.find(
     (option) => option.value === selectedValue,
   );
@@ -153,7 +166,7 @@ function SearchableAssetSelect({
       <label htmlFor={id}>{label}</label>
       <Autocomplete.Root
         items={options}
-        open={query.trim().length > 0}
+        open={isOpen && query.trim().length > 0}
         value={isSearching ? query : (selectedOption?.label ?? '')}
         onValueChange={(nextValue, eventDetails) => {
           if (eventDetails.reason === 'item-press') {
@@ -163,11 +176,13 @@ function SearchableAssetSelect({
             if (selected) onSelectedValueChange?.(selected.value);
             setQuery('');
             setIsSearching(false);
+            setIsOpen(false);
             return;
           }
 
           setQuery(nextValue);
           setIsSearching(true);
+          setIsOpen(nextValue.trim().length > 0);
           onSelectedValueChange?.('');
         }}
         itemToStringValue={(option) => option.label}
@@ -182,12 +197,14 @@ function SearchableAssetSelect({
                 placeholder={placeholder}
                 className="w-full bg-transparent outline-none placeholder:text-[var(--muted)]"
                 onFocus={() => {
-                  setQuery('');
-                  setIsSearching(true);
+                  setIsOpen(false);
                 }}
                 onBlur={() => {
-                  setQuery('');
-                  setIsSearching(false);
+                  setIsOpen(false);
+                  if (selectedOption) {
+                    setQuery('');
+                    setIsSearching(false);
+                  }
                 }}
               />
             </Autocomplete.InputGroup>
@@ -473,7 +490,11 @@ function OperationsPrintout({ receipt }: { receipt: OperationsReceipt }) {
               time: printableTime(receipt.startTime),
               totalTime: durationLabel(receipt.startTime, receipt.stopTime),
             },
-            { department: 'Operation to log' },
+            {
+              department: 'Operation to log',
+              date: printableDate(receipt.createdAt),
+              time: printableTime(receipt.createdAt),
+            },
             { department: 'Logistics to ERP' },
             { department: 'ERP to logistics' },
             { department: 'Gate out time' },
@@ -501,11 +522,18 @@ function OperationsPrintout({ receipt }: { receipt: OperationsReceipt }) {
 
 export function OperationsForm({
   options = { skids: [], dispensers: [] },
+  pendingWaybills: initialPendingWaybills = [],
   optionsError = null,
   createAction,
 }: OperationsFormProps = {}) {
   const [error, setError] = useState<string | null>(null);
-  const [receipt, setReceipt] = useState<OperationsReceipt | null>(null);
+  const [pendingWaybills, setPendingWaybills] = useState(
+    initialPendingWaybills,
+  );
+  const [pendingSearch, setPendingSearch] = useState('');
+  const [pendingPage, setPendingPage] = useState(1);
+  const [previewSelection, setPreviewSelection] = useState<string[] | null>(null);
+  const [printSelection, setPrintSelection] = useState<string[] | null>(null);
   const [isPending, startTransition] = useTransition();
   const storedDraft = useSyncExternalStore(
     subscribeToOperationsDraft,
@@ -519,6 +547,50 @@ export function OperationsForm({
     getServerHydrationSnapshot,
   );
   const hasOptions = options.skids.length > 0 && options.dispensers.length > 0;
+  const normalizedPendingSearch = pendingSearch.trim().toLocaleLowerCase();
+  const filteredPendingWaybills = pendingWaybills.filter((waybill) => {
+    if (!normalizedPendingSearch) return true;
+    return [
+      waybill.waybillNumber,
+      waybill.waybillId,
+      waybill.skidNumber,
+      waybill.dispenserNumber,
+      printableDate(waybill.createdAt),
+      printableTime(waybill.createdAt),
+    ].some((value) =>
+      value?.toLocaleLowerCase().includes(normalizedPendingSearch),
+    );
+  });
+  const pendingPageCount = Math.max(
+    1,
+    Math.ceil(filteredPendingWaybills.length / pendingWaybillsPerPage),
+  );
+  const activePendingPage = Math.min(pendingPage, pendingPageCount);
+  const pendingPageStart = (activePendingPage - 1) * pendingWaybillsPerPage;
+  const visiblePendingWaybills = filteredPendingWaybills.slice(
+    pendingPageStart,
+    pendingPageStart + pendingWaybillsPerPage,
+  );
+  const previewWaybills = previewSelection
+    ? pendingWaybills.filter((waybill) =>
+        previewSelection.includes(waybill.waybillId),
+      )
+    : [];
+
+  useEffect(() => {
+    if (!printSelection) return;
+
+    function finishPrinting() {
+      setPrintSelection(null);
+    }
+
+    window.addEventListener('afterprint', finishPrinting);
+    const printTimeout = window.setTimeout(() => window.print(), 0);
+    return () => {
+      window.clearTimeout(printTimeout);
+      window.removeEventListener('afterprint', finishPrinting);
+    };
+  }, [printSelection]);
 
   function updateDraft<Key extends keyof OperationsDraft>(
     key: Key,
@@ -563,7 +635,8 @@ export function OperationsForm({
         return;
       }
 
-      setReceipt(result.data);
+      setPendingWaybills((current) => [result.data, ...current]);
+      setPendingPage(1);
       showToast('success', 'Operations record saved and waybill created.');
       saveOperationsDraft(initialOperationsDraft);
     });
@@ -730,8 +803,206 @@ export function OperationsForm({
         ) : null}
       </section>
 
-      {receipt ? (
-        <OperationsPrintout receipt={receipt} />
+      <section className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-4 shadow-sm sm:p-6 print:hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-bold">Pending waybills</h2>
+            <p className="mt-1 text-sm text-[var(--muted)]">
+              {pendingWaybills.length} awaiting Logistics
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={pendingWaybills.length === 0}
+            onClick={() =>
+              setPreviewSelection(
+                pendingWaybills.map((waybill) => waybill.waybillId),
+              )
+            }
+            className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold text-[var(--fg)] transition-colors hover:bg-[var(--bg)] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Printer aria-hidden="true" size={16} />
+            Print all
+          </button>
+        </div>
+
+        {pendingWaybills.length === 0 ? (
+          <p className="mt-4 rounded-md bg-[var(--surface)] p-4 text-sm text-[var(--muted)]">
+            No pending waybills.
+          </p>
+        ) : (
+          <>
+            <label className="relative mt-4 block max-w-lg">
+              <span className="sr-only">Search pending waybills</span>
+              <Search
+                aria-hidden="true"
+                size={17}
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)]"
+              />
+              <input
+                type="search"
+                value={pendingSearch}
+                onChange={(event) => {
+                  setPendingSearch(event.target.value);
+                  setPendingPage(1);
+                }}
+                placeholder="Search waybill, skid, dispenser, or date"
+                className="min-h-11 w-full rounded-lg border border-[var(--border)] bg-[var(--card)] pl-10 pr-3 text-sm font-normal"
+              />
+            </label>
+
+            {filteredPendingWaybills.length === 0 ? (
+              <p className="mt-4 rounded-md bg-[var(--surface)] p-4 text-sm text-[var(--muted)]">
+                No pending waybills match that search.
+              </p>
+            ) : (
+              <ul className="mt-4 divide-y divide-[var(--border)] border-y border-[var(--border)]">
+                {visiblePendingWaybills.map((waybill) => (
+                  <li
+                    key={waybill.waybillId}
+                    className="flex flex-wrap items-center justify-between gap-3 py-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold">
+                        {waybill.waybillNumber || 'Pending'} · Skid{' '}
+                        {waybill.skidNumber} · Dispenser{' '}
+                        {waybill.dispenserNumber}
+                      </p>
+                      <p className="mt-0.5 text-xs text-[var(--muted)]">
+                        Created {printableDate(waybill.createdAt)}{' '}
+                        {printableTime(waybill.createdAt)}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label={`Print waybill for skid ${waybill.skidNumber}`}
+                      onClick={() =>
+                        setPreviewSelection([waybill.waybillId])
+                      }
+                      className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold text-[var(--fg)] transition-colors hover:bg-[var(--bg)]"
+                    >
+                      <Printer aria-hidden="true" size={16} />
+                      Print
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {filteredPendingWaybills.length > 0 ? (
+              <div className="mt-4 flex flex-col gap-3 border-t border-[var(--border)] pt-3 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-sm text-[var(--muted)]">
+                  Showing {pendingPageStart + 1}–
+                  {Math.min(
+                    pendingPageStart + pendingWaybillsPerPage,
+                    filteredPendingWaybills.length,
+                  )}{' '}
+                  of {filteredPendingWaybills.length}
+                </p>
+                <div className="flex items-center justify-between gap-2 sm:justify-end">
+                  <button
+                    type="button"
+                    aria-label="Previous pending waybills page"
+                    title="Previous page"
+                    disabled={activePendingPage === 1}
+                    onClick={() =>
+                      setPendingPage((page) => Math.max(1, page - 1))
+                    }
+                    className="grid size-10 shrink-0 place-items-center rounded-lg border border-[var(--border)] text-[var(--fg)] transition-colors hover:bg-[var(--bg)] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <ChevronLeft aria-hidden="true" size={18} />
+                  </button>
+                  <span className="min-w-20 text-center text-sm font-medium tabular-nums">
+                    Page {activePendingPage} of {pendingPageCount}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Next pending waybills page"
+                    title="Next page"
+                    disabled={activePendingPage === pendingPageCount}
+                    onClick={() =>
+                      setPendingPage((page) =>
+                        Math.min(pendingPageCount, page + 1),
+                      )
+                    }
+                    className="grid size-10 shrink-0 place-items-center rounded-lg border border-[var(--border)] text-[var(--fg)] transition-colors hover:bg-[var(--bg)] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <ChevronRight aria-hidden="true" size={18} />
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </>
+        )}
+      </section>
+
+      {previewSelection ? (
+        <div className="fixed inset-0 z-[100] bg-black/50 p-2 backdrop-blur-sm sm:p-6 print:hidden">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="waybill-preview-title"
+            className="mx-auto flex h-full max-h-[calc(100dvh-1rem)] max-w-5xl flex-col overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--card)] shadow-2xl sm:max-h-[calc(100dvh-3rem)]"
+          >
+            <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] px-4 py-3 sm:px-5">
+              <div>
+                <h2 id="waybill-preview-title" className="text-base font-bold">
+                  {previewWaybills.length === 1
+                    ? 'Waybill preview'
+                    : `Pending waybills · ${previewWaybills.length}`}
+                </h2>
+                <p className="text-sm text-[var(--muted)]">
+                  {previewWaybills.length} sheet
+                  {previewWaybills.length === 1 ? '' : 's'} selected
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPreviewSelection(null)}
+                  className="grid size-10 place-items-center rounded-lg border border-[var(--border)] text-[var(--muted)] hover:bg-[var(--bg)] hover:text-[var(--fg)]"
+                  aria-label="Close print preview"
+                  title="Close preview"
+                >
+                  <X aria-hidden="true" size={18} />
+                </button>
+                <button
+                  type="button"
+                  disabled={previewWaybills.length === 0}
+                  onClick={() => setPrintSelection(previewSelection)}
+                  className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[var(--brand)] px-3 text-sm font-bold text-[var(--brand-foreground)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <Printer aria-hidden="true" size={16} />
+                  Print
+                </button>
+              </div>
+            </header>
+            <div className="min-h-0 flex-1 overflow-auto p-3 sm:p-5">
+              <div className="mx-auto w-full max-w-[190mm]">
+                {previewWaybills.map((waybill) => (
+                  <div key={waybill.waybillId} className="mb-5 last:mb-0">
+                    <OperationsPrintout receipt={waybill} />
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+        </div>
+      ) : null}
+
+      {printSelection ? (
+        <div className="hidden print:block">
+          {pendingWaybills
+            .filter((waybill) => printSelection.includes(waybill.waybillId))
+            .map((waybill) => (
+              <div
+                key={waybill.waybillId}
+                className="print:break-after-page last:print:break-after-auto"
+              >
+                <OperationsPrintout receipt={waybill} />
+              </div>
+            ))}
+        </div>
       ) : null}
     </div>
   );

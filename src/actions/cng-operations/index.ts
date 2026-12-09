@@ -40,28 +40,12 @@ export async function createOperationsRecordAction(
   try {
     await requireAuthenticatedUser();
     const result = await createSkidFillingAndWaybill(parsed.data);
+    const snapshot = result.waybill.operationsSnapshot;
+    if (!snapshot) throw new Error('The saved waybill snapshot is missing.');
     const receipt: OperationsReceipt = {
+      ...snapshot,
       fillingId: result.filling.id,
       waybillId: result.waybill.id,
-      waybillNumber: result.waybill.waybillNumber,
-      orderDate: result.waybill.orderDate,
-      loadingStation: result.waybill.loadingStation,
-      shipTo: result.waybill.shipTo,
-      location: result.waybill.location,
-      preparedByName: result.waybill.preparedByName,
-      timeCredited: result.waybill.timeCredited?.toISOString() ?? null,
-      temperatureC: result.waybill.temperatureC,
-      remark: result.waybill.remark,
-      skidNumber: parsed.data.skid_number,
-      dispenserNumber: parsed.data.dispenser_number,
-      residualPressure: result.filling.residualPressure,
-      dischargePressure: result.filling.dischargePressure,
-      startTime: result.filling.startTime?.toISOString() ?? null,
-      stopTime: result.filling.stopTime?.toISOString() ?? null,
-      initialKg: result.filling.initialKg,
-      finalKg: result.filling.finalKg,
-      netKg: result.filling.netKg,
-      scmFilled: result.filling.scmFilled,
     };
 
     return { success: true, data: receipt };
