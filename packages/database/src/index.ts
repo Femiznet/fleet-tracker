@@ -9,6 +9,17 @@ declare global {
 }
 
 function getDatabaseUrl(): { url: string; isCloudflare: boolean } {
+  if (
+    process.env.MODE === 'dev' &&
+    process.env.ENVIRONMENT === 'development'
+  ) {
+    const developmentUrl = process.env.DEV_DATABASE_URL;
+    if (!developmentUrl) {
+      throw new Error('DEV_DATABASE_URL is required when MODE=dev');
+    }
+    return { url: developmentUrl, isCloudflare: false };
+  }
+
   try {
     const hyperdrive = getCloudflareContext().env.HYPERDRIVE;
     if (hyperdrive) {
@@ -23,14 +34,6 @@ function getDatabaseUrl(): { url: string; isCloudflare: boolean } {
     ) {
       throw error;
     }
-  }
-
-  if (process.env.MODE === 'dev' && Boolean(process.env.ENVIRONMENT === 'development')) {
-    const developmentUrl = process.env.DEV_DATABASE_URL;
-    if (!developmentUrl) {
-      throw new Error('DEV_DATABASE_URL is required when MODE=dev');
-    }
-    return { url: developmentUrl, isCloudflare: false };
   }
 
   const databaseUrl = process.env.DATABASE_URL;

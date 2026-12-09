@@ -1,5 +1,10 @@
 @import 'tailwindcss';
 
+@page waybill {
+  size: A4 portrait;
+  margin: 10mm;
+}
+
 :root {
   --bg: #f2f7fc;
   --card: #ffffff;

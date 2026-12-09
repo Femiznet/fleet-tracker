@@ -24,6 +24,23 @@ import {
   type WaybillStageLog,
 } from '@fleet/database/schema';
 
+export type OperationsOptions = {
+  skids: { skidNum: string }[];
+  dispensers: { dispNo: string; currentKg: string }[];
+};
+
+export async function listOperationsOptions(): Promise<OperationsOptions> {
+  const [skidRows, dispenserRows] = await Promise.all([
+    db.select({ skidNum: skids.skidNum }).from(skids).orderBy(asc(skids.skidNum)),
+    db
+      .select({ dispNo: dispensers.dispNo, currentKg: dispensers.currentKg })
+      .from(dispensers)
+      .orderBy(asc(dispensers.dispNo)),
+  ]);
+
+  return { skids: skidRows, dispensers: dispenserRows };
+}
+
 const uuidSchema = z.string().uuid();
 
 export type WaybillDetails = {

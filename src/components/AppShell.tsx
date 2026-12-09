@@ -8,6 +8,7 @@ import {
   ClipboardCheck,
   Bot,
   Factory,
+  Gauge,
   Home as HomeIcon,
   LogOut,
   MapPinned,
@@ -28,6 +29,12 @@ const navigationItems = [
     label: 'Movements',
     href: '/movements',
     icon: ClipboardList,
+  },
+  {
+    id: 'operations',
+    label: 'Operations',
+    href: '/operations',
+    icon: Gauge,
   },
   {
     id: 'tracking',
@@ -83,16 +90,17 @@ type ActiveSection = (typeof navigationItems)[number]['id'];
 const mobileNavigationItems = [
   navigationItems[0],
   navigationItems[1],
-  navigationItems[2],
-  navigationItems[5],
+  navigationItems[3],
+  navigationItems[6],
 ] as const;
 const moreNavigationItems = [
-  navigationItems[3],
+  navigationItems[2],
   navigationItems[4],
-  navigationItems[6],
+  navigationItems[5],
   navigationItems[7],
   navigationItems[8],
   navigationItems[9],
+  navigationItems[10],
 ] as const;
 
 function PrimaryNavigation({
@@ -143,7 +151,7 @@ function MobileNavigation({
   return (
     <nav
       aria-label="Mobile navigation"
-      className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-[var(--border)] bg-[var(--card)]/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgb(23_42_58/0.08)] backdrop-blur md:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-[var(--border)] bg-[var(--card)]/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgb(23_42_58/0.08)] backdrop-blur md:hidden print:hidden"
     >
       {mobileNavigationItems.map((item) => {
         const Icon = item.icon;
@@ -230,7 +238,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-screen w-full min-w-0 max-w-full overflow-x-clip md:flex">
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 min-w-0 flex-col border-r border-[var(--border)] bg-[var(--card)] p-3 md:flex">
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 min-w-0 flex-col border-r border-[var(--border)] bg-[var(--card)] p-3 md:flex print:hidden">
         <FleetBrand />
         <div className="mt-8">
           <p className="mb-3 px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--muted)]">
@@ -252,8 +260,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         </form>
       </aside>
 
-      <div className="w-full min-w-0 max-w-full flex-1 overflow-x-clip md:ml-64 md:w-[calc(100%-16rem)]">
-        <header className="sticky top-0 z-40 flex min-h-14 w-full min-w-0 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--bg)]/95 px-3 py-2 shadow-sm backdrop-blur sm:px-6 md:justify-end">
+      <div className="w-full min-w-0 max-w-full flex-1 overflow-x-clip md:ml-64 md:w-[calc(100%-16rem)] print:ml-0 print:w-full print:overflow-visible">
+        <header className="sticky top-0 z-40 flex min-h-14 w-full min-w-0 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--bg)]/95 px-3 py-2 shadow-sm backdrop-blur sm:px-6 md:justify-end print:hidden">
           <div className="min-w-0 flex-1 md:hidden">
             <FleetBrand />
           </div>
@@ -270,7 +278,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </form>
           </div>
         </header>
-        <div className="w-full min-w-0 max-w-full pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0">
+        <div className="w-full min-w-0 max-w-full pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0 print:pb-0">
           {children}
         </div>
       </div>

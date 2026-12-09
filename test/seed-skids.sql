@@ -17,6 +17,10 @@ INSERT INTO skids (
   ('0005', 'GASTECH PLANT', 'maintenance', 'loaded')
 ON CONFLICT (skid_num) DO NOTHING;
 
+INSERT INTO dispensers (disp_no)
+VALUES ('1')
+ON CONFLICT (disp_no) DO NOTHING;
+
 SELECT skid_num, current_loc, status, state
 FROM skids
 WHERE skid_num IN ('0000', '0001', '0002', '0003', '0004', '0005')
