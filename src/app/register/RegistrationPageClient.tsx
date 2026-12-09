@@ -9,7 +9,6 @@ import {
 } from 'react';
 import {
   ChevronDown,
-  Clock3,
   Download,
   FileSpreadsheet,
   PackagePlus,
@@ -32,6 +31,11 @@ import {
 } from '@/lib/skids/skid-spreadsheet-fields';
 import { SkidInventoryManager } from './SkidInventoryManager';
 import { TruckShortNumberManager } from './TruckShortNumberManager';
+import { SafeModule } from '@/components/ui/safe-module';
+import { DriverRegistrationModule } from '@/components/modules/registration/DriverRegistrationModule';
+import { MotormateRegistrationModule } from '@/components/modules/registration/MotormateRegistrationModule';
+import { TruckAssignmentModule } from '@/components/modules/registration/TruckAssignmentModule';
+import { RegistrationSpreadsheetToolsModule } from '@/components/modules/registration/RegistrationSpreadsheetToolsModule';
 
 type ImportIssue = {
   row: number;
@@ -72,13 +76,15 @@ const skidStateOptions = [
 ] as const;
 
 const registrationTypes = [
-  { label: 'Skids', available: true },
-  { label: 'Trucks', available: false },
-  { label: 'Customers', available: false },
-  { label: 'Drivers', available: false },
-  { label: 'Motormates', available: false },
-  { label: 'Other records', available: false },
-];
+  { key: 'skids', label: 'Skids' },
+  { key: 'trucks', label: 'Assigned trucks' },
+  { key: 'customers', label: 'Customers' },
+  { key: 'drivers', label: 'Drivers' },
+  { key: 'motormates', label: 'Motormates' },
+  { key: 'other', label: 'Other records' },
+] as const;
+
+type RegistrationCategory = (typeof registrationTypes)[number]['key'];
 
 function defaultLocation(locations: string[]) {
   return (
@@ -157,6 +163,8 @@ export function RegistrationPageClient({
   >(null);
   const spreadsheetToolsRef = useRef<HTMLElement>(null);
   const activeSpreadsheetPanelRef = useRef<HTMLDivElement>(null);
+  const [activeCategory, setActiveCategory] =
+    useState<RegistrationCategory>('skids');
 
   useEffect(() => {
     if (!hasDraftHydrated || form.currentLoc || locations.length === 0) return;
@@ -342,38 +350,82 @@ export function RegistrationPageClient({
         <div className="mb-4">
           <h2 className="text-sm font-bold">Choose what to register</h2>
           <p className="mt-1 text-sm text-[var(--muted)]">
-            Skid registration is available now. Other registration types will be
-            added later.
+            Select a registration category.
           </p>
         </div>
-        <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {registrationTypes.map((type) => (
-            <li key={type.label}>
-              <button
-                type="button"
-                aria-pressed={type.available}
-                disabled={!type.available}
-                className={`flex min-h-14 w-full items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-left ${
-                  type.available
-                    ? 'border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand)]'
-                    : 'cursor-not-allowed border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] opacity-75'
-                }`}
-              >
-                <span className="font-semibold">{type.label}</span>
-                {type.available ? (
-                  <PackagePlus aria-hidden="true" size={18} />
-                ) : (
-                  <span className="flex items-center gap-1.5 rounded-full border border-[var(--border)] px-2 py-1 text-[10px] font-semibold">
-                    <Clock3 aria-hidden="true" size={12} />
-                    Coming soon
-                  </span>
-                )}
-              </button>
-            </li>
-          ))}
+        <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+          {registrationTypes.map((type) => {
+            const isAvailable =
+              type.key === 'skids' ||
+              type.key === 'trucks' ||
+              type.key === 'drivers' ||
+              type.key === 'motormates';
+            return (
+              <li key={type.key}>
+                <button
+                  type="button"
+                  aria-pressed={activeCategory === type.key}
+                  disabled={!isAvailable}
+                  onClick={() => setActiveCategory(type.key)}
+                  className={`flex min-h-14 w-full items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-left ${
+                    activeCategory === type.key
+                      ? 'border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand)]'
+                      : isAvailable
+                        ? 'border-[var(--border)] bg-[var(--card)] text-[var(--fg)]'
+                        : 'cursor-not-allowed border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] opacity-75'
+                  }`}
+                >
+                  <span className="text-sm font-semibold">{type.label}</span>
+                  {isAvailable ? (
+                    <PackagePlus aria-hidden="true" size={16} />
+                  ) : (
+                    <span className="text-[10px] font-semibold">Soon</span>
+                  )}
+                </button>
+              </li>
+            );
+          })}
         </ul>
       </section>
 
+      {activeCategory === 'drivers' ? (
+        <div className="space-y-5">
+          <SafeModule fallback={<p role="alert" className="text-sm text-[var(--muted)]">Driver registration could not be displayed.</p>}>
+            <DriverRegistrationModule />
+          </SafeModule>
+          <SafeModule fallback={<p role="alert" className="text-sm text-[var(--muted)]">Driver spreadsheet tools could not be displayed.</p>}>
+            <RegistrationSpreadsheetToolsModule kind="drivers" />
+          </SafeModule>
+        </div>
+      ) : null}
+
+      {activeCategory === 'motormates' ? (
+        <div className="space-y-5">
+          <SafeModule fallback={<p role="alert" className="text-sm text-[var(--muted)]">Motormate registration could not be displayed.</p>}>
+            <MotormateRegistrationModule />
+          </SafeModule>
+          <SafeModule fallback={<p role="alert" className="text-sm text-[var(--muted)]">Motormate spreadsheet tools could not be displayed.</p>}>
+            <RegistrationSpreadsheetToolsModule kind="motormates" />
+          </SafeModule>
+        </div>
+      ) : null}
+
+      {activeCategory === 'trucks' ? (
+        <div className="space-y-5">
+          <SafeModule fallback={<p role="alert" className="text-sm text-[var(--muted)]">Truck assignments could not be displayed.</p>}>
+            <TruckAssignmentModule />
+          </SafeModule>
+          <SafeModule fallback={<p role="alert" className="text-sm text-[var(--muted)]">Truck setup could not be displayed.</p>}>
+            <TruckShortNumberManager />
+          </SafeModule>
+          <SafeModule fallback={<p role="alert" className="text-sm text-[var(--muted)]">Assignment spreadsheet tools could not be displayed.</p>}>
+            <RegistrationSpreadsheetToolsModule kind="assignments" />
+          </SafeModule>
+        </div>
+      ) : null}
+
+      {activeCategory === 'skids' ? (
+        <>
       <section
         ref={spreadsheetToolsRef}
         aria-label="Spreadsheet tools"
@@ -982,7 +1034,8 @@ export function RegistrationPageClient({
         locations={locations}
         refreshVersion={inventoryRefreshVersion}
       />
-      <TruckShortNumberManager />
+        </>
+      ) : null}
     </div>
   );
 }
