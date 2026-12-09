@@ -4,8 +4,15 @@ import { actionError } from '@/actions/action-result';
 import {
   CngOperationsError,
   createSkidFillingAndWaybill,
+  getWaybillDetails,
+  listLogisticsOptions,
+  listLogisticsWaybills,
+  updateLogisticsAndHandoff,
+  LogisticsWorkflowError,
 } from '@/lib/cng-operations';
 import type {
+  LogisticsActionResult,
+  LogisticsPageDataResult,
   OperationsActionResult,
   OperationsReceipt,
 } from '@/lib/cng-operations/ui-types';
@@ -23,6 +30,109 @@ const operationsInputSchema = z
     final_kg: z.string().trim().min(1),
   })
   .strict();
+
+const logisticsInputSchema = z
+  .object({
+    waybill_id: z.string().uuid(),
+    order_date: z.iso.date(),
+    loading_station: z.string().trim().min(1).max(255),
+    ship_to: z.string().trim().min(1).max(255),
+    location: z.string().trim().max(255).nullable(),
+    prepared_by_name: z.string().trim().min(1).max(255),
+    driver_id: z.string().uuid(),
+    truck_id: z.string().uuid(),
+    motormate_id: z.string().uuid(),
+  })
+  .strict();
+
+export async function submitLogisticsAction(
+  input: unknown,
+): Promise<LogisticsActionResult> {
+  const parsed = logisticsInputSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: {
+        error: parsed.error.issues[0]?.message ?? 'Invalid Logistics data.',
+      },
+    };
+  }
+
+  try {
+    await requireAuthenticatedUser();
+    await updateLogisticsAndHandoff(parsed.data);
+    const details = await getWaybillDetails(parsed.data.waybill_id);
+    if (!details) {
+      throw new Error('The submitted waybill could not be reloaded.');
+    }
+
+    const snapshot = details.waybill.operationsSnapshot;
+    const active = details.assignments.find(
+      (item) => item.assignment.endedAt === null,
+    );
+    const receipt: OperationsReceipt = {
+      ...(snapshot ?? {
+        createdAt: details.waybill.createdAt.toISOString(),
+        waybillNumber: details.waybill.waybillNumber,
+        orderDate: details.waybill.orderDate,
+        loadingStation: details.waybill.loadingStation,
+        shipTo: details.waybill.shipTo,
+        location: details.waybill.location,
+        temperatureC: details.waybill.temperatureC,
+        remark: details.waybill.remark,
+        preparedByName: details.waybill.preparedByName,
+        timeCredited: details.waybill.timeCredited?.toISOString() ?? null,
+        skidNumber: details.skid.skidNum,
+        dispenserNumber: details.dispenser.dispNo,
+        residualPressure: details.skidFilling.residualPressure,
+        dischargePressure: details.skidFilling.dischargePressure,
+        startTime: details.skidFilling.startTime?.toISOString() ?? null,
+        stopTime: details.skidFilling.stopTime?.toISOString() ?? null,
+        initialKg: details.skidFilling.initialKg,
+        finalKg: details.skidFilling.finalKg,
+        netKg: details.skidFilling.netKg,
+        scmFilled: details.skidFilling.scmFilled,
+      }),
+      fillingId: details.skidFilling.id,
+      waybillId: details.waybill.id,
+      driverName: active?.driver.name ?? null,
+      truckNumber: active?.truck.truckNum ?? null,
+      motormateName: active?.motormate.name ?? null,
+    };
+
+    return {
+      success: true,
+      data: { waybillId: details.waybill.id, snapshot: receipt },
+    };
+  } catch (error) {
+    if (error instanceof LogisticsWorkflowError) {
+      return { success: false, error: { error: error.message } };
+    }
+
+    return {
+      success: false,
+      error: {
+        error: actionError(error, 'Failed to submit Logistics details').error,
+      },
+    };
+  }
+}
+
+export async function listLogisticsPageDataAction(): Promise<LogisticsPageDataResult> {
+  try {
+    await requireAuthenticatedUser();
+    const [options, waybills] = await Promise.all([
+      listLogisticsOptions(),
+      listLogisticsWaybills(),
+    ]);
+    return { success: true, data: { options, waybills } };
+  } catch (error) {
+    return {
+      success: false,
+      error: { error: actionError(error, 'Failed to load Logistics data').error },
+    };
+  }
+}
 
 export async function createOperationsRecordAction(
   input: unknown,

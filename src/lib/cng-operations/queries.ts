@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '@fleet/database';
 import {
@@ -23,7 +23,11 @@ import {
   type Waybill,
   type WaybillStageLog,
 } from '@fleet/database/schema';
-import type { OperationsReceipt } from './ui-types';
+import type {
+  LogisticsOptions,
+  LogisticsWaybillSummary,
+  OperationsReceipt,
+} from './ui-types';
 
 export type OperationsOptions = {
   skids: { skidNum: string }[];
@@ -40,6 +44,102 @@ export async function listOperationsOptions(): Promise<OperationsOptions> {
   ]);
 
   return { skids: skidRows, dispensers: dispenserRows };
+}
+
+export async function listLogisticsOptions(): Promise<LogisticsOptions> {
+  const [driverRows, truckRows, motormateRows] = await Promise.all([
+    db
+      .select({ id: drivers.id, name: drivers.name })
+      .from(drivers)
+      .orderBy(asc(drivers.name)),
+    db
+      .select({ id: trucks.id, name: trucks.truckNum, truckNum: trucks.truckNum })
+      .from(trucks)
+      .where(ne(trucks.status, 'maintenance'))
+      .orderBy(asc(trucks.truckNum)),
+    db
+      .select({ id: motormates.id, name: motormates.name })
+      .from(motormates)
+      .orderBy(asc(motormates.name)),
+  ]);
+
+  return {
+    drivers: driverRows,
+    trucks: truckRows,
+    motormates: motormateRows,
+  };
+}
+
+export async function listLogisticsWaybills(): Promise<
+  LogisticsWaybillSummary[]
+> {
+  const rows = await db
+    .select({
+      waybill: waybills,
+      filling: skidFillings,
+      skid: skids,
+      dispenser: dispensers,
+      assignment: waybillAssignments,
+      driver: drivers,
+      truck: trucks,
+      motormate: motormates,
+    })
+    .from(waybills)
+    .innerJoin(skidFillings, eq(waybills.skidFillingId, skidFillings.id))
+    .innerJoin(skids, eq(skidFillings.skidId, skids.id))
+    .innerJoin(dispensers, eq(skidFillings.dispenserId, dispensers.id))
+    .leftJoin(
+      waybillAssignments,
+      and(
+        eq(waybillAssignments.waybillId, waybills.id),
+        isNull(waybillAssignments.endedAt),
+      ),
+    )
+    .leftJoin(drivers, eq(waybillAssignments.driverId, drivers.id))
+    .leftJoin(trucks, eq(waybillAssignments.truckId, trucks.id))
+    .leftJoin(motormates, eq(waybillAssignments.motormateId, motormates.id))
+    .where(inArray(waybills.status, ['operations', 'logistics']))
+    .orderBy(asc(waybills.createdAt), asc(waybills.id));
+
+  return rows.map(({ waybill, filling, skid, dispenser, assignment, driver, truck, motormate }) => {
+    const snapshot = waybill.operationsSnapshot ?? {
+      createdAt: waybill.createdAt.toISOString(),
+      waybillNumber: waybill.waybillNumber,
+      orderDate: waybill.orderDate,
+      loadingStation: waybill.loadingStation,
+      shipTo: waybill.shipTo,
+      location: waybill.location,
+      temperatureC: waybill.temperatureC,
+      remark: waybill.remark,
+      preparedByName: waybill.preparedByName,
+      timeCredited: waybill.timeCredited?.toISOString() ?? null,
+      skidNumber: skid.skidNum,
+      dispenserNumber: dispenser.dispNo,
+      residualPressure: filling.residualPressure,
+      dischargePressure: filling.dischargePressure,
+      startTime: filling.startTime?.toISOString() ?? null,
+      stopTime: filling.stopTime?.toISOString() ?? null,
+      initialKg: filling.initialKg,
+      finalKg: filling.finalKg,
+      netKg: filling.netKg,
+      scmFilled: filling.scmFilled,
+    };
+
+    return {
+      ...snapshot,
+      fillingId: filling.id,
+      waybillId: waybill.id,
+      status: waybill.status as 'operations' | 'logistics',
+      assignment:
+        assignment && driver && truck && motormate
+          ? {
+              driverName: driver.name,
+              truckNumber: truck.truckNum,
+              motormateName: motormate.name,
+            }
+          : null,
+    };
+  });
 }
 
 export async function listPendingOperationsWaybills(): Promise<

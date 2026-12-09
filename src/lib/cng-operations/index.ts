@@ -29,6 +29,8 @@ export {
 export type { UpdateLogisticsDetailsInput } from './logistics';
 export {
   getWaybillDetails,
+  listLogisticsOptions,
+  listLogisticsWaybills,
   listPendingOperationsWaybills,
 } from './queries';
 export type { WaybillDetails } from './queries';

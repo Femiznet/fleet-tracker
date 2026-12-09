@@ -8,6 +8,7 @@ import {
   ClipboardCheck,
   Bot,
   Factory,
+  Truck as TruckIcon,
   Gauge,
   Home as HomeIcon,
   LogOut,
@@ -35,6 +36,12 @@ const navigationItems = [
     label: 'Operations',
     href: '/operations',
     icon: Gauge,
+  },
+  {
+    id: 'logistics',
+    label: 'Logistics',
+    href: '/logistics',
+    icon: TruckIcon,
   },
   {
     id: 'tracking',
@@ -91,16 +98,17 @@ const mobileNavigationItems = [
   navigationItems[0],
   navigationItems[1],
   navigationItems[3],
-  navigationItems[6],
+  navigationItems[4],
+  navigationItems[7],
 ] as const;
 const moreNavigationItems = [
   navigationItems[2],
-  navigationItems[4],
   navigationItems[5],
-  navigationItems[7],
+  navigationItems[6],
   navigationItems[8],
   navigationItems[9],
   navigationItems[10],
+  navigationItems[11],
 ] as const;
 
 function PrimaryNavigation({

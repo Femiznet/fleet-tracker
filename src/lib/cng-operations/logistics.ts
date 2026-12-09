@@ -52,7 +52,11 @@ async function updateLogisticsDetailsInTransaction(
 ): Promise<Waybill> {
   const conn = dbtx(tx);
   const [existingWaybill] = await conn
-    .select({ id: waybills.id, status: waybills.status })
+    .select({
+      id: waybills.id,
+      status: waybills.status,
+      operationsSnapshot: waybills.operationsSnapshot,
+    })
     .from(waybills)
     .where(eq(waybills.id, input.waybill_id))
     .for('update');
@@ -79,6 +83,17 @@ async function updateLogisticsDetailsInTransaction(
       shipTo: input.ship_to,
       location: input.location,
       preparedByName: input.prepared_by_name,
+      operationsSnapshot:
+        existingWaybill.operationsSnapshot
+          ? {
+              ...existingWaybill.operationsSnapshot,
+              orderDate: input.order_date,
+              loadingStation: input.loading_station,
+              shipTo: input.ship_to,
+              location: input.location,
+              preparedByName: input.prepared_by_name,
+            }
+          : existingWaybill.operationsSnapshot,
       status: 'logistics',
     })
     .where(eq(waybills.id, input.waybill_id))

@@ -8,8 +8,42 @@ export type OperationsOptions = {
 export type OperationsReceipt = OperationsWaybillSnapshot & {
   fillingId: string;
   waybillId: string;
+  driverName?: string | null;
+  truckNumber?: string | null;
+  motormateName?: string | null;
 };
 
 export type OperationsActionResult =
   | { success: true; data: OperationsReceipt }
+  | { success: false; error: { error: string } };
+
+export type LogisticsOption = { id: string; name: string };
+
+export type LogisticsOptions = {
+  drivers: LogisticsOption[];
+  trucks: (LogisticsOption & { truckNum: string })[];
+  motormates: LogisticsOption[];
+};
+
+export type LogisticsWaybillSummary = OperationsReceipt & {
+  status: 'operations' | 'logistics';
+  assignment: {
+    driverName: string;
+    truckNumber: string;
+    motormateName: string;
+  } | null;
+};
+
+export type LogisticsActionResult =
+  | { success: true; data: { waybillId: string; snapshot: OperationsReceipt } }
+  | { success: false; error: { error: string } };
+
+export type LogisticsPageDataResult =
+  | {
+      success: true;
+      data: {
+        options: LogisticsOptions;
+        waybills: LogisticsWaybillSummary[];
+      };
+    }
   | { success: false; error: { error: string } };
