@@ -17,13 +17,13 @@ export function DriverRegistrationModule() {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [isLoading, setIsLoading] = useState(true);
+  const [pendingAction, setPendingAction] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
   const [editPhone, setEditPhone] = useState('');
   const [deleteId, setDeleteId] = useState<string | null>(null);
-  const [pendingId, setPendingId] = useState<string | null>(null);
 
   async function load() {
     setIsLoading(true);
@@ -55,6 +55,7 @@ export function DriverRegistrationModule() {
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setPendingAction('register');
     startTransition(async () => {
       setError(null);
       const result = await registerDriverAction({
@@ -62,6 +63,7 @@ export function DriverRegistrationModule() {
         phone: phone.trim() || null,
       });
       if (!result.success) {
+        setPendingAction(null);
         setError(result.error.error);
         showToast('error', result.error.error);
         return;
@@ -69,6 +71,7 @@ export function DriverRegistrationModule() {
       setDrivers((current) => [...current, result.data].sort((a, b) => a.name.localeCompare(b.name)));
       setName('');
       setPhone('');
+      setPendingAction(null);
       showToast('success', `Driver ${result.data.name} was registered.`);
     });
   }
@@ -82,15 +85,15 @@ export function DriverRegistrationModule() {
 
   function saveEdit() {
     if (!editingId) return;
+    setPendingAction(`edit-${editingId}`);
     startTransition(async () => {
-      setPendingId(editingId);
       const result = await updateDriverAction({
         id: editingId,
         name: editName,
         phone: editPhone.trim() || null,
       });
-      setPendingId(null);
       if (!result.success) {
+        setPendingAction(null);
         setError(result.error.error);
         showToast('error', result.error.error);
         return;
@@ -100,22 +103,24 @@ export function DriverRegistrationModule() {
           .sort((a, b) => a.name.localeCompare(b.name)),
       );
       setEditingId(null);
+      setPendingAction(null);
       showToast('success', `Driver ${result.data.name} was updated.`);
     });
   }
 
   function deleteDriver(id: string) {
+    setPendingAction(`delete-${id}`);
     startTransition(async () => {
-      setPendingId(id);
       const result = await deleteDriverAction({ id });
-      setPendingId(null);
       if (!result.success) {
+        setPendingAction(null);
         setError(result.error.error);
         showToast('error', result.error.error);
         return;
       }
       setDrivers((current) => current.filter((driver) => driver.id !== id));
       setDeleteId(null);
+      setPendingAction(null);
       showToast('success', 'Driver deleted.');
     });
   }
@@ -153,8 +158,8 @@ export function DriverRegistrationModule() {
           Phone
           <input maxLength={255} value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="Phone number" className="min-h-11 rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 font-normal" />
         </label>
-        <button type="submit" disabled={isPending || !name.trim()} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[var(--brand)] px-4 text-sm font-bold text-[var(--brand-foreground)] disabled:cursor-not-allowed disabled:opacity-50">
-          <UserPlus aria-hidden="true" size={16} /> Register
+        <button type="submit" disabled={(isPending && pendingAction === 'register') || !name.trim()} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[var(--brand)] px-4 text-sm font-bold text-[var(--brand-foreground)] disabled:cursor-not-allowed disabled:opacity-50">
+          <UserPlus aria-hidden="true" size={16} /> {isPending && pendingAction === 'register' ? 'Registering…' : 'Register'}
         </button>
       </form>
 
@@ -172,7 +177,7 @@ export function DriverRegistrationModule() {
                   <label className="grid gap-1 text-xs font-semibold">Phone
                     <input value={editPhone} onChange={(event) => setEditPhone(event.target.value)} className="min-h-10 rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 text-sm font-normal" />
                   </label>
-                  <button type="button" disabled={pendingId === driver.id || !editName.trim()} onClick={saveEdit} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[var(--brand)] px-3 text-sm font-bold text-[var(--brand-foreground)]"><Save size={15} /> Save</button>
+                  <button type="button" disabled={(isPending && pendingAction === `edit-${driver.id}`) || !editName.trim()} onClick={saveEdit} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[var(--brand)] px-3 text-sm font-bold text-[var(--brand-foreground)]"><Save size={15} /> Save</button>
                   <button type="button" onClick={() => setEditingId(null)} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold"><X size={15} /> Cancel</button>
                 </div>
               ) : (
@@ -184,7 +189,7 @@ export function DriverRegistrationModule() {
                   {deleteId === driver.id ? (
                     <div className="flex items-center gap-2">
                       <span className="text-xs text-[var(--muted)]">Delete?</span>
-                      <button type="button" disabled={pendingId === driver.id} onClick={() => deleteDriver(driver.id)} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[var(--critical)] px-3 text-sm font-semibold text-[var(--critical)]"><Trash2 size={14} /> Delete</button>
+                      <button type="button" disabled={isPending && pendingAction === `delete-${driver.id}`} onClick={() => deleteDriver(driver.id)} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[var(--critical)] px-3 text-sm font-semibold text-[var(--critical)]"><Trash2 size={14} /> Delete</button>
                       <button type="button" onClick={() => setDeleteId(null)} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold"><X size={14} /> Cancel</button>
                     </div>
                   ) : (
