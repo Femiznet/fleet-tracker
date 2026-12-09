@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { db } from '@fleet/database';
 import {
   customers,
@@ -169,55 +169,20 @@ async function markMessagesProcessed(messageIds: string[]) {
   }
 }
 
-function normalizedAssetNumber(value: string) {
-  return value.trim().toUpperCase();
-}
-
 async function resolveDispatchAssets(candidates: DispatchCandidate[]) {
   if (candidates.length === 0) return;
 
-  const truckNumbers = [
-    ...new Set(
-      candidates.flatMap(({ details }) =>
-        details.truckNumber ? [normalizedAssetNumber(details.truckNumber)] : [],
-      ),
-    ),
-  ];
-  const skidNumbers = [
-    ...new Set(
-      candidates.flatMap(({ details }) =>
-        details.skidNumber ? [normalizedAssetNumber(details.skidNumber)] : [],
-      ),
-    ),
-  ];
-  const truckCondition = or(
-    ...truckNumbers.flatMap((number) => [
-      sql`UPPER(TRIM(${trucks.truckNum})) = ${number}`,
-      sql`UPPER(TRIM(${trucks.slugNum})) = ${number}`,
-    ]),
-  );
-  const skidCondition = or(
-    ...skidNumbers.map(
-      (number) => sql`UPPER(TRIM(${skids.skidNum})) = ${number}`,
-    ),
-  );
   const [truckRows, skidRows] = await Promise.all([
-    truckCondition
-      ? db
-          .select({
-            id: trucks.id,
-            number: trucks.truckNum,
-            slugNum: trucks.slugNum,
-          })
-          .from(trucks)
-          .where(truckCondition)
-      : Promise.resolve([]),
-    skidCondition
-      ? db
-          .select({ id: skids.id, number: skids.skidNum })
-          .from(skids)
-          .where(skidCondition)
-      : Promise.resolve([]),
+    db
+      .select({
+        id: trucks.id,
+        number: trucks.truckNum,
+        slugNum: trucks.slugNum,
+      })
+      .from(trucks),
+    db
+      .select({ id: skids.id, number: skids.skidNum })
+      .from(skids),
   ]);
   const truckCandidates = truckRows.map(({ id, number, slugNum }) => ({
     id,

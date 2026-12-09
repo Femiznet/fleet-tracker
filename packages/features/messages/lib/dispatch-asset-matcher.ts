@@ -8,7 +8,10 @@ export type DispatchAssetMatch =
   { status: 'matched'; id: string } | { status: 'not_found' | 'ambiguous' };
 
 function normalizeAssetNumber(value: string) {
-  return value.trim().toUpperCase();
+  return value
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
 }
 
 function getNumericCore(value: string) {

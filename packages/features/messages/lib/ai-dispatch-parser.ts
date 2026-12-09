@@ -59,7 +59,8 @@ type DispatchVerification =
   { success: true; result: DispatchParseResult } | { success: false };
 
 function normalizeTruckNumber(value: string) {
-  const normalized = value.replace(/\s+/g, '').toUpperCase();
+  const normalized = value.replace(/[^A-Z0-9]/gi, '').toUpperCase();
+  if (/^\d{3,12}$/.test(normalized)) return normalized;
   return /^[A-Z0-9-]{3,12}$/.test(normalized) && /\d/.test(normalized)
     ? normalized
     : null;

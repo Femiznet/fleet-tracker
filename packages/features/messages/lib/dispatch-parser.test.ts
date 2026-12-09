@@ -31,6 +31,17 @@ test('does not classify update messages or unrelated text as dispatches', () => 
   assert.equal(classifyIncomingMessageType('Truck Number: T123'), null);
 });
 
+test('accepts a bare numeric truck number for automatic asset matching', () => {
+  const result = parseDispatchDetails(`Dispatch Details
+Truck Number: 32866
+Skid Number: SKD123
+Driver Name: Test Driver
+Customer: Sumal`);
+
+  assert.equal(result.status, 'ok');
+  assert.equal(result.data.truckNumber, '32866');
+});
+
 test('keeps dispatch date and time when the date matches the received Lagos day', () => {
   const result = parseDispatchDetails(dispatchMessage('02/12/2026'), {
     receivedAt: new Date('2026-12-01T23:30:00.000Z'),

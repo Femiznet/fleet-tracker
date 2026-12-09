@@ -70,7 +70,9 @@ const tidy = (v?: string) => {
 
 function readTruck(v?: string): string | null {
   const t = tidy(v)?.replace(/\s+/g, '').toUpperCase();
-  return t && /^[A-Z0-9-]{3,12}$/.test(t) && /\d/.test(t) ? t : null;
+  if (!t) return null;
+  if (/^\d{3,12}$/.test(t)) return t;
+  return /^[A-Z0-9-]{3,12}$/.test(t) && /\d/.test(t) ? t : null;
 }
 
 function readSkid(v?: string): { id: string | null; many: boolean } {

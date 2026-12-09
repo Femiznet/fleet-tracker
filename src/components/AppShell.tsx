@@ -17,6 +17,8 @@ import {
   MessageSquareText,
   MoreHorizontal,
   PackagePlus,
+  PanelLeftClose,
+  PanelLeftOpen,
   Settings2,
   Users,
 } from 'lucide-react';
@@ -240,6 +242,7 @@ function MobileNavigation({
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const isAuthPage =
     pathname === '/login' ||
     pathname === '/set-password' ||
@@ -254,29 +257,73 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-screen w-full min-w-0 max-w-full overflow-x-clip md:flex">
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 min-w-0 flex-col border-r border-[var(--border)] bg-[var(--card)] p-3 md:flex print:hidden">
-        <FleetBrand />
-        <div className="mt-8">
+      <aside
+        className={`fixed inset-y-0 left-0 z-40 hidden min-w-0 flex-col border-r border-[var(--border)] bg-[var(--card)] p-3 md:flex print:hidden ${
+          isSidebarCollapsed ? 'w-20' : 'w-64'
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className={isSidebarCollapsed ? 'mx-auto' : ''}>
+            <FleetBrand compact={isSidebarCollapsed} />
+          </div>
+          {!isSidebarCollapsed ? (
+            <button
+              type="button"
+              aria-label="Close sidebar"
+              title="Close sidebar"
+              onClick={() => setIsSidebarCollapsed(true)}
+              className="grid size-10 shrink-0 place-items-center rounded-lg border border-[var(--border)] text-[var(--muted)] hover:bg-[var(--bg)] hover:text-[var(--fg)]"
+            >
+              <PanelLeftClose aria-hidden="true" size={18} />
+            </button>
+          ) : null}
+        </div>
+        {isSidebarCollapsed ? (
+          <button
+            type="button"
+            aria-label="Open sidebar"
+            title="Open sidebar"
+            onClick={() => setIsSidebarCollapsed(false)}
+            className="mx-auto mt-4 grid size-10 place-items-center rounded-lg border border-[var(--border)] text-[var(--muted)] hover:bg-[var(--bg)] hover:text-[var(--fg)]"
+          >
+            <PanelLeftOpen aria-hidden="true" size={18} />
+          </button>
+        ) : null}
+        <div className="mt-8 min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
           <p className="mb-3 px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--muted)]">
             Workspace
           </p>
           <PrimaryNavigation activeSection={activeSection} />
         </div>
-        <p className="mt-auto border-t border-[var(--border)] px-3 pt-4 text-xs font-medium text-[var(--muted)]">
-          Fleet operations
-        </p>
-        <form action={signOutAction} className="mt-3">
-          <button
-            className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-semibold text-[var(--muted)] transition hover:bg-[var(--bg)] hover:text-[var(--fg)]"
-            type="submit"
-          >
-            <LogOut aria-hidden="true" size={18} />
-            Sign out
-          </button>
-        </form>
+        <div className="mt-auto shrink-0 border-t border-[var(--border)] pt-3">
+          {!isSidebarCollapsed ? (
+            <p className="px-3 pb-2 text-xs font-medium text-[var(--muted)]">
+              Fleet operations
+            </p>
+          ) : null}
+          <form action={signOutAction}>
+            <button
+              aria-label={isSidebarCollapsed ? 'Sign out' : undefined}
+              className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-semibold text-[var(--muted)] transition hover:bg-[var(--bg)] hover:text-[var(--fg)] ${
+                isSidebarCollapsed ? 'justify-center px-0' : ''
+              }`}
+              type="submit"
+              title={isSidebarCollapsed ? 'Sign out' : undefined}
+            >
+              <LogOut aria-hidden="true" size={18} />
+              {!isSidebarCollapsed ? <span>Sign out</span> : null}
+            </button>
+          </form>
+        </div>
       </aside>
 
-      <div className="w-full min-w-0 max-w-full flex-1 overflow-x-clip md:ml-64 md:w-[calc(100%-16rem)] print:ml-0 print:w-full print:overflow-visible">
+      <div
+        className={`w-full min-w-0 max-w-full flex-1 overflow-x-clip print:ml-0 print:w-full print:overflow-visible ${
+          isSidebarCollapsed
+            ? 'md:ml-20 md:w-[calc(100%-5rem)]'
+            : 'md:ml-64 md:w-[calc(100%-16rem)]'
+        }`}
+      >
         <header className="sticky top-0 z-40 flex min-h-14 w-full min-w-0 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--bg)]/95 px-3 py-2 shadow-sm backdrop-blur sm:px-6 md:justify-end print:hidden">
           <div className="min-w-0 flex-1 md:hidden">
             <FleetBrand />

@@ -50,6 +50,15 @@ test('does not use a partial asset-number match', () => {
   );
 });
 
+test('matches formatted truck numbers with separators removed', () => {
+  assert.deepEqual(
+    matchDispatchAssetNumber('T-32868 LA', [
+      { id: 'truck-id', number: 'T32868LA' },
+    ]),
+    { status: 'matched', id: 'truck-id' },
+  );
+});
+
 test('matches a bare numeric asset number to a uniquely tagged asset number', () => {
   assert.deepEqual(
     matchDispatchAssetNumber('32868', [
