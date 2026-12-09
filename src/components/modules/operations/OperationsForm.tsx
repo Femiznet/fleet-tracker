@@ -663,7 +663,7 @@ export function OperationsForm({
 
         <form
           onSubmit={handleSubmit}
-          className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
+          className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2 lg:grid-cols-3"
         >
           <SearchableAssetSelect
             id="operations-skid"
@@ -697,7 +697,7 @@ export function OperationsForm({
             disabled={!hasOptions || isPending || !hasDraftHydrated}
           />
 
-          <label className="grid gap-1.5 text-sm font-semibold">
+          <label className="grid h-fit gap-1.5 self-start text-sm font-semibold">
             Residual pressure (bar)
             <input
               required
@@ -715,7 +715,7 @@ export function OperationsForm({
             />
           </label>
 
-          <label className="grid gap-1.5 text-sm font-semibold">
+          <label className="grid h-fit gap-1.5 self-start text-sm font-semibold">
             Initial weight (kg)
             <input
               required
@@ -731,7 +731,7 @@ export function OperationsForm({
             />
           </label>
 
-          <label className="grid gap-1.5 text-sm font-semibold">
+          <label className="grid h-fit gap-1.5 self-start text-sm font-semibold">
             Final weight (kg)
             <input
               required
@@ -747,8 +747,8 @@ export function OperationsForm({
             />
           </label>
 
-          <div className="grid gap-4 sm:col-span-2 sm:grid-cols-2 lg:col-span-1 lg:grid-cols-1">
-            <label className="grid gap-1.5 text-sm font-semibold">
+          <div className="grid h-fit content-start gap-4 self-start lg:grid-cols-1">
+            <label className="grid h-fit gap-1.5 self-start text-sm font-semibold">
               Start time (optional)
               <input
                 name="start_time"
@@ -759,7 +759,7 @@ export function OperationsForm({
                 className="min-h-11 rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 font-normal"
               />
             </label>
-            <label className="grid gap-1.5 text-sm font-semibold">
+            <label className="grid h-fit gap-1.5 self-start text-sm font-semibold">
               Stop time (optional)
               <input
                 name="stop_time"

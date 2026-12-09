@@ -121,6 +121,7 @@ export function TruckAssignmentModule() {
   const [truckId, setTruckId] = useState('');
   const [motormateId, setMotormateId] = useState('');
   const [isLoading, setIsLoading] = useState(true);
+  const [pendingAction, setPendingAction] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -161,10 +162,12 @@ export function TruckAssignmentModule() {
 
   function handleAssign() {
     if (!driverId || !truckId || !motormateId) return;
+    setPendingAction('assign');
     startTransition(async () => {
       setError(null);
       const result = await assignRosterResourcesAction({ driverId, truckId, motormateId });
       if (!result.success) {
+        setPendingAction(null);
         setError(result.error.error);
         showToast('error', result.error.error);
         return;
@@ -176,6 +179,7 @@ export function TruckAssignmentModule() {
       setDriverId('');
       setTruckId('');
       setMotormateId('');
+      setPendingAction(null);
       showToast('success', 'Truck and motormate assignment saved.');
     });
   }
@@ -188,15 +192,18 @@ export function TruckAssignmentModule() {
   }
 
   function handleUnassign(assignmentId: string) {
+    setPendingAction(`remove-${assignmentId}`);
     startTransition(async () => {
       setError(null);
       const result = await unassignRosterResourcesAction(assignmentId);
       if (!result.success) {
+        setPendingAction(null);
         setError(result.error.error);
         showToast('error', result.error.error);
         return;
       }
       setAssignments((current) => current.filter((item) => item.id !== assignmentId));
+      setPendingAction(null);
       showToast('success', 'Roster assignment removed.');
     });
   }
@@ -249,8 +256,8 @@ export function TruckAssignmentModule() {
           options={motormates.map((motormate) => ({ value: motormate.id, label: motormate.name }))}
         />
       </div>
-      <button type="button" disabled={isPending || !driverId || !truckId || !motormateId} onClick={handleAssign} className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-lg bg-[var(--brand)] px-4 text-sm font-bold text-[var(--brand-foreground)] disabled:cursor-not-allowed disabled:opacity-50">
-        <Link2 aria-hidden="true" size={16} /> Assign resources
+      <button type="button" disabled={(isPending && pendingAction === 'assign') || !driverId || !truckId || !motormateId} onClick={handleAssign} className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-lg bg-[var(--brand)] px-4 text-sm font-bold text-[var(--brand-foreground)] disabled:cursor-not-allowed disabled:opacity-50">
+        <Link2 aria-hidden="true" size={16} /> {isPending && pendingAction === 'assign' ? 'Assigning…' : 'Assign resources'}
       </button>
 
       {assignments.length === 0 ? (
@@ -266,13 +273,13 @@ export function TruckAssignmentModule() {
               {deleteId === assignment.id ? (
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-xs text-[var(--muted)]">Remove assignment?</span>
-                  <button type="button" disabled={isPending} onClick={() => handleUnassign(assignment.id)} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[var(--critical)] px-3 text-sm font-semibold text-[var(--critical)]"><Trash2 size={14} /> Remove</button>
+                  <button type="button" disabled={isPending && pendingAction === `remove-${assignment.id}`} onClick={() => handleUnassign(assignment.id)} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[var(--critical)] px-3 text-sm font-semibold text-[var(--critical)]"><Trash2 size={14} /> Remove</button>
                   <button type="button" onClick={() => setDeleteId(null)} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold"><X size={14} /> Cancel</button>
                 </div>
               ) : (
                 <div className="flex items-center gap-2">
                   <button type="button" onClick={() => startEditingAssignment(assignment)} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold"><Pencil size={14} /> Edit</button>
-                  <button type="button" disabled={isPending} onClick={() => setDeleteId(assignment.id)} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold text-[var(--critical)]"><Unlink size={14} /> Remove</button>
+                  <button type="button" disabled={isPending && pendingAction === `remove-${assignment.id}`} onClick={() => setDeleteId(assignment.id)} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold text-[var(--critical)]"><Unlink size={14} /> Remove</button>
                 </div>
               )}
             </li>
