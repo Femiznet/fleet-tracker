@@ -37,6 +37,33 @@ type NotificationLists = {
   };
 };
 
+type NotificationFilter = 'all' | 'arrival' | 'dispatch';
+
+function formatRelativeTime(timestamp: string): string {
+  const date = new Date(timestamp);
+  const elapsedSeconds = Math.round((date.getTime() - Date.now()) / 1000);
+  const absoluteSeconds = Math.abs(elapsedSeconds);
+
+  if (absoluteSeconds < 60) return 'Just now';
+
+  const formatter = new Intl.RelativeTimeFormat(undefined, {
+    numeric: 'auto',
+  });
+  if (absoluteSeconds < 60 * 60) {
+    return formatter.format(Math.round(elapsedSeconds / 60), 'minute');
+  }
+  if (absoluteSeconds < 24 * 60 * 60) {
+    return formatter.format(Math.round(elapsedSeconds / (60 * 60)), 'hour');
+  }
+  if (absoluteSeconds < 7 * 24 * 60 * 60) {
+    return formatter.format(
+      Math.round(elapsedSeconds / (24 * 60 * 60)),
+      'day',
+    );
+  }
+  return date.toLocaleDateString();
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
@@ -52,7 +79,8 @@ function isArrivalNotification(
     typeof value.truckNum === 'string' &&
     typeof value.destination === 'string' &&
     (value.trackingMode === 'live' || value.trackingMode === 'manual') &&
-    typeof value.arrivedAt === 'string'
+    typeof value.arrivedAt === 'string' &&
+    (typeof value.readAt === 'string' || value.readAt === null)
   );
 }
 
@@ -66,7 +94,8 @@ function isDispatchNotification(
     typeof value.customerName === 'string' &&
     typeof value.truckNum === 'string' &&
     (typeof value.skidNum === 'string' || value.skidNum === null) &&
-    typeof value.createdAt === 'string'
+    typeof value.createdAt === 'string' &&
+    (typeof value.readAt === 'string' || value.readAt === null)
   );
 }
 
@@ -112,7 +141,10 @@ function mapArrivalNotification(
     message: outbound
       ? `${notification.truckNum} arrived at ${notification.destination}.`
       : `${notification.truckNum} returned to GASTECH PLANT.`,
-    detail: `${notification.trackingMode === 'live' ? 'Live tracking' : 'Manual tracking'} · ${new Date(notification.arrivedAt).toLocaleString()}`,
+    detail:
+      notification.trackingMode === 'live'
+        ? 'Live tracking'
+        : 'Manual tracking',
     createdAt: notification.arrivedAt,
     kind: 'arrival',
   };
@@ -129,7 +161,7 @@ function mapDispatchNotification(
     message: notification.skidNum
       ? `Skid ${notification.skidNum} dispatched to ${notification.customerName} by truck ${notification.truckNum}.`
       : `Truck ${notification.truckNum} dispatched to ${notification.customerName}.`,
-    detail: new Date(notification.createdAt).toLocaleString(),
+    detail: 'Dispatch created',
     createdAt: notification.createdAt,
     kind: 'dispatch',
   };
@@ -145,11 +177,19 @@ export function NotificationCenter() {
   const [isLoading, setIsLoading] = useState(true);
   const [isClearingAll, setIsClearingAll] = useState(false);
   const [clearingKey, setClearingKey] = useState<string | null>(null);
+  const [notificationFilter, setNotificationFilter] =
+    useState<NotificationFilter>('all');
   const containerRef = useRef<HTMLDivElement>(null);
   const mountedRef = useRef(false);
   const hasLoadedRef = useRef(false);
   const knownIdsRef = useRef(new Set<string>());
   const notify = useToastStore((state) => state.showToast);
+  const filteredNotifications =
+    notificationFilter === 'all'
+      ? notifications
+      : notifications.filter(
+          (notification) => notification.kind === notificationFilter,
+        );
 
   const refresh = useCallback(
     async (announceNew = false) => {
@@ -420,6 +460,45 @@ export function NotificationCenter() {
             ) : null}
           </header>
 
+          <div
+            role="tablist"
+            aria-label="Notification filters"
+            className="grid grid-cols-3 gap-1 border-b border-[var(--border)] px-3 py-2"
+          >
+            {(
+              [
+                ['all', 'All'],
+                ['arrival', 'Arrivals'],
+                ['dispatch', 'Dispatches'],
+              ] as const
+            ).map(([filter, label]) => {
+              const count =
+                filter === 'all'
+                  ? notifications.length
+                  : notifications.filter(
+                      (notification) => notification.kind === filter,
+                    ).length;
+
+              return (
+                <button
+                  key={filter}
+                  type="button"
+                  role="tab"
+                  aria-selected={notificationFilter === filter}
+                  onClick={() => setNotificationFilter(filter)}
+                  className={`min-h-9 rounded-lg px-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
+                    notificationFilter === filter
+                      ? 'bg-[var(--brand-soft)] text-[var(--brand)]'
+                      : 'text-[var(--muted)] hover:bg-[var(--surface)] hover:text-[var(--fg)]'
+                  }`}
+                >
+                  {label}
+                  <span className="ml-1 tabular-nums opacity-70">{count}</span>
+                </button>
+              );
+            })}
+          </div>
+
           {loadError ? (
             <div role="alert" className="p-4 text-sm text-[var(--critical)]">
               <p className="break-words [overflow-wrap:anywhere]">
@@ -437,13 +516,15 @@ export function NotificationCenter() {
             <p role="status" className="p-4 text-sm text-[var(--muted)]">
               Loading alerts…
             </p>
-          ) : notifications.length === 0 ? (
+          ) : filteredNotifications.length === 0 ? (
             <p className="p-4 text-sm text-[var(--muted)]">
-              New automatic dispatches and arrivals will appear here.
+              {notifications.length === 0
+                ? 'New automatic dispatches and arrivals will appear here.'
+                : `No ${notificationFilter === 'arrival' ? 'arrival' : notificationFilter === 'dispatch' ? 'dispatch' : ''} alerts in this view.`}
             </p>
           ) : (
             <ul className="max-h-[min(65dvh,28rem)] divide-y divide-[var(--border)] overflow-y-auto">
-              {notifications.map((notification) => (
+              {filteredNotifications.map((notification) => (
                 <li
                   key={notification.key}
                   className="flex items-start gap-2 px-3 py-3"
@@ -469,6 +550,13 @@ export function NotificationCenter() {
                     <span className="mt-1 block break-words text-xs leading-5 text-[var(--muted)] [overflow-wrap:anywhere]">
                       {notification.detail}
                     </span>
+                    <time
+                      dateTime={notification.createdAt}
+                      title={new Date(notification.createdAt).toLocaleString()}
+                      className="mt-0.5 block text-xs leading-5 text-[var(--muted)]"
+                    >
+                      {formatRelativeTime(notification.createdAt)}
+                    </time>
                   </Link>
                   <button
                     type="button"
