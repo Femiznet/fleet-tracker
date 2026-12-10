@@ -7,6 +7,12 @@ import { actionResponse } from '@/lib/api/action-response';
 import { z } from 'zod';
 
 const movementTypeSchema = z.enum(['dispatch', 'pickup']);
+const movementResourceSchema = z.enum([
+  'trucks',
+  'customers',
+  'skids',
+  'geofences',
+]);
 type DispatchTruck = Extract<
   Awaited<ReturnType<typeof listDispatchTrucksAction>>,
   { success: true }
@@ -25,8 +31,10 @@ function mapTruckOptions(trucks: DispatchTruck[]) {
 }
 
 export async function GET(request: Request) {
-  const parsedType = movementTypeSchema.safeParse(
-    new URL(request.url).searchParams.get('type'),
+  const searchParams = new URL(request.url).searchParams;
+  const parsedType = movementTypeSchema.safeParse(searchParams.get('type'));
+  const parsedResource = movementResourceSchema.safeParse(
+    searchParams.get('resource'),
   );
   if (!parsedType.success) {
     return actionResponse(
@@ -34,47 +42,71 @@ export async function GET(request: Request) {
     );
   }
 
-  if (parsedType.data === 'pickup') {
-    const [trucksResult, geofencesResult] = await Promise.all([
-      listDispatchTrucksAction(),
-      listReturnOriginGeofencesAction(),
-    ]);
-
-    if (!trucksResult.success) return actionResponse(trucksResult);
-
+  if (!parsedResource.success) {
     return actionResponse({
-      success: true,
-      data: {
-        trucks: mapTruckOptions(trucksResult.data),
-        customers: [],
-        skids: [],
-        returnOriginGeofences: geofencesResult.success
-          ? geofencesResult.data
-          : [],
-        returnOriginGeofencesError: geofencesResult.success
-          ? null
-          : geofencesResult.error.error,
+      success: false,
+      error: {
+        error: 'Invalid movement options resource.',
+        status: 400,
+        code: 'INVALID_MOVEMENT_OPTIONS_RESOURCE',
       },
     });
   }
 
-  const [trucksResult, customersResult, skidsResult] = await Promise.all([
-    listDispatchTrucksAction(),
-    listCustomersByGeofenceTypeAction('customer'),
-    listDispatchSkidsAction(),
-  ]);
-  if (!trucksResult.success) return actionResponse(trucksResult);
-  if (!customersResult.success) return actionResponse(customersResult);
-  if (!skidsResult.success) return actionResponse(skidsResult);
+  if (parsedResource.data === 'trucks') {
+    const result = await listDispatchTrucksAction();
+    if (!result.success) return actionResponse(result);
+    return actionResponse({
+      success: true,
+      data: { trucks: mapTruckOptions(result.data) },
+    });
+  }
+
+  if (parsedResource.data === 'customers') {
+    if (parsedType.data !== 'dispatch') {
+      return actionResponse({ success: true, data: { customers: [] } });
+    }
+    const result = await listCustomersByGeofenceTypeAction('customer');
+    if (!result.success) return actionResponse(result);
+    return actionResponse({
+      success: true,
+      data: {
+        customers: result.data.map(({ id, name }) => ({ id, name })),
+      },
+    });
+  }
+
+  if (parsedResource.data === 'skids') {
+    if (parsedType.data !== 'dispatch') {
+      return actionResponse({ success: true, data: { skids: [] } });
+    }
+    const result = await listDispatchSkidsAction();
+    if (!result.success) return actionResponse(result);
+    return actionResponse({ success: true, data: { skids: result.data } });
+  }
+
+  if (parsedResource.data === 'geofences') {
+    if (parsedType.data !== 'pickup') {
+      return actionResponse({
+        success: true,
+        data: { returnOriginGeofences: [], returnOriginGeofencesError: null },
+      });
+    }
+    const result = await listReturnOriginGeofencesAction();
+    return actionResponse({
+      success: true,
+      data: {
+        returnOriginGeofences: result.success ? result.data : [],
+        returnOriginGeofencesError: result.success ? null : result.error.error,
+      },
+    });
+  }
 
   return actionResponse({
-    success: true,
-    data: {
-      trucks: mapTruckOptions(trucksResult.data),
-      customers: customersResult.data.map(({ id, name }) => ({ id, name })),
-      skids: skidsResult.data,
-      returnOriginGeofences: [],
-      returnOriginGeofencesError: null,
+    success: false,
+    error: {
+      error: 'Unsupported movement options resource.',
+      status: 400,
     },
   });
 }

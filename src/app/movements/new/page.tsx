@@ -8,6 +8,7 @@ import { MovementTypeSelect } from '@fleet/movements/components';
 import { MovementForm } from '@fleet/movements/components';
 import type { MovementType } from '@fleet/movements/components';
 import { z } from 'zod';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
   useMovementFormDraftHydration,
   useMovementFormDraftStore,
@@ -24,49 +25,48 @@ const MOVEMENT_TYPES = [
 ] satisfies readonly { value: NewMovementType; label: string }[];
 const FLEET_DATA_REFRESH_INTERVAL_MS = 30_000;
 
-const movementOptionsDataSchema = z.object({
-  trucks: z.array(
-    z.object({
-      id: z.string(),
-      truckNum: z.string(),
-      currentLoc: z.string(),
-      isAtPlant: z.boolean(),
-      geofenceType: z.enum(['plant', 'customer', 'service', 'other']).nullable(),
-    }),
-  ),
-  customers: z.array(z.object({ id: z.string(), name: z.string() })),
-  skids: z.array(z.object({ id: z.string(), skidNum: z.string() })),
-  returnOriginGeofences: z.array(
-    z.object({ id: z.string(), name: z.string() }),
-  ),
-  returnOriginGeofencesError: z.string().nullable(),
+const movementTruckSchema = z.object({
+  id: z.string(),
+  truckNum: z.string(),
+  currentLoc: z.string(),
+  isAtPlant: z.boolean(),
+  geofenceType: z.enum(['plant', 'customer', 'service', 'other']).nullable(),
 });
-const movementOptionsResultSchema = z.discriminatedUnion('success', [
-  z.object({ success: z.literal(true), data: movementOptionsDataSchema }),
-  z.object({
-    success: z.literal(false),
-    error: z.object({
-      error: z.string(),
-      status: z.number(),
-      code: z.string().optional(),
-    }),
+const movementCustomerSchema = z.object({ id: z.string(), name: z.string() });
+const movementSkidSchema = z.object({ id: z.string(), skidNum: z.string() });
+const movementGeofenceSchema = z.object({ id: z.string(), name: z.string() });
+const resourceErrorSchema = z.object({
+  success: z.literal(false),
+  error: z.object({
+    error: z.string(),
+    status: z.number(),
+    code: z.string().optional(),
   }),
-]);
+});
 
-async function fetchMovementOptions(
+async function fetchMovementResource<T>(
   type: 'dispatch' | 'pickup',
-): Promise<z.infer<typeof movementOptionsResultSchema>> {
-  const response = await fetch(`/api/movements/new-options?type=${type}`, {
-    cache: 'no-store',
-  });
+  resource: 'trucks' | 'customers' | 'skids' | 'geofences',
+  dataSchema: z.ZodSchema<T>,
+): Promise<{ success: true; data: T } | z.infer<typeof resourceErrorSchema>> {
+  const response = await fetch(
+    `/api/movements/new-options?type=${type}&resource=${resource}`,
+    {
+      cache: 'no-store',
+    },
+  );
   const payload: unknown = await response.json();
-  const result = movementOptionsResultSchema.safeParse(payload);
-
-  if (!result.success || (!response.ok && result.data.success)) {
+  const dataResult = z
+    .object({ success: z.literal(true), data: dataSchema })
+    .safeParse(payload);
+  if (dataResult.success) {
+    return dataResult.data;
+  }
+  const errorResult = resourceErrorSchema.safeParse(payload);
+  if (!errorResult.success) {
     throw new Error('Received an invalid movement options response.');
   }
-
-  return result.data;
+  return errorResult.data;
 }
 
 export default function NewMovementPage() {
@@ -74,8 +74,9 @@ export default function NewMovementPage() {
     <Suspense
       fallback={
         <main className="px-3 py-3 text-[var(--fg)] sm:px-6 sm:py-6">
-          <div className="mx-auto w-full max-w-[1600px] rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 text-sm text-[var(--muted)] shadow-md sm:p-6">
-            Loading movement form…
+          <div className="mx-auto w-full max-w-[1600px]">
+            <Skeleton className="mb-4 h-20 w-full" />
+            <Skeleton className="h-40 w-full max-w-6xl" />
           </div>
         </main>
       }
@@ -127,6 +128,11 @@ function NewMovementPageContent() {
     if (typeValue === type.value) return;
     setLoading(true);
     setLoadError(null);
+    setSecondaryError(null);
+    setReturnOriginGeofencesError(null);
+    setCustomers([]);
+    setSkids([]);
+    setReturnOriginGeofences([]);
     const nextType =
       MOVEMENT_TYPES.find((movementType) => movementType.value === typeValue) ??
       MOVEMENT_TYPES[0];
@@ -152,45 +158,39 @@ function NewMovementPageContent() {
   const [returnOriginGeofencesError, setReturnOriginGeofencesError] = useState<
     string | null
   >(null);
+  const [secondaryError, setSecondaryError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!hasHydrated) return;
 
     let mounted = true;
-    async function load() {
+    async function loadTrucks() {
+      setLoading(true);
       setLoadError(null);
-      setReturnOriginGeofencesError(null);
 
       if (type.value !== 'pickup' && type.value !== 'dispatch') {
         setTrucks([]);
-        setCustomers([]);
-        setSkids([]);
-        setReturnOriginGeofences([]);
         setLoading(false);
         return;
       }
 
-      const result = await fetchMovementOptions(type.value);
+      const result = await fetchMovementResource(
+        type.value,
+        'trucks',
+        z.object({ trucks: z.array(movementTruckSchema) }),
+      );
       if (!mounted) return;
       if (!result.success) {
         setTrucks([]);
-        setCustomers([]);
-        setSkids([]);
         setLoadError(result.error.error);
         setLoading(false);
         return;
       }
       setTrucks(result.data.trucks);
-      setCustomers(result.data.customers);
-      setSkids(result.data.skids);
-      if (type.value === 'pickup') {
-        setReturnOriginGeofences(result.data.returnOriginGeofences);
-        setReturnOriginGeofencesError(result.data.returnOriginGeofencesError);
-      }
       setLoading(false);
     }
-    void load().catch((caught: unknown) => {
+    void loadTrucks().catch((caught: unknown) => {
       if (!mounted) return;
       setLoadError(
         caught instanceof Error
@@ -199,6 +199,84 @@ function NewMovementPageContent() {
       );
       setLoading(false);
     });
+    return () => {
+      mounted = false;
+    };
+  }, [hasHydrated, type.value, loadRetryCount]);
+
+  useEffect(() => {
+    if (!hasHydrated) return;
+    let mounted = true;
+
+    if (type.value === 'dispatch') {
+      void Promise.all([
+        fetchMovementResource(
+          type.value,
+          'customers',
+          z.object({ customers: z.array(movementCustomerSchema) }),
+        ),
+        fetchMovementResource(
+          type.value,
+          'skids',
+          z.object({ skids: z.array(movementSkidSchema) }),
+        ),
+      ])
+        .then(([customersResult, skidsResult]) => {
+          if (!mounted) return;
+          if (!customersResult.success) {
+            setCustomers([]);
+            setSecondaryError(customersResult.error.error);
+          } else {
+            setCustomers(customersResult.data.customers);
+          }
+          if (!skidsResult.success) {
+            setSkids([]);
+            setSecondaryError((current) => current ?? skidsResult.error.error);
+          } else {
+            setSkids(skidsResult.data.skids);
+          }
+        })
+        .catch((caught: unknown) => {
+          if (mounted) {
+            setSecondaryError(
+              caught instanceof Error
+                ? caught.message
+                : 'Could not load secondary movement options.',
+            );
+          }
+        });
+    } else if (type.value === 'pickup') {
+      void fetchMovementResource(
+        type.value,
+        'geofences',
+        z.object({
+          returnOriginGeofences: z.array(movementGeofenceSchema),
+          returnOriginGeofencesError: z.string().nullable(),
+        }),
+      )
+        .then((result) => {
+          if (!mounted) return;
+          if (!result.success) {
+            setReturnOriginGeofences([]);
+            setReturnOriginGeofencesError(result.error.error);
+          } else {
+            setReturnOriginGeofences(result.data.returnOriginGeofences);
+            setReturnOriginGeofencesError(
+              result.data.returnOriginGeofencesError,
+            );
+          }
+        })
+        .catch((caught: unknown) => {
+          if (mounted) {
+            setReturnOriginGeofencesError(
+              caught instanceof Error
+                ? caught.message
+                : 'Could not load return locations.',
+            );
+          }
+        });
+    }
+
     return () => {
       mounted = false;
     };
@@ -271,9 +349,15 @@ function NewMovementPageContent() {
           {loading ? (
             <section
               aria-live="polite"
-              className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 text-sm text-[var(--muted)] shadow-md"
+              className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-md sm:p-5"
             >
-              Loading options…
+              <Skeleton className="h-6 w-40" />
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <Skeleton className="h-11 w-full" />
+                <Skeleton className="h-11 w-full" />
+                <Skeleton className="h-11 w-full" />
+                <Skeleton className="h-11 w-full" />
+              </div>
             </section>
           ) : loadError ? (
             <section
@@ -293,16 +377,33 @@ function NewMovementPageContent() {
               </button>
             </section>
           ) : (
-            <MovementForm
-              key={type.value}
-              type={type}
-              trucks={trucks}
-              customers={customers}
-              skids={skids}
-              returnOriginGeofences={returnOriginGeofences}
-              returnOriginGeofencesError={returnOriginGeofencesError}
-              initialSkidId={preselectedSkidId}
-            />
+            <>
+              {secondaryError ? (
+                <section
+                  role="alert"
+                  className="mb-3 flex items-center justify-between gap-3 rounded-xl border border-[var(--critical)]/40 bg-[var(--card)] p-3 text-sm"
+                >
+                  <p className="text-[var(--muted)]">{secondaryError}</p>
+                  <button
+                    type="button"
+                    onClick={() => setLoadRetryCount((count) => count + 1)}
+                    className="min-h-9 shrink-0 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold"
+                  >
+                    Retry
+                  </button>
+                </section>
+              ) : null}
+              <MovementForm
+                key={type.value}
+                type={type}
+                trucks={trucks}
+                customers={customers}
+                skids={skids}
+                returnOriginGeofences={returnOriginGeofences}
+                returnOriginGeofencesError={returnOriginGeofencesError}
+                initialSkidId={preselectedSkidId}
+              />
+            </>
           )}
         </div>
       </div>
