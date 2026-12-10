@@ -3,9 +3,9 @@ import type { HTMLAttributes } from 'react';
 export function Skeleton({
   className = '',
   ...props
-}: HTMLAttributes<HTMLDivElement>) {
+}: HTMLAttributes<HTMLSpanElement>) {
   return (
-    <div
+    <span
       aria-hidden="true"
       className={`motion-safe:animate-pulse rounded-md bg-[var(--surface-strong)] ${className}`}
       {...props}
