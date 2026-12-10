@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  classifyIncomingMessageType,
   parseDispatchDetails,
 } from './dispatch-parser';
+import { classifyIncomingMessageType } from './processor';
 
 const dispatchMessage = (dateOut: string) =>
   `Dispatch Details

@@ -1,8 +1,5 @@
-import { Suspense } from 'react';
-import { AlertCircle, ArrowLeft, ClipboardCheck } from 'lucide-react';
+import { ArrowLeft, ClipboardCheck } from 'lucide-react';
 import Link from 'next/link';
-import { listYardAuditSkidsAction } from '@/actions/skids';
-import type { YardAuditSkid } from '@/actions/skids';
 import YardAuditClient from './YardAuditClient';
 
 export default function YardAuditPage() {
@@ -36,44 +33,8 @@ export default function YardAuditPage() {
           </Link>
         </header>
 
-        <Suspense
-          fallback={
-            <section
-              aria-live="polite"
-              className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 text-sm text-[var(--muted)] shadow-sm"
-            >
-              Loading skid locations…
-            </section>
-          }
-        >
-          <YardAuditContent />
-        </Suspense>
+        <YardAuditClient />
       </div>
     </main>
   );
-}
-
-async function YardAuditContent() {
-  const result = await listYardAuditSkidsAction();
-
-  if (!result.success) {
-    return (
-      <section
-        role="alert"
-        className="flex items-start gap-3 rounded-2xl border border-[var(--critical)]/40 bg-[var(--card)] p-5 text-sm shadow-sm"
-      >
-        <AlertCircle
-          aria-hidden="true"
-          size={19}
-          className="mt-0.5 shrink-0 text-[var(--critical)]"
-        />
-        <div>
-          <h2 className="font-bold">Yard audit could not be loaded</h2>
-          <p className="mt-1 text-[var(--muted)]">{result.error.error}</p>
-        </div>
-      </section>
-    );
-  }
-
-  return <YardAuditClient initialSkids={result.data as YardAuditSkid[]} />;
 }

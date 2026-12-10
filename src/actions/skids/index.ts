@@ -110,6 +110,14 @@ const yardAuditLocationSchema = z
     location: z.enum(['pending', 'in_plant']),
   })
   .strict();
+const yardAuditListSchema = z
+  .object({
+    section: z.enum(['pending', 'confirmed', 'in_transit']),
+    query: z.string().trim().max(100).default(''),
+    page: z.number().int().min(1).default(1),
+    pageSize: z.number().int().min(1).max(20).default(5),
+  })
+  .strict();
 
 export type YardAuditSkid = {
   id: string;
@@ -118,6 +126,20 @@ export type YardAuditSkid = {
   currentLoc: string;
   locationVerificationStatus: Skid['locationVerificationStatus'];
   isInTransit: boolean;
+};
+
+export type YardAuditSkidPage = {
+  skids: YardAuditSkid[];
+  total: number;
+  page: number;
+  pageCount: number;
+};
+
+export type YardAuditSummary = {
+  allNonTransit: number;
+  confirmed: number;
+  pending: number;
+  inTransit: number;
 };
 
 function activeSkidTransitCondition() {
@@ -139,20 +161,6 @@ function isSkidInTransitCondition() {
     ${skids.status} = 'in_transit'
     OR ${activeSkidTransitCondition()}
   )`;
-}
-
-async function getYardAuditSkids(): Promise<YardAuditSkid[]> {
-  return db
-    .select({
-      id: skids.id,
-      skidNum: skids.skidNum,
-      status: skids.status,
-      currentLoc: skids.currentLoc,
-      locationVerificationStatus: skids.locationVerificationStatus,
-      isInTransit: isSkidInTransitCondition(),
-    })
-    .from(skids)
-    .orderBy(asc(skids.skidNum));
 }
 
 function revalidateSkidViews() {
@@ -280,12 +288,53 @@ export async function listSkidsAction(): Promise<ActionResult<Skid[]>> {
   }
 }
 
-export async function listYardAuditSkidsAction(): Promise<
-  ActionResult<YardAuditSkid[]>
+export async function getYardAuditSummaryAction(): Promise<
+  ActionResult<YardAuditSummary>
 > {
   try {
     await requireAuthenticatedUser();
-    return { success: true, data: await getYardAuditSkids() };
+    const [allNonTransit, confirmed, pending, inTransit] = await Promise.all([
+      db
+        .select({ value: count() })
+        .from(skids)
+        .where(sql`NOT ${isSkidInTransitCondition()}`),
+      db
+        .select({ value: count() })
+        .from(skids)
+        .where(
+          and(
+            sql`NOT ${isSkidInTransitCondition()}`,
+            eq(skids.locationVerificationStatus, 'in_plant'),
+            sql`UPPER(TRIM(${skids.currentLoc})) = 'GASTECH PLANT'`,
+          ),
+        ),
+      db
+        .select({ value: count() })
+        .from(skids)
+        .where(
+          and(
+            sql`NOT ${isSkidInTransitCondition()}`,
+            sql`NOT (
+              ${skids.locationVerificationStatus} = 'in_plant'
+              AND UPPER(TRIM(${skids.currentLoc})) = 'GASTECH PLANT'
+            )`,
+          ),
+        ),
+      db
+        .select({ value: count() })
+        .from(skids)
+        .where(isSkidInTransitCondition()),
+    ]);
+
+    return {
+      success: true,
+      data: {
+        allNonTransit: Number(allNonTransit[0]?.value ?? 0),
+        confirmed: Number(confirmed[0]?.value ?? 0),
+        pending: Number(pending[0]?.value ?? 0),
+        inTransit: Number(inTransit[0]?.value ?? 0),
+      },
+    };
   } catch (error) {
     return {
       success: false,
@@ -294,9 +343,81 @@ export async function listYardAuditSkidsAction(): Promise<
   }
 }
 
+export async function listYardAuditSkidsAction(
+  input: unknown,
+): Promise<ActionResult<YardAuditSkidPage>> {
+  const parsed = yardAuditListSchema.safeParse(input);
+  if (!parsed.success) {
+    return invalidActionInput(parsed.error, 'Invalid yard audit page');
+  }
+
+  try {
+    await requireAuthenticatedUser();
+    const { section, query, page, pageSize } = parsed.data;
+    const searchPattern = query ? `%${query}%` : null;
+    const sectionCondition =
+      section === 'confirmed'
+        ? and(
+            sql`NOT ${isSkidInTransitCondition()}`,
+            eq(skids.locationVerificationStatus, 'in_plant'),
+            sql`UPPER(TRIM(${skids.currentLoc})) = 'GASTECH PLANT'`,
+          )
+        : section === 'pending'
+          ? and(
+              sql`NOT ${isSkidInTransitCondition()}`,
+              sql`NOT (
+                ${skids.locationVerificationStatus} = 'in_plant'
+                AND UPPER(TRIM(${skids.currentLoc})) = 'GASTECH PLANT'
+              )`,
+            )
+          : isSkidInTransitCondition();
+    const searchCondition = searchPattern
+      ? or(
+          ilike(skids.skidNum, searchPattern),
+          ilike(skids.status, searchPattern),
+          ilike(skids.currentLoc, searchPattern),
+        )
+      : undefined;
+    const condition = and(sectionCondition, searchCondition);
+    const [rows, totals] = await Promise.all([
+      db
+        .select({
+          id: skids.id,
+          skidNum: skids.skidNum,
+          status: skids.status,
+          currentLoc: skids.currentLoc,
+          locationVerificationStatus: skids.locationVerificationStatus,
+          isInTransit: isSkidInTransitCondition(),
+        })
+        .from(skids)
+        .where(condition)
+        .orderBy(asc(skids.skidNum))
+        .limit(pageSize)
+        .offset((page - 1) * pageSize),
+      db.select({ value: count() }).from(skids).where(condition),
+    ]);
+    const total = Number(totals[0]?.value ?? 0);
+
+    return {
+      success: true,
+      data: {
+        skids: rows,
+        total,
+        page,
+        pageCount: Math.max(1, Math.ceil(total / pageSize)),
+      },
+    };
+  } catch (error) {
+    return {
+      success: false,
+      error: actionError(error, 'Failed to load yard audit skids'),
+    };
+  }
+}
+
 export async function resetYardAuditLocationsAction(
   input: unknown,
-): Promise<ActionResult<YardAuditSkid[]>> {
+): Promise<ActionResult<null>> {
   const parsed = yardAuditResetSchema.safeParse(input);
   if (!parsed.success) {
     return invalidActionInput(parsed.error, 'Invalid yard audit reset');
@@ -316,7 +437,7 @@ export async function resetYardAuditLocationsAction(
       .where(parsed.data.force ? undefined : sql`NOT ${inTransit}`);
 
     revalidateSkidViews();
-    return { success: true, data: await getYardAuditSkids() };
+    return { success: true, data: null };
   } catch (error) {
     return {
       success: false,
@@ -327,7 +448,7 @@ export async function resetYardAuditLocationsAction(
 
 export async function updateYardAuditLocationAction(
   input: unknown,
-): Promise<ActionResult<YardAuditSkid[]>> {
+): Promise<ActionResult<YardAuditSkid>> {
   const parsed = yardAuditLocationSchema.safeParse(input);
   if (!parsed.success) {
     return invalidActionInput(parsed.error, 'Invalid yard audit location');
@@ -339,7 +460,9 @@ export async function updateYardAuditLocationAction(
       const [existing] = await tx
         .select({
           id: skids.id,
+          skidNum: skids.skidNum,
           status: skids.status,
+          currentLoc: skids.currentLoc,
           locationVerificationStatus: skids.locationVerificationStatus,
         })
         .from(skids)
@@ -413,7 +536,17 @@ export async function updateYardAuditLocationAction(
           and(eq(skids.id, existing.id), ne(skids.status, existing.status)),
         );
 
-      return { error: null };
+      return {
+        error: null,
+        skid: {
+          id: existing.id,
+          skidNum: existing.skidNum,
+          status: existing.status,
+          currentLoc: nextLocation,
+          locationVerificationStatus: parsed.data.location,
+          isInTransit: false,
+        },
+      };
     });
 
     if (result.error) {
@@ -423,7 +556,12 @@ export async function updateYardAuditLocationAction(
     }
 
     revalidateSkidViews();
-    return { success: true, data: await getYardAuditSkids() };
+    if (!('skid' in result) || !result.skid) {
+      return failedAction('This skid could not be updated.', 409, {
+        code: 'YARD_AUDIT_UPDATE_FAILED',
+      });
+    }
+    return { success: true, data: result.skid };
   } catch (error) {
     return {
       success: false,

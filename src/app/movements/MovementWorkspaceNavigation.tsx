@@ -32,7 +32,7 @@ export function MovementWorkspaceNavigation({
   return (
     <nav
       aria-label="Movement workspace"
-      className="sticky top-14 z-30 mb-4 grid w-full grid-cols-3 gap-1 rounded-2xl border border-[var(--border)] bg-[var(--card)]/95 p-1.5 shadow-sm backdrop-blur sm:inline-flex sm:w-fit sm:gap-0"
+      className="mb-4 grid w-full grid-cols-3 gap-1 rounded-2xl border border-[var(--border)] bg-[var(--card)]/95 p-1.5 shadow-sm sm:inline-flex sm:w-fit sm:gap-0"
     >
       {navigationItems.map((item) => {
         const Icon = item.icon;

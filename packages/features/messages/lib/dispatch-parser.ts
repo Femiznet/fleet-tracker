@@ -145,9 +145,6 @@ export function isDispatchDetails(text: string): boolean {
   );
 }
 
-export function classifyIncomingMessageType(text: string): 'dispatch' | null {
-  return isDispatchDetails(text) ? 'dispatch' : null;
-}
 
 // ---------------------------------------------------------------- step 2
 export function parseDispatchDetails(

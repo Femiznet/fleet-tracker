@@ -13,9 +13,9 @@ import {
 } from '@fleet/database/schema';
 import type { GreenApiParsedMessage } from './webhook-validator';
 import {
-  classifyIncomingMessageType,
   type DispatchParseOptions,
   type DispatchParseResult,
+  isDispatchDetails,
   parseDispatchDetails,
 } from './dispatch-parser';
 import {
@@ -243,6 +243,10 @@ function isDispatchValidationFailure(error: unknown): boolean {
   return ['P0001', '23502', '23503', '23505', '23514', '22P02'].includes(
     errorCode(error) ?? '',
   );
+}
+
+export function classifyIncomingMessageType(text: string): 'dispatch' | 'update' | null {
+  return isDispatchDetails(text) ? 'dispatch' : isUpdate(text) ? 'update' : null;
 }
 
 async function processParsedMessage(

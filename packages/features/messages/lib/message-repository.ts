@@ -22,7 +22,7 @@ type MessageMetadata = MessageIdentity & {
 
 type MessageContent = {
   textMessage: string;
-  messageType: 'dispatch';
+  messageType: 'dispatch' | 'update';
 };
 
 export async function createMessage(

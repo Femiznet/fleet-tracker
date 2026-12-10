@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -14,11 +14,15 @@ import {
   X,
 } from 'lucide-react';
 import {
+  getYardAuditSummaryAction,
+  listYardAuditSkidsAction,
   resetYardAuditLocationsAction,
   updateYardAuditLocationAction,
   type YardAuditSkid,
+  type YardAuditSummary,
 } from '@/actions/skids';
 import { useToastStore } from '@/stores/toasts';
+import { Skeleton } from '@/components/ui/skeleton';
 
 type ResetMode = 'normal' | 'force';
 
@@ -49,12 +53,29 @@ function isConfirmedInPlant(skid: YardAuditSkid) {
   );
 }
 
-export default function YardAuditClient({
-  initialSkids,
-}: {
-  initialSkids: YardAuditSkid[];
-}) {
-  const [skids, setSkids] = useState(initialSkids);
+export default function YardAuditClient() {
+  const [pendingSkids, setPendingSkids] = useState<YardAuditSkid[]>([]);
+  const [confirmedSkids, setConfirmedSkids] = useState<YardAuditSkid[]>([]);
+  const [inTransitSkids, setInTransitSkids] = useState<YardAuditSkid[]>([]);
+  const [pendingTotal, setPendingTotal] = useState(0);
+  const [confirmedTotal, setConfirmedTotal] = useState(0);
+  const [inTransitTotal, setInTransitTotal] = useState(0);
+  const [pendingPageCount, setPendingPageCount] = useState(1);
+  const [confirmedPageCount, setConfirmedPageCount] = useState(1);
+  const [inTransitPageCount, setInTransitPageCount] = useState(1);
+  const [summary, setSummary] = useState<YardAuditSummary | null>(null);
+  const [isLoadingSummary, setIsLoadingSummary] = useState(true);
+  const [summaryError, setSummaryError] = useState('');
+  const [sectionLoading, setSectionLoading] = useState({
+    pending: true,
+    confirmed: true,
+    inTransit: true,
+  });
+  const [sectionErrors, setSectionErrors] = useState({
+    pending: '',
+    confirmed: '',
+    inTransit: '',
+  });
   const [query, setQuery] = useState('');
   const [pendingPage, setPendingPage] = useState(1);
   const [confirmedPage, setConfirmedPage] = useState(1);
@@ -72,6 +93,89 @@ export default function YardAuditClient({
     new Map<string, ReturnType<typeof setTimeout>>(),
   );
   const showToast = useToastStore((state) => state.showToast);
+  const loadSummary = useCallback(async () => {
+    setIsLoadingSummary(true);
+    setSummaryError('');
+    const result = await getYardAuditSummaryAction();
+    if (result.success) {
+      setSummary(result.data);
+    } else {
+      setSummaryError(result.error.error);
+    }
+    setIsLoadingSummary(false);
+  }, []);
+
+  const loadSection = useCallback(
+    async (section: 'pending' | 'confirmed' | 'in_transit', page: number) => {
+      const key = section === 'in_transit' ? 'inTransit' : section;
+      setSectionLoading((current) => ({ ...current, [key]: true }));
+      setSectionErrors((current) => ({ ...current, [key]: '' }));
+      const result = await listYardAuditSkidsAction({
+        section,
+        query,
+        page,
+        pageSize: AUDIT_PAGE_SIZE,
+      });
+      if (result.success) {
+        if (section === 'pending') {
+          setPendingSkids(result.data.skids);
+          setPendingTotal(result.data.total);
+          setPendingPageCount(result.data.pageCount);
+        } else if (section === 'confirmed') {
+          setConfirmedSkids(
+            result.data.skids.filter(
+              (skid) => !autoHiddenConfirmedSkidIds.has(skid.id),
+            ),
+          );
+          setConfirmedTotal(result.data.total);
+          setConfirmedPageCount(result.data.pageCount);
+        } else {
+          setInTransitSkids(result.data.skids);
+          setInTransitTotal(result.data.total);
+          setInTransitPageCount(result.data.pageCount);
+        }
+      } else {
+        setSectionErrors((current) => ({
+          ...current,
+          [key]: result.error.error,
+        }));
+      }
+      setSectionLoading((current) => ({ ...current, [key]: false }));
+    },
+    [autoHiddenConfirmedSkidIds, query],
+  );
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void loadSummary();
+  }, [loadSummary]);
+
+  useEffect(() => {
+    const timeout = setTimeout(() => {
+      setPendingPage(1);
+      setConfirmedPage(1);
+      setInTransitPage(1);
+      void loadSection('pending', 1);
+      void loadSection('confirmed', 1);
+      void loadSection('in_transit', 1);
+    }, 150);
+    return () => clearTimeout(timeout);
+  }, [loadSection, query]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void loadSection('pending', pendingPage);
+  }, [loadSection, pendingPage]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void loadSection('confirmed', confirmedPage);
+  }, [confirmedPage, loadSection]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void loadSection('in_transit', inTransitPage);
+  }, [inTransitPage, loadSection]);
 
   useEffect(
     () => () => {
@@ -82,6 +186,7 @@ export default function YardAuditClient({
   );
 
   useEffect(() => {
+    const skids = [...pendingSkids, ...confirmedSkids, ...inTransitSkids];
     skids.forEach((skid) => {
       if (
         !isConfirmedInPlant(skid) ||
@@ -99,63 +204,33 @@ export default function YardAuditClient({
       }, CONFIRMED_ROW_VISIBLE_MS);
       confirmedRowTimersRef.current.set(skid.id, timer);
     });
-  }, [autoHiddenConfirmedSkidIds, skids]);
+  }, [
+    autoHiddenConfirmedSkidIds,
+    confirmedSkids,
+    inTransitSkids,
+    pendingSkids,
+  ]);
 
-  const groups = useMemo(() => {
-    const normalizedQuery = query.trim().toLowerCase();
-    const matches = skids.filter((skid) => {
-      if (!normalizedQuery) return true;
-      return (
-        skid.skidNum.toLowerCase().includes(normalizedQuery) ||
-        STATUS_LABELS[skid.status].toLowerCase().includes(normalizedQuery)
-      );
-    });
-
-    return {
-      confirmed: matches.filter(
-        (skid) =>
-          isConfirmedInPlant(skid) && !autoHiddenConfirmedSkidIds.has(skid.id),
-      ),
-      pending: matches.filter(
-        (skid) => !skid.isInTransit && !isConfirmedInPlant(skid),
-      ),
-      inTransit: matches.filter((skid) => skid.isInTransit),
-    };
-  }, [autoHiddenConfirmedSkidIds, query, skids]);
-  const pendingPageCount = Math.max(
-    1,
-    Math.ceil(groups.pending.length / AUDIT_PAGE_SIZE),
-  );
+  const groups = {
+    confirmed: confirmedSkids.filter(
+      (skid) => !autoHiddenConfirmedSkidIds.has(skid.id),
+    ),
+    pending: pendingSkids,
+    inTransit: inTransitSkids,
+  };
   const currentPendingPage = Math.min(pendingPage, pendingPageCount);
-  const pendingPageSkids = groups.pending.slice(
-    (currentPendingPage - 1) * AUDIT_PAGE_SIZE,
-    currentPendingPage * AUDIT_PAGE_SIZE,
-  );
-  const confirmedPageCount = Math.max(
-    1,
-    Math.ceil(groups.confirmed.length / AUDIT_PAGE_SIZE),
-  );
+  const pendingPageSkids = pendingSkids;
   const currentConfirmedPage = Math.min(confirmedPage, confirmedPageCount);
-  const confirmedPageSkids = groups.confirmed.slice(
-    (currentConfirmedPage - 1) * AUDIT_PAGE_SIZE,
-    currentConfirmedPage * AUDIT_PAGE_SIZE,
-  );
-  const inTransitPageCount = Math.max(
-    1,
-    Math.ceil(groups.inTransit.length / AUDIT_PAGE_SIZE),
-  );
+  const confirmedPageSkids = groups.confirmed;
   const currentInTransitPage = Math.min(inTransitPage, inTransitPageCount);
-  const inTransitPageSkids = groups.inTransit.slice(
-    (currentInTransitPage - 1) * AUDIT_PAGE_SIZE,
-    currentInTransitPage * AUDIT_PAGE_SIZE,
-  );
+  const inTransitPageSkids = inTransitSkids;
 
-  const allNonTransit = skids.filter((skid) => !skid.isInTransit);
-  const confirmedCount = allNonTransit.filter(isConfirmedInPlant).length;
+  const allNonTransit = summary?.allNonTransit ?? 0;
+  const confirmedCount = summary?.confirmed ?? 0;
   const progress =
-    allNonTransit.length === 0
+    allNonTransit === 0
       ? 0
-      : Math.round((confirmedCount / allNonTransit.length) * 100);
+      : Math.round((confirmedCount / allNonTransit) * 100);
 
   function clearConfirmedRowTimer(skidId: string) {
     const timer = confirmedRowTimersRef.current.get(skidId);
@@ -186,10 +261,15 @@ export default function YardAuditClient({
 
         clearConfirmedRowTimers();
         setAutoHiddenConfirmedSkidIds(new Set());
-        setSkids(result.data);
         setPendingPage(1);
         setConfirmedPage(1);
         setInTransitPage(1);
+        await Promise.all([
+          loadSummary(),
+          loadSection('pending', 1),
+          loadSection('confirmed', 1),
+          loadSection('in_transit', 1),
+        ]);
         showToast(
           'success',
           mode === 'force'
@@ -226,13 +306,12 @@ export default function YardAuditClient({
         return;
       }
 
-      const updatedSkid = result.data.find((item) => item.id === skid.id);
-      if (!updatedSkid) {
-        throw new Error('The updated skid was missing from the yard audit.');
-      }
-      setSkids((current) =>
-        current.map((item) => (item.id === skid.id ? updatedSkid : item)),
-      );
+      await Promise.all([
+        loadSummary(),
+        loadSection('pending', pendingPage),
+        loadSection('confirmed', confirmedPage),
+        loadSection('in_transit', inTransitPage),
+      ]);
       clearConfirmedRowTimer(skid.id);
       setAutoHiddenConfirmedSkidIds((current) => {
         if (!current.has(skid.id)) return current;
@@ -266,8 +345,27 @@ export default function YardAuditClient({
       <section className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-sm sm:p-5">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="min-w-0 flex-1">
-            {allNonTransit.length > 0 &&
-            confirmedCount === allNonTransit.length ? (
+            {isLoadingSummary ? (
+              <div className="space-y-2">
+                <Skeleton className="h-5 w-64 max-w-full" />
+                <Skeleton className="h-2.5 w-full rounded-full" />
+              </div>
+            ) : summaryError ? (
+              <div
+                role="alert"
+                className="flex items-center justify-between gap-3 rounded-xl border border-[var(--critical)]/40 px-3 py-3"
+              >
+                <p className="text-sm text-[var(--muted)]">{summaryError}</p>
+                <button
+                  type="button"
+                  onClick={loadSummary}
+                  className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold"
+                >
+                  <RefreshCw aria-hidden="true" size={15} />
+                  Retry
+                </button>
+              </div>
+            ) : allNonTransit > 0 && confirmedCount === allNonTransit ? (
               <div className="mb-3 flex items-start gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm font-semibold text-emerald-800 dark:text-emerald-200">
                 <CheckCircle2
                   aria-hidden="true"
@@ -279,12 +377,12 @@ export default function YardAuditClient({
             ) : null}
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <p className="text-sm font-bold">
-                {confirmedCount} of {allNonTransit.length} non-transit skids
-                confirmed in plant
+                {confirmedCount} of {allNonTransit} non-transit skids confirmed
+                in plant
               </p>
               <p className="text-xs font-semibold text-[var(--muted)]">
-                {groups.pending.length} pending ·{' '}
-                {skids.filter((skid) => skid.isInTransit).length} in transit
+                {summary?.pending ?? 0} pending · {summary?.inTransit ?? 0} in
+                transit
               </p>
             </div>
             <div
@@ -292,7 +390,7 @@ export default function YardAuditClient({
               role="progressbar"
               aria-label="Skids confirmed in plant"
               aria-valuemin={0}
-              aria-valuemax={allNonTransit.length}
+              aria-valuemax={allNonTransit}
               aria-valuenow={confirmedCount}
             >
               <div
@@ -307,9 +405,7 @@ export default function YardAuditClient({
               type="button"
               onClick={() => setResetMode('normal')}
               disabled={
-                isPending ||
-                pendingSkidIds.size > 0 ||
-                allNonTransit.length === 0
+                isPending || pendingSkidIds.size > 0 || allNonTransit === 0
               }
               className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--card)] px-4 py-2.5 text-sm font-bold hover:bg-[var(--surface)] disabled:opacity-50"
             >
@@ -320,7 +416,9 @@ export default function YardAuditClient({
               type="button"
               onClick={() => setResetMode('force')}
               disabled={
-                isPending || pendingSkidIds.size > 0 || skids.length === 0
+                isPending ||
+                pendingSkidIds.size > 0 ||
+                (summary?.allNonTransit ?? 0) + (summary?.inTransit ?? 0) === 0
               }
               className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-amber-900 bg-amber-800 px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-amber-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-700 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-100"
             >
@@ -366,7 +464,9 @@ export default function YardAuditClient({
         </label>
       </section>
 
-      {skids.length === 0 ? (
+      {!isLoadingSummary &&
+      summary &&
+      summary.allNonTransit + summary.inTransit === 0 ? (
         <section className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-6 text-center text-sm text-[var(--muted)] shadow-sm">
           No skids are registered yet.
         </section>
@@ -374,16 +474,19 @@ export default function YardAuditClient({
         <>
           <SkidSection
             title="Pending verification"
-            count={groups.pending.length}
+            count={pendingTotal}
             description="Confirm each skid only after you physically see it in the plant."
             emptyMessage="No pending skids match your search."
+            isLoading={sectionLoading.pending}
+            error={sectionErrors.pending}
+            onRetry={() => loadSection('pending', currentPendingPage)}
             footer={
-              groups.pending.length > AUDIT_PAGE_SIZE ? (
+              pendingTotal > AUDIT_PAGE_SIZE ? (
                 <SkidPagination
                   label="Pending verification pages"
                   page={currentPendingPage}
                   pageCount={pendingPageCount}
-                  totalCount={groups.pending.length}
+                  totalCount={pendingTotal}
                   onPageChange={setPendingPage}
                 />
               ) : null
@@ -414,16 +517,19 @@ export default function YardAuditClient({
 
           <SkidSection
             title="Confirmed in plant"
-            count={groups.confirmed.length}
+            count={confirmedTotal}
             description="These locations were confirmed during this audit."
             emptyMessage="No confirmed skids match your search."
+            isLoading={sectionLoading.confirmed}
+            error={sectionErrors.confirmed}
+            onRetry={() => loadSection('confirmed', currentConfirmedPage)}
             footer={
-              groups.confirmed.length > AUDIT_PAGE_SIZE ? (
+              confirmedTotal > AUDIT_PAGE_SIZE ? (
                 <SkidPagination
                   label="Confirmed in plant pages"
                   page={currentConfirmedPage}
                   pageCount={confirmedPageCount}
-                  totalCount={groups.confirmed.length}
+                  totalCount={confirmedTotal}
                   onPageChange={setConfirmedPage}
                 />
               ) : null
@@ -452,16 +558,19 @@ export default function YardAuditClient({
 
           <SkidSection
             title="In transit"
-            count={groups.inTransit.length}
+            count={inTransitTotal}
             description="Active trips are protected from the normal reset and cannot be yard-confirmed."
             emptyMessage="No in-transit skids match your search."
+            isLoading={sectionLoading.inTransit}
+            error={sectionErrors.inTransit}
+            onRetry={() => loadSection('in_transit', currentInTransitPage)}
             footer={
-              groups.inTransit.length > AUDIT_PAGE_SIZE ? (
+              inTransitTotal > AUDIT_PAGE_SIZE ? (
                 <SkidPagination
                   label="In-transit skid pages"
                   page={currentInTransitPage}
                   pageCount={inTransitPageCount}
-                  totalCount={groups.inTransit.length}
+                  totalCount={inTransitTotal}
                   onPageChange={setInTransitPage}
                 />
               ) : null
@@ -549,6 +658,9 @@ function SkidSection({
   description,
   emptyMessage,
   footer,
+  isLoading,
+  error,
+  onRetry,
   children,
 }: {
   title: string;
@@ -556,6 +668,9 @@ function SkidSection({
   description: string;
   emptyMessage: string;
   footer?: React.ReactNode;
+  isLoading: boolean;
+  error: string;
+  onRetry: () => void;
   children: React.ReactNode;
 }) {
   return (
@@ -570,7 +685,37 @@ function SkidSection({
         <p className="mt-1 text-sm text-[var(--muted)]">{description}</p>
       </header>
       <div className="grid gap-2">
-        {count > 0 ? (
+        {isLoading ? (
+          <>
+            {Array.from({ length: 3 }).map((_, index) => (
+              <div
+                key={index}
+                className="flex min-h-[72px] items-center justify-between gap-4 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3 sm:px-4"
+              >
+                <div className="space-y-2">
+                  <Skeleton className="h-5 w-24" />
+                  <Skeleton className="h-6 w-20 rounded-full" />
+                </div>
+                <Skeleton className="h-11 w-28" />
+              </div>
+            ))}
+          </>
+        ) : error ? (
+          <div
+            role="alert"
+            className="flex items-center justify-between gap-3 rounded-xl border border-[var(--critical)]/40 bg-[var(--bg)] px-3 py-4"
+          >
+            <p className="text-sm text-[var(--muted)]">{error}</p>
+            <button
+              type="button"
+              onClick={onRetry}
+              className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold"
+            >
+              <RefreshCw aria-hidden="true" size={15} />
+              Retry
+            </button>
+          </div>
+        ) : count > 0 ? (
           children
         ) : (
           <p className="rounded-xl border border-dashed border-[var(--border)] px-3 py-4 text-sm text-[var(--muted)]">
