@@ -2,13 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { Autocomplete } from '@base-ui/react/autocomplete';
-import {
-  MapPinned,
-  Package,
-  Search,
-  Truck,
-  X,
-} from 'lucide-react';
+import { MapPinned, Package, Search, Truck, X } from 'lucide-react';
+import { Skeleton } from '@/components/ui/skeleton';
 import type { ActionResult } from '@/actions/action-result';
 import { subscribeToFleetDataChanges } from '@/lib/events/fleet-data-events';
 import type {
@@ -17,6 +12,7 @@ import type {
   MovementLocationCategoryFilter,
   MovementLocationDashboard,
   MovementLocationFilters,
+  MovementLocationResultsPage,
   MovementLocationSummary,
 } from '@fleet/movements';
 
@@ -49,14 +45,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function isMovementLocationCategory(
   value: unknown,
 ): value is MovementLocationCategory {
-  return (
-    value === 'plant' || value === 'customer' || value === 'outside_plant'
-  );
+  return value === 'plant' || value === 'customer' || value === 'outside_plant';
 }
 
-function isMovementLocationDashboard(
+function isMovementLocationSummaryPayload(
   value: unknown,
-): value is MovementLocationDashboard {
+): value is Pick<MovementLocationDashboard, 'summary' | 'locations'> {
   return (
     isRecord(value) &&
     Array.isArray(value.summary) &&
@@ -75,7 +69,15 @@ function isMovementLocationDashboard(
         isRecord(item) &&
         typeof item.name === 'string' &&
         isMovementLocationCategory(item.category),
-    ) &&
+    )
+  );
+}
+
+function isMovementLocationResultsPayload(
+  value: unknown,
+): value is MovementLocationResultsPage {
+  return (
+    isRecord(value) &&
     Array.isArray(value.results) &&
     value.results.every(
       (item: unknown) =>
@@ -86,15 +88,21 @@ function isMovementLocationDashboard(
         isMovementLocationCategory(item.category) &&
         typeof item.locationName === 'string',
     ) &&
-    typeof value.truncated === 'boolean'
+    typeof value.total === 'number' &&
+    Number.isFinite(value.total) &&
+    typeof value.page === 'number' &&
+    Number.isFinite(value.page) &&
+    typeof value.pageCount === 'number' &&
+    Number.isFinite(value.pageCount)
   );
 }
 
-function isLocationDashboardResult(
+function isLocationActionResult<T>(
   value: unknown,
-): value is ActionResult<MovementLocationDashboard> {
+  isData: (data: unknown) => data is T,
+): value is ActionResult<T> {
   if (!isRecord(value)) return false;
-  if (value.success === true) return isMovementLocationDashboard(value.data);
+  if (value.success === true) return isData(value.data);
   if (value.success !== false || !isRecord(value.error)) return false;
 
   return (
@@ -130,8 +138,10 @@ function categoryDescription(category: MovementLocationCategory) {
 }
 
 export function FleetTrackingView() {
-  const [dashboard, setDashboard] =
-    useState<MovementLocationDashboard | null>(null);
+  const [dashboard, setDashboard] = useState<Pick<
+    MovementLocationDashboard,
+    'summary' | 'locations'
+  > | null>(null);
   const [results, setResults] = useState<
     MovementLocationDashboard['results'] | null
   >(null);
@@ -142,14 +152,19 @@ export function FleetTrackingView() {
     locationName: '',
   });
   const [resultPage, setResultPage] = useState(0);
-  const [error, setError] = useState<string | null>(null);
+  const [summaryError, setSummaryError] = useState<string | null>(null);
+  const [resultsError, setResultsError] = useState<string | null>(null);
+  const [summaryLoading, setSummaryLoading] = useState(true);
+  const [resultsLoading, setResultsLoading] = useState(true);
+  const [resultTotal, setResultTotal] = useState(0);
+  const [resultPageCount, setResultPageCount] = useState(1);
   const [refreshVersion, setRefreshVersion] = useState(0);
-  const [isPending, setIsPending] = useState(false);
 
   useEffect(() => {
     function refreshWhenVisible() {
       if (document.visibilityState !== 'visible') return;
-      setError(null);
+      setSummaryError(null);
+      setResultsError(null);
       setRefreshVersion((version) => version + 1);
     }
 
@@ -167,11 +182,63 @@ export function FleetTrackingView() {
 
   useEffect(() => {
     let active = true;
+    const timeout = setTimeout(async () => {
+      setSummaryLoading(true);
+      try {
+        const response = await fetch(
+          '/api/movements/location-summary?view=summary',
+          { cache: 'no-store' },
+        );
+        const payload: unknown = await response.json();
+        if (!active) return;
+        if (
+          !response.ok ||
+          !isLocationActionResult(payload, isMovementLocationSummaryPayload)
+        ) {
+          setSummaryError(
+            isRecord(payload) &&
+              payload.success === false &&
+              isRecord(payload.error) &&
+              typeof payload.error.error === 'string'
+              ? payload.error.error
+              : 'Failed to load fleet summary.',
+          );
+          return;
+        }
+        if (!payload.success) {
+          setSummaryError(payload.error.error);
+          return;
+        }
+        setDashboard(payload.data);
+        setSummaryError(null);
+      } catch (caught) {
+        if (active) {
+          setSummaryError(
+            caught instanceof Error
+              ? caught.message
+              : 'Failed to load fleet summary.',
+          );
+        }
+      } finally {
+        if (active) setSummaryLoading(false);
+      }
+    }, 100);
+    return () => {
+      active = false;
+      clearTimeout(timeout);
+    };
+  }, [refreshVersion]);
+
+  useEffect(() => {
+    let active = true;
 
     const timeout = setTimeout(async () => {
-      setIsPending(true);
+      setResultsLoading(true);
       try {
         const query = new URLSearchParams(filters);
+        query.set('view', 'results');
+        query.set('page', String(resultPage + 1));
+        query.set('pageSize', String(RESULTS_PER_PAGE));
         const response = await fetch(
           `/api/movements/location-summary?${query}`,
           { cache: 'no-store' },
@@ -179,32 +246,36 @@ export function FleetTrackingView() {
         const payload: unknown = await response.json();
         if (!active) return;
 
-        if (!response.ok) {
+        if (
+          !response.ok ||
+          !isLocationActionResult(payload, isMovementLocationResultsPayload)
+        ) {
           const errorMessage =
-            isLocationDashboardResult(payload) && !payload.success
+            isRecord(payload) &&
+            payload.success === false &&
+            isRecord(payload.error) &&
+            typeof payload.error.error === 'string'
               ? payload.error.error
-              : isRecord(payload) && typeof payload.error === 'string'
-                ? payload.error
-                : 'Failed to load fleet locations';
+              : 'Failed to load fleet locations.';
           throw new Error(errorMessage);
         }
 
-        if (!isLocationDashboardResult(payload)) {
-          throw new Error('Received an invalid fleet location response.');
-        }
-
         if (!payload.success) {
-          setError(payload.error.error);
+          setResultsError(payload.error.error);
           setResults(null);
           return;
         }
 
-        setDashboard(payload.data);
         setResults(payload.data.results);
-        setError(null);
+        setResultTotal(payload.data.total);
+        setResultPageCount(payload.data.pageCount);
+        if (resultPage !== payload.data.page - 1) {
+          setResultPage(payload.data.page - 1);
+        }
+        setResultsError(null);
       } catch (caught) {
         if (active) {
-          setError(
+          setResultsError(
             caught instanceof Error
               ? caught.message
               : 'Failed to load fleet locations',
@@ -212,7 +283,7 @@ export function FleetTrackingView() {
           setResults(null);
         }
       } finally {
-        if (active) setIsPending(false);
+        if (active) setResultsLoading(false);
       }
     }, 200);
 
@@ -220,12 +291,12 @@ export function FleetTrackingView() {
       active = false;
       clearTimeout(timeout);
     };
-  }, [filters, refreshVersion]);
+  }, [filters, refreshVersion, resultPage]);
 
   function updateFilters(next: Partial<MovementLocationFilters>) {
     setFilters((current) => ({ ...current, ...next }));
     setResults(null);
-    setError(null);
+    setResultsError(null);
     setResultPage(0);
   }
 
@@ -236,7 +307,7 @@ export function FleetTrackingView() {
       locationName: '',
     }));
     setResults(null);
-    setError(null);
+    setResultsError(null);
     setResultPage(0);
   }
 
@@ -248,7 +319,7 @@ export function FleetTrackingView() {
       locationName: '',
     });
     setResults(null);
-    setError(null);
+    setResultsError(null);
     setResultPage(0);
   }
 
@@ -258,23 +329,17 @@ export function FleetTrackingView() {
     (location) =>
       filters.category === 'all' || location.category === filters.category,
   );
-  const resultPageCount = Math.ceil(
-    (results?.length ?? 0) / RESULTS_PER_PAGE,
-  );
   const currentResultPage = Math.min(
     resultPage,
     Math.max(0, resultPageCount - 1),
   );
-  const visibleResults = (results ?? []).slice(
-    currentResultPage * RESULTS_PER_PAGE,
-    (currentResultPage + 1) * RESULTS_PER_PAGE,
-  );
+  const visibleResults = results ?? [];
   const hasFilters =
     filters.searchTerm.trim() !== '' ||
     filters.assetType !== 'all' ||
     filters.category !== 'all' ||
     filters.locationName.trim() !== '';
-  const isLoading = (results === null && !error) || isPending;
+  const isLoading = (results === null && !resultsError) || resultsLoading;
 
   return (
     <div className="space-y-5">
@@ -314,16 +379,43 @@ export function FleetTrackingView() {
                       {filter.label}
                     </span>
                     <span className="mt-0.5 block truncate text-xs text-[var(--muted)]">
-                      {counts.truckCount} trucks · {counts.skidCount} skids
+                      {summaryLoading && !summary ? (
+                        <Skeleton className="mt-1 h-3 w-24" />
+                      ) : (
+                        <>
+                          {counts.truckCount} trucks · {counts.skidCount} skids
+                        </>
+                      )}
                     </span>
                   </span>
                   <span className="shrink-0 text-lg font-bold">
-                    {counts.total}
+                    {summaryLoading && !summary ? (
+                      <Skeleton className="h-6 w-8" />
+                    ) : (
+                      counts.total
+                    )}
                   </span>
                 </button>
               );
             })}
           </div>
+          {summaryError ? (
+            <div
+              role="alert"
+              className="flex items-center justify-between gap-3 rounded-xl border border-[var(--critical)]/30 bg-[var(--critical)]/5 px-3 py-2.5 text-sm"
+            >
+              <span className="text-[var(--critical)]">
+                Location summary unavailable: {summaryError}
+              </span>
+              <button
+                type="button"
+                onClick={() => setRefreshVersion((version) => version + 1)}
+                className="min-h-9 shrink-0 rounded-lg border border-[var(--border)] px-3 font-semibold"
+              >
+                Retry
+              </button>
+            </div>
+          ) : null}
 
           <div className="grid gap-3 lg:grid-cols-[minmax(0,1.3fr)_minmax(13rem,0.7fr)]">
             <label
@@ -368,9 +460,7 @@ export function FleetTrackingView() {
                     key={filter.value}
                     type="button"
                     aria-pressed={filters.assetType === filter.value}
-                    onClick={() =>
-                      updateFilters({ assetType: filter.value })
-                    }
+                    onClick={() => updateFilters({ assetType: filter.value })}
                     className={`min-h-9 rounded-lg px-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
                       filters.assetType === filter.value
                         ? 'bg-[var(--brand)] text-[var(--brand-foreground)] shadow-sm'
@@ -458,7 +548,9 @@ export function FleetTrackingView() {
                   </Autocomplete.Positioner>
                 </Autocomplete.Portal>
               </Autocomplete.Root>
-              {selectedLocationOptions.length === 0 && dashboard ? (
+              {selectedLocationOptions.length === 0 &&
+              dashboard &&
+              !summaryLoading ? (
                 <span className="text-xs font-normal text-[var(--muted)]">
                   No known locations in this group.
                 </span>
@@ -480,15 +572,6 @@ export function FleetTrackingView() {
         </div>
       </section>
 
-      {error ? (
-        <p
-          role="alert"
-          className="rounded-xl border border-[var(--critical)]/30 bg-[var(--critical)]/5 p-3 text-sm text-[var(--critical)]"
-        >
-          Fleet tracking data could not be loaded: {error}
-        </p>
-      ) : null}
-
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(20rem,0.8fr)]">
         <section
           aria-labelledby="tracking-assets-title"
@@ -502,27 +585,54 @@ export function FleetTrackingView() {
               <p className="mt-1 text-sm text-[var(--muted)]">
                 {isLoading
                   ? 'Updating locations…'
-                  : results === null
-                    ? 'Waiting for fleet data'
-                    : dashboard?.truncated
-                      ? `${results.length}+ assets match`
-                      : `${results.length} ${results.length === 1 ? 'asset' : 'assets'} match`}
+                  : `${resultTotal} ${resultTotal === 1 ? 'asset' : 'assets'} match`}
               </p>
             </div>
             <p className="text-xs text-[var(--muted)]">
-              {allCounts.total} total assets
+              {summaryLoading && !summary ? (
+                <Skeleton className="h-4 w-24" />
+              ) : (
+                `${allCounts.total} total assets`
+              )}
             </p>
           </div>
 
-          {isLoading && results === null ? (
-            <p role="status" className="rounded-xl bg-[var(--surface)] p-4 text-sm text-[var(--muted)]">
-              Loading fleet locations…
-            </p>
+          {resultsError ? (
+            <div
+              role="alert"
+              className="flex items-center justify-between gap-3 rounded-xl border border-[var(--critical)]/30 bg-[var(--critical)]/5 p-3 text-sm"
+            >
+              <span className="text-[var(--critical)]">{resultsError}</span>
+              <button
+                type="button"
+                onClick={() => setRefreshVersion((version) => version + 1)}
+                className="min-h-9 shrink-0 rounded-lg border border-[var(--border)] px-3 font-semibold"
+              >
+                Retry
+              </button>
+            </div>
+          ) : isLoading && results === null ? (
+            <div aria-busy="true" className="grid gap-2 sm:grid-cols-2">
+              {Array.from({ length: RESULTS_PER_PAGE }).map((_, index) => (
+                <div
+                  key={index}
+                  className="flex min-h-[92px] items-start gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3.5"
+                >
+                  <Skeleton className="size-9 shrink-0 rounded-xl" />
+                  <div className="flex-1 space-y-3">
+                    <Skeleton className="h-4 w-32" />
+                    <Skeleton className="h-4 w-40 max-w-full" />
+                    <Skeleton className="h-3 w-24" />
+                  </div>
+                </div>
+              ))}
+            </div>
           ) : results && results.length > 0 ? (
             <>
               <ul className="grid gap-2 sm:grid-cols-2">
                 {visibleResults.map((result) => {
-                  const AssetIcon = result.assetType === 'truck' ? Truck : Package;
+                  const AssetIcon =
+                    result.assetType === 'truck' ? Truck : Package;
 
                   return (
                     <li
@@ -581,18 +691,7 @@ export function FleetTrackingView() {
                   </button>
                 </nav>
               ) : null}
-
-              {dashboard?.truncated ? (
-                <p className="mt-3 text-xs text-[var(--muted)]">
-                  More than 100 matches exist for one asset type. Add a search
-                  term or location filter to narrow the results.
-                </p>
-              ) : null}
             </>
-          ) : isLoading ? (
-            <p role="status" className="rounded-xl bg-[var(--surface)] p-4 text-sm text-[var(--muted)]">
-              Updating fleet locations…
-            </p>
           ) : (
             <p className="rounded-xl bg-[var(--surface)] p-4 text-sm text-[var(--muted)]">
               No trucks or skids match these filters.
@@ -627,8 +726,8 @@ export function FleetTrackingView() {
                 OpenStreetMap preview
               </h3>
               <p className="mt-2 text-sm leading-6 text-[var(--muted)]">
-                The map will connect to these filters and show live truck,
-                skid, and active trip locations.
+                The map will connect to these filters and show live truck, skid,
+                and active trip locations.
               </p>
             </div>
           </div>

@@ -4,9 +4,7 @@ import { geofenceZones, skids, trucks } from '@fleet/database/schema';
 
 type GeofenceType = (typeof geofenceZones.$inferSelect)['type'];
 export type MovementLocationCategory = 'plant' | 'customer' | 'outside_plant';
-export type MovementLocationCategoryFilter =
-  | 'all'
-  | MovementLocationCategory;
+export type MovementLocationCategoryFilter = 'all' | MovementLocationCategory;
 export type MovementLocationAssetFilter = 'all' | 'truck' | 'skid';
 
 type LocationCount = {
@@ -58,6 +56,13 @@ export type MovementLocationDashboard = {
   locations: MovementLocationOption[];
   results: MovementLocationSearchResult[];
   truncated: boolean;
+};
+
+export type MovementLocationResultsPage = {
+  results: MovementLocationSearchResult[];
+  total: number;
+  page: number;
+  pageCount: number;
 };
 
 const locationCategories: MovementLocationCategory[] = [
@@ -334,4 +339,164 @@ export async function getMovementLocationDashboard(
   );
 
   return { summary, locations, results, truncated };
+}
+
+export async function getMovementLocationSummary(): Promise<
+  Pick<MovementLocationDashboard, 'summary' | 'locations'>
+> {
+  const [truckLocations, skidLocations, geofences] = await Promise.all([
+    db
+      .select({ currentLoc: trucks.currentLoc, count: count() })
+      .from(trucks)
+      .groupBy(trucks.currentLoc),
+    db
+      .select({ currentLoc: skids.currentLoc, count: count() })
+      .from(skids)
+      .groupBy(skids.currentLoc),
+    db
+      .select({
+        geofenceName: geofenceZones.geofenceName,
+        type: geofenceZones.type,
+      })
+      .from(geofenceZones)
+      .orderBy(asc(geofenceZones.geofenceName)),
+  ]);
+  return {
+    summary: summarizeMovementLocations(
+      truckLocations,
+      skidLocations,
+      geofences,
+    ),
+    locations: buildMovementLocationOptions(
+      truckLocations,
+      skidLocations,
+      geofences,
+    ),
+  };
+}
+
+export async function getMovementLocationResults(
+  filters: MovementLocationFilters,
+  page: number,
+  pageSize: number,
+): Promise<MovementLocationResultsPage> {
+  const [skidTotals, truckTotals] = await Promise.all([
+    db
+      .select({ value: count() })
+      .from(skids)
+      .leftJoin(
+        geofenceZones,
+        sql`UPPER(TRIM(${skids.currentLoc})) = UPPER(TRIM(${geofenceZones.geofenceName}))`,
+      )
+      .where(
+        and(
+          ...createAssetConditions(
+            filters,
+            'skid',
+            skids.skidNum,
+            skids.currentLoc,
+          ),
+        ),
+      ),
+    db
+      .select({ value: count() })
+      .from(trucks)
+      .leftJoin(
+        geofenceZones,
+        sql`UPPER(TRIM(${trucks.currentLoc})) = UPPER(TRIM(${geofenceZones.geofenceName}))`,
+      )
+      .where(
+        and(
+          ...createAssetConditions(
+            filters,
+            'truck',
+            trucks.truckNum,
+            trucks.currentLoc,
+          ),
+        ),
+      ),
+  ]);
+  const skidCount = Number(skidTotals[0]?.value ?? 0);
+  const truckCount = Number(truckTotals[0]?.value ?? 0);
+  const total = skidCount + truckCount;
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  const currentPage = Math.min(page, pageCount);
+  const offset = (currentPage - 1) * pageSize;
+  const skidOffset = Math.min(offset, skidCount);
+  const skidLimit = Math.min(pageSize, Math.max(0, skidCount - skidOffset));
+  const truckOffset = Math.max(0, offset - skidCount);
+  const truckLimit = Math.max(
+    0,
+    Math.min(pageSize - skidLimit, truckCount - truckOffset),
+  );
+
+  const [skidRows, truckRows] = await Promise.all([
+    skidLimit > 0
+      ? db
+          .select({
+            id: skids.id,
+            assetNumber: skids.skidNum,
+            currentLoc: skids.currentLoc,
+            geofenceName: geofenceZones.geofenceName,
+            geofenceType: geofenceZones.type,
+          })
+          .from(skids)
+          .leftJoin(
+            geofenceZones,
+            sql`UPPER(TRIM(${skids.currentLoc})) = UPPER(TRIM(${geofenceZones.geofenceName}))`,
+          )
+          .where(
+            and(
+              ...createAssetConditions(
+                filters,
+                'skid',
+                skids.skidNum,
+                skids.currentLoc,
+              ),
+            ),
+          )
+          .orderBy(asc(skids.skidNum))
+          .limit(skidLimit)
+          .offset(skidOffset)
+      : Promise.resolve([]),
+    truckLimit > 0
+      ? db
+          .select({
+            id: trucks.id,
+            assetNumber: trucks.truckNum,
+            currentLoc: trucks.currentLoc,
+            geofenceName: geofenceZones.geofenceName,
+            geofenceType: geofenceZones.type,
+          })
+          .from(trucks)
+          .leftJoin(
+            geofenceZones,
+            sql`UPPER(TRIM(${trucks.currentLoc})) = UPPER(TRIM(${geofenceZones.geofenceName}))`,
+          )
+          .where(
+            and(
+              ...createAssetConditions(
+                filters,
+                'truck',
+                trucks.truckNum,
+                trucks.currentLoc,
+              ),
+            ),
+          )
+          .orderBy(asc(trucks.truckNum))
+          .limit(truckLimit)
+          .offset(truckOffset)
+      : Promise.resolve([]),
+  ]);
+  const results = [
+    ...skidRows.map((row) => mapSearchResult(row, 'skid')),
+    ...truckRows.map((row) => mapSearchResult(row, 'truck')),
+  ];
+
+  return {
+    results,
+    total,
+    page: currentPage,
+    pageCount,
+  };
 }

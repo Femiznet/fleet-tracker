@@ -16,6 +16,8 @@ export {
 export {
   buildMovementLocationOptions,
   getMovementLocationDashboard,
+  getMovementLocationResults,
+  getMovementLocationSummary,
   resolveMovementLocation,
   summarizeMovementLocations,
 } from './lib/location-summary';
@@ -40,6 +42,7 @@ export type {
 } from './lib/movement-service';
 export type {
   MovementLocationDashboard,
+  MovementLocationResultsPage,
   MovementLocationFilters,
   MovementLocationOption,
   MovementLocationSearchResult,
