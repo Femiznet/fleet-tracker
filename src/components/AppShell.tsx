@@ -187,7 +187,7 @@ function MobileNavigation({
   return (
     <nav
       aria-label="Mobile navigation"
-      className="z-30 grid w-full min-w-0 shrink-0 grid-cols-5 border-t border-[var(--border)] bg-[var(--card)]/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgb(23_42_58/0.08)] backdrop-blur md:hidden print:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 grid w-full min-w-0 grid-cols-5 border-t border-[var(--border)] bg-[var(--card)]/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgb(23_42_58/0.08)] backdrop-blur md:hidden print:hidden"
     >
       {mobileNavigationItems.map((item) => {
         const Icon = item.icon;
@@ -362,7 +362,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </form>
           </div>
         </header>
-        <div className="min-h-0 w-full min-w-0 max-w-full flex-1 overflow-y-auto overscroll-y-contain md:flex-none md:overflow-visible print:overflow-visible print:pb-0">
+        <div className="min-h-0 w-full min-w-0 max-w-full flex-1 overflow-y-auto overscroll-y-contain pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:flex-none md:overflow-visible md:pb-0 print:overflow-visible print:pb-0">
           {children}
         </div>
       </div>
