@@ -37,11 +37,12 @@ import {
   type MessageWriteResult,
 } from './message-repository';
 import type { AiDispatchParserResult } from './ai-dispatch-parser';
-import { isUpdate, parseUpdate } from './update-parser';
-import type { CustomerUpdateMessage } from '@fleet/database/schema';
+import type { AiUpdateParserResult } from './ai-update-parser';
+import { isUpdate, parseUpdate, type ParseResult } from './update-parser';
 
 type ProcessingOutcome = 'ok' | 'needs_review' | 'failed' | 'ignored';
 const DISPATCH_PARSE_CONCURRENCY = 5;
+const UPDATE_PARSE_CONCURRENCY = 5;
 
 interface DispatchCandidate {
   messageId: string;
@@ -81,6 +82,14 @@ export type DispatchMessageParser = (
   | DispatchParseResult
   | AiDispatchParserResult
   | Promise<DispatchParseResult | AiDispatchParserResult>;
+
+export type UpdateMessageParser = (
+  text: string,
+  messageTimestamp?: string,
+) =>
+  | ParseResult
+  | AiUpdateParserResult
+  | Promise<ParseResult | AiUpdateParserResult>;
 
 export type CustomerGeofenceLookup = (
   geofenceName: string,
@@ -131,6 +140,43 @@ async function rowFromMessage(
         : 'ok',
       warnings,
       data: { ...result.data, customerResolution },
+    };
+  } catch (error) {
+    return {
+      messageId: message.id,
+      customerId: message.customerId,
+      status: 'failed',
+      warnings: [error instanceof Error ? error.message : String(error)],
+      data: null,
+    };
+  }
+}
+
+async function rowFromUpdateMessage(
+  message: Message,
+  parse: UpdateMessageParser,
+): Promise<NewProcessedMessage> {
+  try {
+    const parsed = await parse(message.text, message.createdAt?.toISOString());
+    const hasProvenance = 'provenance' in parsed;
+    const result = hasProvenance ? parsed.result : parsed;
+    const warnings = [...result.warnings];
+
+    if (hasProvenance) {
+      const { provenance } = parsed;
+      warnings.push(
+        provenance.stage === 'ai_verified'
+          ? `parser_ai_verified:${provenance.provider}/${provenance.model}`
+          : `parser_regex_fallback:${provenance.fallbackReason}`,
+      );
+    }
+
+    return {
+      messageId: message.id,
+      customerId: message.customerId,
+      status: result.status,
+      warnings,
+      data: result.data,
     };
   } catch (error) {
     return {
@@ -308,7 +354,8 @@ export async function handleIncomingMessage(
 
 export async function processPendingMessages(
   limit = 500,
-  parse: DispatchMessageParser = parseDispatchDetails,
+  parseDispatchMessage: DispatchMessageParser = parseDispatchDetails,
+  parseUpdateMessage: UpdateMessageParser = (text) => parseUpdate(text),
 ) {
   const pending = await db
     .select()
@@ -373,39 +420,12 @@ export async function processPendingMessages(
     return false;
   });
 
-  for (const message of updateMessages) {
-    try {
-      if (!isUpdate(message.text)) {
-        rows.push({
-          messageId: message.id,
-          customerId: message.customerId,
-          status: 'failed',
-          warnings: ['not_a_customer_update'],
-          data: null,
-        });
-        skippedIds.push(message.id);
-        continue;
-      }
-
-      const parsed = parseUpdate(message.text);
-      const data: CustomerUpdateMessage = parsed.data;
-      rows.push({
-        messageId: message.id,
-        customerId: message.customerId,
-        status: parsed.status,
-        warnings: parsed.warnings,
-        data,
-      });
-    } catch (error) {
-      rows.push({
-        messageId: message.id,
-        customerId: message.customerId,
-        status: 'failed',
-        warnings: [error instanceof Error ? error.message : String(error)],
-        data: null,
-      });
-    }
-  }
+  const parsedUpdateRows = await mapWithConcurrency(
+    updateMessages,
+    UPDATE_PARSE_CONCURRENCY,
+    (message) => rowFromUpdateMessage(message, parseUpdateMessage),
+  );
+  rows.push(...parsedUpdateRows);
 
   for (const message of pending) {
     if (message.type !== 'dispatch' && message.type !== 'update') {
@@ -415,7 +435,8 @@ export async function processPendingMessages(
   const parsedRows = await mapWithConcurrency(
     dispatchMessages,
     DISPATCH_PARSE_CONCURRENCY,
-    (message) => rowFromMessage(message, parse, customerCandidates),
+    (message) =>
+      rowFromMessage(message, parseDispatchMessage, customerCandidates),
   );
 
   for (const [index, message] of dispatchMessages.entries()) {

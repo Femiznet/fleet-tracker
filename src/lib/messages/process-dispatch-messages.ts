@@ -1,19 +1,34 @@
 import 'server-only';
 import {
   parseDispatchDetailsWithAiPrimary,
+  parseUpdateWithAiPrimary,
   processPendingMessages,
 } from '../../../packages/features/messages/index';
 import { validateAiEndpoint } from '../ai-configuration/ai-configuration-endpoint';
-import { listActiveAiDispatchProviderConfigurations } from '../ai-configuration/ai-configuration-store';
+import {
+  listActiveAiDispatchProviderConfigurations,
+  listActiveAiUpdateProviderConfigurations,
+} from '../ai-configuration/ai-configuration-store';
 
-export async function processDispatchMessagesWithAi() {
-  const providers = await listActiveAiDispatchProviderConfigurations();
+export async function processPendingMessagesWithAi() {
+  const [dispatchProviders, updateProviders] = await Promise.all([
+    listActiveAiDispatchProviderConfigurations(),
+    listActiveAiUpdateProviderConfigurations(),
+  ]);
 
-  return processPendingMessages(500, (rawText, options) =>
-    parseDispatchDetailsWithAiPrimary(
-      rawText,
-      { providers, validateEndpoint: validateAiEndpoint },
-      options,
-    ),
+  return processPendingMessages(
+    500,
+    (rawText, options) =>
+      parseDispatchDetailsWithAiPrimary(
+        rawText,
+        { providers: dispatchProviders, validateEndpoint: validateAiEndpoint },
+        options,
+      ),
+    (rawText, messageTimestamp) =>
+      parseUpdateWithAiPrimary(
+        rawText,
+        { providers: updateProviders, validateEndpoint: validateAiEndpoint },
+        messageTimestamp,
+      ),
   );
 }

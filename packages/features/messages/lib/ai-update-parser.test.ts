@@ -4,7 +4,7 @@ import {
   parseUpdateWithAiPrimary,
   verifyAiUpdateResponse,
 } from './ai-update-parser';
-import { parseUpdate } from './update-parser';
+import { isUpdate, parseUpdate } from './update-parser';
 
 const rawText =
   'Pressure: 40 bar, Flow Rate: 500 scm/h, Total Flow: 12000, Skid in use: 2528, Standby Skid: 2505';
@@ -117,7 +117,26 @@ test('regex parser keeps skid lists and available truck fields consistent', () =
   });
 });
 
-test('accepts Gemini values that the regex parser misses in the supplied update', () => {
+test('recognizes and parses base flow and base volume update labels', () => {
+  const message =
+    'Running Pressure:::::196.2bar\nBase Volume :::::23478010.00\nBASE  FLOW::::::1517.55\nONLINE SKID::::2507(GASTECH)\nSTANDBY SKID:::::Nil\nEMPTY SKID::::nil';
+
+  assert.equal(isUpdate(message), true);
+
+  const parsed = parseUpdate(message);
+  assert.equal(parsed.status, 'ok');
+  assert.deepEqual(parsed.data.PRMS[0], {
+    id: 1,
+    pressure: 196.2,
+    flowrate: 1517.55,
+    totalflow: 23478010,
+    skidinuse: ['2507'],
+  });
+  assert.deepEqual(parsed.data.standbyskid, []);
+  assert.deepEqual(parsed.data.emptyskid, []);
+});
+
+test('normalizes Gemini values and recognizes base-flow update labels', () => {
   const message =
     'Running Pressure:::::79.8bar\nBase Volume :::::23364033.00\nBASE  FLOW::::::1217.55\nONLINE SKID::::226(GASTECH)\nSTANDBY SKID::::1(2750)\nEMPTY SKID::::nil';
   const exactAiOutput = JSON.parse(`{
@@ -156,16 +175,12 @@ test('accepts Gemini values that the regex parser misses in the supplied update'
   assert.equal(verified.result.status, 'ok');
   assert.deepEqual(regex.data.PRMS[0], {
     id: 1,
-    pressure: null,
-    flowrate: null,
-    totalflow: null,
+    pressure: 79.8,
+    flowrate: 1217.55,
+    totalflow: 23364033,
     skidinuse: ['226'],
   });
-  assert.deepEqual(regex.warnings, [
-    'missing_pressure',
-    'missing_flowrate',
-    'missing_totalflow',
-  ]);
+  assert.deepEqual(regex.warnings, []);
 });
 
 test('rejects skid IDs that are only a numeric substring', () => {

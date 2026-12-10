@@ -70,10 +70,16 @@ const LABELS: [string, string][] = [
   // only counts if a number follows (skips the "PRESSURE UPDATE" title)
   [
     'pressure',
-    String.raw`(?:skid\s*|inlet\s*)?pressures?(?=\s*[:\-=]?\s*[\(\*]*\s*\d)`,
+    String.raw`(?:skid\s*|inlet\s*)?pressures?(?=\s*[:\-=]*\s*[\(\*]*\s*\d)`,
   ],
-  ['flowrate', String.raw`flow\s*-?\s*rate(?:\s*\d(?=\s*[:=]))?`],
-  ['totalflow', String.raw`total\s*flow(?:\s*\d(?=\s*[:=]))?|total(?=\s*[:(])`],
+  [
+    'flowrate',
+    String.raw`flow\s*-?\s*rate(?:\s*\d(?=\s*[:=]))?|base\s*flow(?:\s*\d(?=\s*[:=]))?`,
+  ],
+  [
+    'totalflow',
+    String.raw`total\s*flow(?:\s*\d(?=\s*[:=]))?|base\s*volume(?:\s*\d(?=\s*[:=]))?|total(?=\s*[:(])`,
+  ],
   ['skidinuse', String.raw`skid\s*in\s*use|in\s*use\s*skid|online\s*skid`],
   ['standbyskid', String.raw`\*?standby(?:\s*skid)?\*?`],
   ['emptyskid', String.raw`empty(?:\s*skid)?`],

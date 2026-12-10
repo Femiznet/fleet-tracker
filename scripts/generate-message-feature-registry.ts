@@ -93,7 +93,7 @@ const featureAvailable = isFeatureAvailable('messages');
 
 const featureExports = featureAvailable
   ? `import { findCustomerByGeofenceName } from './customers-feature';
-import { processDispatchMessagesWithAi } from '../lib/messages/process-dispatch-messages';
+import { processPendingMessagesWithAi } from '../lib/messages/process-dispatch-messages';
 import {
   approveDispatchMessage as approveInstalledDispatchMessage,
   handleIncomingMessage as handleInstalledMessages,
@@ -113,7 +113,7 @@ export async function handleIncomingMessage(
 }
 
 export function processPendingMessages() {
-  return processDispatchMessagesWithAi();
+  return processPendingMessagesWithAi();
 }
 
 export function listDispatchMessagesForReview(

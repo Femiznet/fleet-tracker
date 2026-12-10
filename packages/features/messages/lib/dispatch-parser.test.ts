@@ -23,12 +23,25 @@ test('classifies dispatch details regardless of label casing', () => {
   );
 });
 
-test('does not classify update messages or unrelated text as dispatches', () => {
+test('classifies update messages separately from dispatches', () => {
   assert.equal(
     classifyIncomingMessageType('Pressure: 10\nFlow Rate: 20\nTotal Flow: 100'),
-    null,
+    'update',
   );
   assert.equal(classifyIncomingMessageType('Truck Number: T123'), null);
+});
+
+test('classifies common station update label variants', () => {
+  const updates = [
+    'Running Pressure:::::196.2bar\nBase Volume:23478010\nBASE FLOW:1517.55',
+    'Skid Pressures:150bar\nFlow Rate:514cm/h\nTotal Flow:3922256.3scm',
+    'Inlet Pressure:63.2Bar\nFlow rate:106.16 SCM/H\nTotal Flow:4425455.50SCM',
+    'Skid Pressure:94.8bar\nFlowrate:73.960scm/h\nTotal Flow:1239249.003scm',
+  ];
+
+  for (const message of updates) {
+    assert.equal(classifyIncomingMessageType(message), 'update');
+  }
 });
 
 test('accepts a bare numeric truck number for automatic asset matching', () => {
