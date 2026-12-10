@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -108,12 +108,12 @@ const mobileNavigationItems = [
   navigationItems[1],
   navigationItems[3],
   navigationItems[4],
-  navigationItems[7],
 ] as const;
 const moreNavigationItems = [
   navigationItems[2],
   navigationItems[5],
   navigationItems[6],
+  navigationItems[7],
   navigationItems[8],
   navigationItems[9],
   navigationItems[10],
@@ -162,14 +162,32 @@ function MobileNavigation({
   activeSection: ActiveSection | undefined;
 }) {
   const [isMoreOpen, setIsMoreOpen] = useState(false);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
   const isMoreActive = moreNavigationItems.some(
     (item) => item.id === activeSection,
   );
 
+  useEffect(() => {
+    if (!isMoreOpen) return;
+
+    function handleOutsidePointerDown(event: PointerEvent) {
+      if (
+        event.target instanceof Node &&
+        !moreMenuRef.current?.contains(event.target)
+      ) {
+        setIsMoreOpen(false);
+      }
+    }
+
+    document.addEventListener('pointerdown', handleOutsidePointerDown);
+    return () =>
+      document.removeEventListener('pointerdown', handleOutsidePointerDown);
+  }, [isMoreOpen]);
+
   return (
     <nav
       aria-label="Mobile navigation"
-      className="z-30 grid shrink-0 grid-cols-5 border-t border-[var(--border)] bg-[var(--card)]/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgb(23_42_58/0.08)] backdrop-blur md:hidden print:hidden"
+      className="z-30 grid w-full min-w-0 shrink-0 grid-cols-5 border-t border-[var(--border)] bg-[var(--card)]/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgb(23_42_58/0.08)] backdrop-blur md:hidden print:hidden"
     >
       {mobileNavigationItems.map((item) => {
         const Icon = item.icon;
@@ -181,23 +199,26 @@ function MobileNavigation({
             href={item.href}
             prefetch={false}
             aria-current={isActive ? 'page' : undefined}
-            className={`flex min-h-14 flex-col items-center justify-center gap-1 px-1 py-2 text-[10px] font-semibold leading-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)] ${
+            className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 px-1 py-2 text-[10px] font-semibold leading-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)] ${
               isActive ? 'text-[var(--brand)]' : 'text-[var(--muted)]'
             }`}
           >
             <Icon aria-hidden="true" size={19} />
-            <span>
+            <span className="max-w-full truncate">
               {item.label === 'Fleet tracking' ? 'Tracking' : item.label}
             </span>
           </Link>
         );
       })}
 
-      <div className="relative flex min-w-0 items-center justify-center">
+      <div
+        ref={moreMenuRef}
+        className="relative flex min-w-0 items-center justify-center"
+      >
         {isMoreOpen ? (
           <nav
             aria-label="More navigation"
-            className="absolute bottom-full right-2 mb-2 grid w-56 gap-1 rounded-2xl border border-[var(--border)] bg-[var(--card)] p-2 shadow-xl"
+            className="absolute bottom-full right-2 mb-2 grid max-h-[70dvh] w-56 max-w-[calc(100vw-1rem)] gap-1 overflow-y-auto overscroll-contain rounded-2xl border border-[var(--border)] bg-[var(--card)] p-2 shadow-xl"
           >
             {moreNavigationItems.map((item) => {
               const Icon = item.icon;
@@ -210,14 +231,14 @@ function MobileNavigation({
                   prefetch={false}
                   aria-current={isActive ? 'page' : undefined}
                   onClick={() => setIsMoreOpen(false)}
-                  className={`flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold ${
+                  className={`flex min-h-11 min-w-0 items-center gap-3 rounded-xl px-3 text-sm font-semibold ${
                     isActive
                       ? 'bg-[var(--brand-soft)] text-[var(--brand)]'
                       : 'text-[var(--muted)] hover:bg-[var(--surface)] hover:text-[var(--fg)]'
                   }`}
                 >
-                  <Icon aria-hidden="true" size={18} />
-                  {item.label}
+                  <Icon aria-hidden="true" className="shrink-0" size={18} />
+                  <span className="truncate">{item.label}</span>
                 </Link>
               );
             })}
@@ -228,7 +249,7 @@ function MobileNavigation({
           aria-expanded={isMoreOpen}
           aria-label="More navigation"
           onClick={() => setIsMoreOpen((open) => !open)}
-          className={`flex min-h-14 w-full flex-col items-center justify-center gap-1 px-1 py-2 text-[10px] font-semibold leading-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)] ${
+          className={`flex min-h-14 min-w-0 w-full flex-col items-center justify-center gap-1 px-1 py-2 text-[10px] font-semibold leading-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)] ${
             isMoreActive ? 'text-[var(--brand)]' : 'text-[var(--muted)]'
           }`}
         >
