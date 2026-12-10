@@ -337,6 +337,28 @@ export function NotificationCenter() {
     }
   }
 
+  async function markAllRead() {
+    try {
+      const response = await fetch('/api/notifications', {
+        method: 'POST',
+        cache: 'no-store',
+      });
+      if (!response.ok) {
+        throw new Error('Could not mark alerts as read.');
+      }
+
+      setUnreadCount(0);
+      await refresh();
+    } catch (caught) {
+      notify(
+        'error',
+        caught instanceof Error
+          ? caught.message
+          : 'Could not mark alerts as read.',
+      );
+    }
+  }
+
   return (
     <div className="relative" ref={containerRef}>
       <button
@@ -347,7 +369,9 @@ export function NotificationCenter() {
         onClick={() => {
           const nextOpen = !isOpen;
           setIsOpen(nextOpen);
-          if (nextOpen) void refresh();
+          if (nextOpen) {
+            void markAllRead();
+          }
         }}
         className="relative grid size-11 shrink-0 place-items-center rounded-xl border border-[var(--border)] bg-[var(--card)] text-[var(--fg)] shadow-sm transition-colors hover:bg-[var(--surface)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
       >

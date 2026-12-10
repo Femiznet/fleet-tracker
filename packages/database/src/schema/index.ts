@@ -32,10 +32,12 @@ export {
 export {
   arrivalNotifications,
   arrivalNotificationDismissals,
+  arrivalNotificationReads,
 } from './arrival-notifications';
 export {
   dispatchCreatedNotifications,
   dispatchCreatedNotificationDismissals,
+  dispatchCreatedNotificationReads,
 } from './dispatch-created-notifications';
 export {
   customerSkidLoadings,

@@ -12,9 +12,11 @@ import { db } from '@fleet/database';
 import {
   arrivalNotificationDismissals,
   arrivalNotifications,
+  arrivalNotificationReads,
   customers,
   dispatchCreatedNotificationDismissals,
   dispatchCreatedNotifications,
+  dispatchCreatedNotificationReads,
   movements,
   skids,
   trucks,
@@ -32,6 +34,7 @@ export type ArrivalNotificationItem = {
   destination: string;
   trackingMode: 'live' | 'manual';
   arrivedAt: string;
+  readAt: string | null;
 };
 
 export type DispatchCreatedNotificationItem = {
@@ -41,6 +44,7 @@ export type DispatchCreatedNotificationItem = {
   truckNum: string;
   skidNum: string | null;
   createdAt: string;
+  readAt: string | null;
 };
 
 export async function listArrivalNotificationsAction(): Promise<
@@ -55,12 +59,22 @@ export async function listArrivalNotificationsAction(): Promise<
       eq(arrivalNotificationDismissals.notificationId, arrivalNotifications.id),
       eq(arrivalNotificationDismissals.userId, user.id),
     );
+    const readJoin = and(
+      eq(arrivalNotificationReads.notificationId, arrivalNotifications.id),
+      eq(arrivalNotificationReads.userId, user.id),
+    );
     const [countResult, rows] = await Promise.all([
       db
         .select({ unreadCount: count() })
         .from(arrivalNotifications)
         .leftJoin(arrivalNotificationDismissals, dismissalJoin)
-        .where(isNull(arrivalNotificationDismissals.notificationId)),
+        .leftJoin(arrivalNotificationReads, readJoin)
+        .where(
+          and(
+            isNull(arrivalNotificationDismissals.notificationId),
+            isNull(arrivalNotificationReads.notificationId),
+          ),
+        ),
       db
         .select({
           id: arrivalNotifications.id,
@@ -70,9 +84,11 @@ export async function listArrivalNotificationsAction(): Promise<
           destination: arrivalNotifications.destination,
           trackingMode: arrivalNotifications.trackingMode,
           arrivedAt: arrivalNotifications.arrivedAt,
+          readAt: arrivalNotificationReads.readAt,
         })
         .from(arrivalNotifications)
         .leftJoin(arrivalNotificationDismissals, dismissalJoin)
+        .leftJoin(arrivalNotificationReads, readJoin)
         .where(isNull(arrivalNotificationDismissals.notificationId))
         .orderBy(
           desc(arrivalNotifications.createdAt),
@@ -88,6 +104,7 @@ export async function listArrivalNotificationsAction(): Promise<
         notifications: rows.map((row) => ({
           ...row,
           arrivedAt: row.arrivedAt.toISOString(),
+          readAt: row.readAt?.toISOString() ?? null,
         })),
       },
     };
@@ -178,6 +195,86 @@ export async function dismissAllArrivalNotificationsAction(): Promise<
   }
 }
 
+export async function markArrivalNotificationReadAction(
+  notificationId: unknown,
+): Promise<ActionResult<{ read: true }>> {
+  const parsed = notificationIdSchema.safeParse(notificationId);
+  if (!parsed.success) {
+    return invalidActionInput(parsed.error, 'Invalid notification ID');
+  }
+
+  try {
+    const user = await requireAuthenticatedUser();
+    const [notification] = await db
+      .select({ id: arrivalNotifications.id })
+      .from(arrivalNotifications)
+      .where(eq(arrivalNotifications.id, parsed.data))
+      .limit(1);
+
+    if (!notification) {
+      return failedAction('Arrival notification not found', 404, {
+        code: 'NOTIFICATION_NOT_FOUND',
+      });
+    }
+
+    await db
+      .insert(arrivalNotificationReads)
+      .values({
+        userId: user.id,
+        notificationId: notification.id,
+      })
+      .onConflictDoNothing();
+
+    return { success: true, data: { read: true } };
+  } catch (error) {
+    return {
+      success: false,
+      error: actionError(error, 'Failed to mark arrival notification as read'),
+    };
+  }
+}
+
+export async function markAllArrivalNotificationsReadAction(): Promise<
+  ActionResult<{ readCount: number }>
+> {
+  try {
+    const user = await requireAuthenticatedUser();
+    const notifications = await db
+      .select({ id: arrivalNotifications.id })
+      .from(arrivalNotifications)
+      .leftJoin(
+        arrivalNotificationReads,
+        and(
+          eq(arrivalNotificationReads.notificationId, arrivalNotifications.id),
+          eq(arrivalNotificationReads.userId, user.id),
+        ),
+      )
+      .where(isNull(arrivalNotificationReads.notificationId));
+
+    if (notifications.length > 0) {
+      await db
+        .insert(arrivalNotificationReads)
+        .values(
+          notifications.map((notification) => ({
+            userId: user.id,
+            notificationId: notification.id,
+          })),
+        )
+        .onConflictDoNothing();
+    }
+
+    return {
+      success: true,
+      data: { readCount: notifications.length },
+    };
+  } catch (error) {
+    return {
+      success: false,
+      error: actionError(error, 'Failed to mark arrival notifications as read'),
+    };
+  }
+}
+
 export async function listDispatchCreatedNotificationsAction(): Promise<
   ActionResult<{
     notifications: DispatchCreatedNotificationItem[];
@@ -193,12 +290,25 @@ export async function listDispatchCreatedNotificationsAction(): Promise<
       ),
       eq(dispatchCreatedNotificationDismissals.userId, user.id),
     );
+    const readJoin = and(
+      eq(
+        dispatchCreatedNotificationReads.notificationId,
+        dispatchCreatedNotifications.id,
+      ),
+      eq(dispatchCreatedNotificationReads.userId, user.id),
+    );
     const [countResult, rows] = await Promise.all([
       db
         .select({ unreadCount: count() })
         .from(dispatchCreatedNotifications)
         .leftJoin(dispatchCreatedNotificationDismissals, dismissalJoin)
-        .where(isNull(dispatchCreatedNotificationDismissals.notificationId)),
+        .leftJoin(dispatchCreatedNotificationReads, readJoin)
+        .where(
+          and(
+            isNull(dispatchCreatedNotificationDismissals.notificationId),
+            isNull(dispatchCreatedNotificationReads.notificationId),
+          ),
+        ),
       db
         .select({
           id: dispatchCreatedNotifications.id,
@@ -207,6 +317,7 @@ export async function listDispatchCreatedNotificationsAction(): Promise<
           truckNum: trucks.truckNum,
           skidNum: skids.skidNum,
           createdAt: dispatchCreatedNotifications.createdAt,
+          readAt: dispatchCreatedNotificationReads.readAt,
         })
         .from(dispatchCreatedNotifications)
         .innerJoin(
@@ -217,6 +328,7 @@ export async function listDispatchCreatedNotificationsAction(): Promise<
         .innerJoin(trucks, eq(movements.truckId, trucks.id))
         .leftJoin(skids, eq(movements.skidIdOut, skids.id))
         .leftJoin(dispatchCreatedNotificationDismissals, dismissalJoin)
+        .leftJoin(dispatchCreatedNotificationReads, readJoin)
         .where(isNull(dispatchCreatedNotificationDismissals.notificationId))
         .orderBy(
           desc(dispatchCreatedNotifications.createdAt),
@@ -232,6 +344,7 @@ export async function listDispatchCreatedNotificationsAction(): Promise<
         notifications: rows.map((row) => ({
           ...row,
           createdAt: row.createdAt.toISOString(),
+          readAt: row.readAt?.toISOString() ?? null,
         })),
       },
     };
@@ -323,6 +436,95 @@ export async function dismissAllDispatchCreatedNotificationsAction(): Promise<
     return {
       success: false,
       error: actionError(error, 'Failed to clear dispatch notifications'),
+    };
+  }
+}
+
+export async function markDispatchCreatedNotificationReadAction(
+  notificationId: unknown,
+): Promise<ActionResult<{ read: true }>> {
+  const parsed = notificationIdSchema.safeParse(notificationId);
+  if (!parsed.success) {
+    return invalidActionInput(parsed.error, 'Invalid notification ID');
+  }
+
+  try {
+    const user = await requireAuthenticatedUser();
+    const [notification] = await db
+      .select({ id: dispatchCreatedNotifications.id })
+      .from(dispatchCreatedNotifications)
+      .where(eq(dispatchCreatedNotifications.id, parsed.data))
+      .limit(1);
+
+    if (!notification) {
+      return failedAction('Dispatch notification not found', 404, {
+        code: 'NOTIFICATION_NOT_FOUND',
+      });
+    }
+
+    await db
+      .insert(dispatchCreatedNotificationReads)
+      .values({
+        userId: user.id,
+        notificationId: notification.id,
+      })
+      .onConflictDoNothing();
+
+    return { success: true, data: { read: true } };
+  } catch (error) {
+    return {
+      success: false,
+      error: actionError(
+        error,
+        'Failed to mark dispatch notification as read',
+      ),
+    };
+  }
+}
+
+export async function markAllDispatchCreatedNotificationsReadAction(): Promise<
+  ActionResult<{ readCount: number }>
+> {
+  try {
+    const user = await requireAuthenticatedUser();
+    const notifications = await db
+      .select({ id: dispatchCreatedNotifications.id })
+      .from(dispatchCreatedNotifications)
+      .leftJoin(
+        dispatchCreatedNotificationReads,
+        and(
+          eq(
+            dispatchCreatedNotificationReads.notificationId,
+            dispatchCreatedNotifications.id,
+          ),
+          eq(dispatchCreatedNotificationReads.userId, user.id),
+        ),
+      )
+      .where(isNull(dispatchCreatedNotificationReads.notificationId));
+
+    if (notifications.length > 0) {
+      await db
+        .insert(dispatchCreatedNotificationReads)
+        .values(
+          notifications.map((notification) => ({
+            userId: user.id,
+            notificationId: notification.id,
+          })),
+        )
+        .onConflictDoNothing();
+    }
+
+    return {
+      success: true,
+      data: { readCount: notifications.length },
+    };
+  } catch (error) {
+    return {
+      success: false,
+      error: actionError(
+        error,
+        'Failed to mark dispatch notifications as read',
+      ),
     };
   }
 }

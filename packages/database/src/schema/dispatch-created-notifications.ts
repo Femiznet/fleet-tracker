@@ -54,3 +54,23 @@ export const dispatchCreatedNotificationDismissals = pgTable(
     }),
   ],
 );
+
+export const dispatchCreatedNotificationReads = pgTable(
+  'dispatch_created_notification_reads',
+  {
+    userId: text('user_id').notNull(),
+    notificationId: uuid('notification_id')
+      .notNull()
+      .references(() => dispatchCreatedNotifications.id, {
+        onDelete: 'cascade',
+      }),
+    readAt: timestamp('read_at', { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    primaryKey({
+      columns: [table.userId, table.notificationId],
+    }),
+  ],
+);

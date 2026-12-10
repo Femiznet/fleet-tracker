@@ -52,3 +52,21 @@ export const arrivalNotificationDismissals = pgTable(
     }),
   ],
 );
+
+export const arrivalNotificationReads = pgTable(
+  'arrival_notification_reads',
+  {
+    userId: text('user_id').notNull(),
+    notificationId: uuid('notification_id')
+      .notNull()
+      .references(() => arrivalNotifications.id, { onDelete: 'cascade' }),
+    readAt: timestamp('read_at', { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    primaryKey({
+      columns: [table.userId, table.notificationId],
+    }),
+  ],
+);
