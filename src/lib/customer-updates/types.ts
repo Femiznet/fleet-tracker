@@ -12,12 +12,17 @@ export type CustomerUpdateHistoryItem = {
   data: CustomerUpdateMessage | null;
 };
 
+export type CustomerUpdateHistoryEntry = Pick<
+  CustomerUpdateHistoryItem,
+  'processedId' | 'status' | 'warnings' | 'reviewStatus' | 'receivedAt'
+>;
+
 export type CustomerUpdateSummary = {
   customerId: string;
   customerName: string;
   location: string | null;
   latest: CustomerUpdateHistoryItem | null;
-  history: CustomerUpdateHistoryItem[];
+  historyCount: number;
   hasUnreadUpdate: boolean;
   pressure: number | null;
   flowRate: number | null;
@@ -27,4 +32,10 @@ export type CustomerUpdateSummary = {
 export type CustomerUpdatesResult = {
   customers: CustomerUpdateSummary[];
   updateCount: number;
+};
+
+export type CustomerUpdateHistoryResult = {
+  items: CustomerUpdateHistoryEntry[];
+  totalCount: number;
+  nextOffset: number | null;
 };
