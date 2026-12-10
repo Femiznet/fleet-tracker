@@ -36,6 +36,7 @@ import { DriverRegistrationModule } from '@/components/modules/registration/Driv
 import { MotormateRegistrationModule } from '@/components/modules/registration/MotormateRegistrationModule';
 import { TruckAssignmentModule } from '@/components/modules/registration/TruckAssignmentModule';
 import { RegistrationSpreadsheetToolsModule } from '@/components/modules/registration/RegistrationSpreadsheetToolsModule';
+import { PendingButton } from '@/components/ui/pending-button';
 
 type ImportIssue = {
   row: number;
@@ -627,14 +628,19 @@ export function RegistrationPageClient({
                           <Download aria-hidden="true" size={16} />
                           Download template
                         </a>
-                        <button
+                        <PendingButton
+                          pending={isImportPending}
+                          pendingLabel="Importing..."
+                          idleLabel={
+                            <>
+                              <Upload aria-hidden="true" size={16} />
+                              Import file
+                            </>
+                          }
                           type="submit"
                           disabled={!hasDraftHydrated || isImportPending}
-                          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[var(--brand)] px-4 py-2 text-sm font-bold text-[var(--brand-foreground)] hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
-                        >
-                          <Upload aria-hidden="true" size={16} />
-                          {isImportPending ? 'Importing…' : 'Import file'}
-                        </button>
+                          className="min-h-11 w-full rounded-lg bg-[var(--brand)] px-4 py-2 text-sm font-bold text-[var(--brand-foreground)] hover:brightness-95 sm:w-auto"
+                        />
                       </div>
                     </form>
 
@@ -1019,13 +1025,14 @@ export function RegistrationPageClient({
               Status starts as Available. Washing and maintenance are managed
               later in Plant Status.
             </p>
-            <button
+            <PendingButton
+              pending={isPending}
+              pendingLabel="Registering..."
+              idleLabel="Register skid"
               type="submit"
               disabled={!hasDraftHydrated || isPending || locationDisabled}
-              className="min-h-11 rounded-xl bg-[var(--brand)] px-5 py-2.5 text-sm font-bold text-[var(--brand-foreground)] shadow-sm transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {isPending ? 'Registering…' : 'Register skid'}
-            </button>
+              className="min-h-11 rounded-xl bg-[var(--brand)] px-5 py-2.5 text-sm font-bold text-[var(--brand-foreground)] shadow-sm"
+            />
           </div>
         </form>
       </section>

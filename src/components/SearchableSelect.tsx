@@ -103,7 +103,7 @@ export function SearchableSelect({
       </div>
       <Autocomplete.Portal>
         <Autocomplete.Positioner side="bottom" sideOffset={4}>
-          <Autocomplete.Popup className="z-50 max-h-56 w-[var(--anchor-width)] overflow-auto rounded-xl border border-[var(--border)] bg-[var(--card)] p-1.5 text-[var(--fg)] shadow-xl">
+          <Autocomplete.Popup className="motion-safe:animate-[dropdown-enter_160ms_ease-out] z-50 max-h-56 w-[var(--anchor-width)] origin-top overflow-auto rounded-xl border border-[var(--border)] bg-[var(--card)] p-1.5 text-[var(--fg)] shadow-xl">
             <Autocomplete.List>
               {(option: SearchableSelectOption) => (
                 <Autocomplete.Item

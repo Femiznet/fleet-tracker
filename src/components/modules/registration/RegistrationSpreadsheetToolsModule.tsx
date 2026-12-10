@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { Download, FileSpreadsheet, Upload } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { showToast } from '@/lib/toasts';
+import { PendingButton } from '@/components/ui/pending-button';
 
 export type RegistrationSpreadsheetKind = 'drivers' | 'motormates' | 'assignments';
 
@@ -136,9 +137,19 @@ export function RegistrationSpreadsheetToolsModule({
             className="block min-h-11 w-full rounded-lg border border-[var(--border)] bg-[var(--card)] p-2 text-sm font-normal file:mr-3 file:rounded-md file:border-0 file:bg-[var(--brand-soft)] file:px-3 file:py-1.5 file:font-semibold file:text-[var(--brand)]"
           />
         </label>
-        <button type="submit" disabled={isImporting || !file} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[var(--border)] px-4 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-50">
-          <Upload aria-hidden="true" size={16} /> {isImporting ? 'Importing…' : 'Import file'}
-        </button>
+        <PendingButton
+          pending={isImporting}
+          pendingLabel="Importing..."
+          idleLabel={
+            <>
+              <Upload aria-hidden="true" size={16} />
+              Import file
+            </>
+          }
+          type="submit"
+          disabled={!file}
+          className="min-h-11 rounded-lg border border-[var(--border)] px-4 text-sm font-bold"
+        />
       </form>
 
       {error ? (

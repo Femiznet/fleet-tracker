@@ -23,6 +23,7 @@ import {
 } from '@/actions/skids';
 import { useToastStore } from '@/stores/toasts';
 import { Skeleton } from '@/components/ui/skeleton';
+import { PendingButton } from '@/components/ui/pending-button';
 
 type ResetMode = 'normal' | 'force';
 
@@ -394,7 +395,7 @@ export default function YardAuditClient() {
               aria-valuenow={confirmedCount}
             >
               <div
-                className="h-full rounded-full bg-emerald-600 transition-[width]"
+                className="h-full rounded-full bg-emerald-600 transition-[width] duration-500 motion-reduce:transition-none"
                 style={{ width: `${progress}%` }}
               />
             </div>
@@ -493,7 +494,11 @@ export default function YardAuditClient() {
             }
           >
             {pendingPageSkids.map((skid) => (
-              <SkidRow key={skid.id} skid={skid}>
+              <SkidRow
+                key={skid.id}
+                skid={skid}
+                isPending={pendingSkidIds.has(skid.id)}
+              >
                 <button
                   type="button"
                   onClick={() => updateSkidLocation(skid, 'in_plant')}
@@ -536,7 +541,11 @@ export default function YardAuditClient() {
             }
           >
             {confirmedPageSkids.map((skid) => (
-              <SkidRow key={skid.id} skid={skid}>
+              <SkidRow
+                key={skid.id}
+                skid={skid}
+                isPending={pendingSkidIds.has(skid.id)}
+              >
                 <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-end">
                   <span className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-emerald-700/40 bg-emerald-100 px-3 text-sm font-bold text-emerald-950 dark:border-emerald-300/40 dark:bg-emerald-950/60 dark:text-emerald-100">
                     <MapPin aria-hidden="true" size={15} />
@@ -629,7 +638,7 @@ function SkidPagination({
           type="button"
           onClick={() => onPageChange(page - 1)}
           disabled={page === 1}
-          className="min-h-10 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+          className="min-h-10 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold transition-all duration-200 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50"
         >
           Previous
         </button>
@@ -643,7 +652,7 @@ function SkidPagination({
           type="button"
           onClick={() => onPageChange(page + 1)}
           disabled={page === pageCount}
-          className="min-h-10 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+          className="min-h-10 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold transition-all duration-200 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50"
         >
           Next
         </button>
@@ -735,12 +744,20 @@ function SkidSection({
 function SkidRow({
   skid,
   children,
+  isPending = false,
 }: {
   skid: YardAuditSkid;
   children: React.ReactNode;
+  isPending?: boolean;
 }) {
   return (
-    <article className="flex flex-col gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-4">
+    <article
+      className={`motion-safe:animate-[item-enter_160ms_ease-out] flex flex-col gap-3 rounded-xl border bg-[var(--bg)] p-3 transition-all duration-200 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-4 ${
+        isPending
+          ? 'border-[var(--brand)]/60 opacity-70'
+          : 'border-[var(--border)]'
+      }`}
+    >
       <div className="min-w-0">
         <h3 className="break-all text-base font-bold">{skid.skidNum}</h3>
         <p className="mt-1">
@@ -785,7 +802,7 @@ function ResetConfirmation({
         aria-modal="true"
         aria-labelledby="yard-reset-title"
         aria-describedby="yard-reset-description"
-        className="w-full max-w-lg rounded-t-3xl border border-[var(--border)] bg-[var(--card)] p-5 text-[var(--fg)] shadow-2xl sm:rounded-2xl"
+        className="motion-safe:animate-[dialog-enter_180ms_ease-out] w-full max-w-lg origin-bottom rounded-t-3xl border border-[var(--border)] bg-[var(--card)] p-5 text-[var(--fg)] shadow-2xl sm:origin-center sm:rounded-2xl"
       >
         <h2 id="yard-reset-title" className="text-lg font-bold">
           {isForce
@@ -809,25 +826,18 @@ function ResetConfirmation({
           >
             Cancel
           </button>
-          <button
+          <PendingButton
+            pending={isPending}
+            pendingLabel="Resetting..."
+            idleLabel={isForce ? 'Force reset' : 'Confirm reset'}
             type="button"
             onClick={onConfirm}
-            disabled={isPending}
-            className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold text-white disabled:opacity-50 ${
+            className={`min-h-11 rounded-xl px-4 text-sm font-bold text-white ${
               isForce
                 ? 'bg-amber-700 hover:bg-amber-800'
                 : 'bg-[var(--brand)] text-[var(--brand-foreground)]'
             }`}
-          >
-            {isPending ? (
-              <LoaderCircle
-                aria-hidden="true"
-                size={16}
-                className="animate-spin"
-              />
-            ) : null}
-            {isForce ? 'Force reset' : 'Confirm reset'}
-          </button>
+          />
         </div>
       </section>
     </div>

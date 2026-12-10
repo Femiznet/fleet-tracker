@@ -7,7 +7,7 @@ export function Skeleton({
   return (
     <div
       aria-hidden="true"
-      className={`animate-pulse rounded-md bg-[var(--surface-strong)] ${className}`}
+      className={`motion-safe:animate-pulse rounded-md bg-[var(--surface-strong)] ${className}`}
       {...props}
     />
   );

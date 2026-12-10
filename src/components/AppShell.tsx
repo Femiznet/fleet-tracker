@@ -218,7 +218,7 @@ function MobileNavigation({
         {isMoreOpen ? (
           <nav
             aria-label="More navigation"
-            className="absolute bottom-full right-2 mb-2 grid max-h-[70dvh] w-56 max-w-[calc(100vw-1rem)] gap-1 overflow-y-auto overscroll-contain rounded-2xl border border-[var(--border)] bg-[var(--card)] p-2 shadow-xl"
+            className="motion-safe:animate-[mobile-menu-enter_180ms_ease-out] absolute bottom-full right-2 mb-2 grid max-h-[70dvh] w-56 max-w-[calc(100vw-1rem)] origin-bottom-right gap-1 overflow-y-auto overscroll-contain rounded-2xl border border-[var(--border)] bg-[var(--card)] p-2 shadow-xl"
           >
             {moreNavigationItems.map((item) => {
               const Icon = item.icon;
@@ -279,7 +279,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="flex h-dvh w-full min-w-0 max-w-full flex-col overflow-x-clip md:min-h-screen md:h-auto md:flex-row print:block print:h-auto print:min-h-0">
       <aside
-        className={`fixed inset-y-0 left-0 z-40 hidden min-w-0 flex-col border-r border-[var(--border)] bg-[var(--card)] p-3 md:flex print:hidden ${
+        className={`fixed inset-y-0 left-0 z-40 hidden min-w-0 flex-col border-r border-[var(--border)] bg-[var(--card)] p-3 transition-[width] duration-200 motion-reduce:transition-none md:flex print:hidden ${
           isSidebarCollapsed ? 'w-20' : 'w-64'
         }`}
       >
@@ -362,7 +362,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             </form>
           </div>
         </header>
-        <div className="min-h-0 w-full min-w-0 max-w-full flex-1 overflow-y-auto overscroll-y-contain pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:flex-none md:overflow-visible md:pb-0 print:overflow-visible print:pb-0">
+        <div
+          key={pathname}
+          className="motion-safe:animate-[route-enter_220ms_ease-out] min-h-0 w-full min-w-0 max-w-full flex-1 overflow-y-auto overscroll-y-contain pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:flex-none md:overflow-visible md:pb-0 print:overflow-visible print:pb-0"
+        >
           {children}
         </div>
       </div>

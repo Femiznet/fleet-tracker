@@ -2,6 +2,7 @@
 
 import { useActionState } from 'react';
 import { signInAction, type SignInState } from '@/actions/auth';
+import { PendingButton } from '@/components/ui/pending-button';
 
 const initialState: SignInState = {};
 
@@ -40,13 +41,13 @@ export function LoginForm() {
           {state.error}
         </p>
       ) : null}
-      <button
+      <PendingButton
+        pending={isPending}
+        pendingLabel="Signing in..."
+        idleLabel="Sign in"
         className="min-h-11 rounded-xl bg-[var(--brand)] px-4 font-bold text-[var(--brand-foreground)] disabled:opacity-60"
-        disabled={isPending}
         type="submit"
-      >
-        {isPending ? 'Signing in...' : 'Sign in'}
-      </button>
+      />
     </form>
   );
 }

@@ -21,6 +21,8 @@ import {
   X,
 } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
+import { PendingButton } from '@/components/ui/pending-button';
+import { Spinner } from '@/components/ui/spinner';
 import { showToast } from '@/lib/toasts';
 import type {
   LogisticsActionResult,
@@ -691,9 +693,17 @@ export function LogisticsModule({
             type="button"
             onClick={retry}
             aria-label="Refresh pending waybills"
-            className="grid size-10 place-items-center rounded-lg border border-[var(--border)]"
+            disabled={waybillsLoading || optionsLoading}
+            className="grid size-10 place-items-center rounded-lg border border-[var(--border)] transition-all duration-200 active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <RefreshCcw aria-hidden="true" size={17} />
+            {waybillsLoading || optionsLoading ? (
+              <Spinner
+                label="Refreshing pending waybills"
+                className="size-4 text-[var(--brand)]"
+              />
+            ) : (
+              <RefreshCcw aria-hidden="true" size={17} />
+            )}
           </button>
         </div>
 
@@ -712,8 +722,16 @@ export function LogisticsModule({
               setPage(1);
             }}
             placeholder="Skid, dispenser, or waybill"
-            className="min-h-11 w-full rounded-lg border border-[var(--border)] bg-[var(--card)] pl-9 pr-3 text-sm"
+            className="min-h-11 w-full rounded-lg border border-[var(--border)] bg-[var(--card)] pl-9 pr-10 text-sm"
           />
+          {waybillsLoading ? (
+            <span className="absolute right-3 top-1/2 -translate-y-1/2">
+              <Spinner
+                label="Searching pending waybills"
+                className="size-4 text-[var(--brand)]"
+              />
+            </span>
+          ) : null}
         </label>
 
         {visible.length === 0 ? (
@@ -723,7 +741,10 @@ export function LogisticsModule({
         ) : (
           <ul className="mt-3 divide-y divide-[var(--border)]">
             {visible.map((waybill) => (
-              <li key={waybill.waybillId}>
+              <li
+                key={waybill.waybillId}
+                className="motion-safe:animate-[item-enter_160ms_ease-out]"
+              >
                 <button
                   type="button"
                   onClick={() => chooseWaybill(waybill)}
@@ -750,7 +771,7 @@ export function LogisticsModule({
             onClick={() =>
               void loadWaybills(Math.max(1, activePage - 1), search)
             }
-            className="grid size-10 place-items-center rounded-lg border border-[var(--border)] disabled:opacity-40"
+            className="grid size-10 place-items-center rounded-lg border border-[var(--border)] transition-all duration-200 active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-40"
           >
             <ChevronLeft size={18} />
           </button>
@@ -764,7 +785,7 @@ export function LogisticsModule({
             onClick={() =>
               void loadWaybills(Math.min(pageCount, activePage + 1), search)
             }
-            className="grid size-10 place-items-center rounded-lg border border-[var(--border)] disabled:opacity-40"
+            className="grid size-10 place-items-center rounded-lg border border-[var(--border)] transition-all duration-200 active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-40"
           >
             <ChevronRight size={18} />
           </button>
@@ -900,20 +921,18 @@ export function LogisticsModule({
             </div>
 
             <div className="flex flex-wrap gap-3 sm:col-span-2">
-              <button
-                type="submit"
-                disabled={isPending}
-                className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[var(--brand)] px-4 text-sm font-bold text-[var(--brand-foreground)] disabled:opacity-50"
-              >
-                {isPending ? (
-                  'Submitting…'
-                ) : (
+              <PendingButton
+                pending={isPending}
+                pendingLabel="Submitting..."
+                idleLabel={
                   <>
                     <Save aria-hidden="true" size={16} /> Save and handoff to
                     ERP
                   </>
-                )}
-              </button>
+                }
+                type="submit"
+                className="min-h-11 rounded-lg bg-[var(--brand)] px-4 text-sm font-bold text-[var(--brand-foreground)]"
+              />
             </div>
           </form>
         </section>

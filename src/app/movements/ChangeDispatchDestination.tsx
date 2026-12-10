@@ -7,6 +7,7 @@ import {
 } from '@/actions/movements';
 import { announceFleetDataChanged } from '@/lib/events/fleet-data-events';
 import { useToastStore } from '@/stores/toasts';
+import { PendingButton } from '@/components/ui/pending-button';
 
 interface DestinationCustomer {
   id: string;
@@ -118,19 +119,19 @@ export function ChangeDispatchDestination({
               ))}
             </select>
           </label>
-          <button
+          <PendingButton
+            pending={isSubmitting}
+            pendingLabel="Saving..."
+            idleLabel="Update destination"
             type="button"
             className="min-h-10 rounded-lg bg-[var(--brand)] px-4 py-2 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
             onClick={() => void saveDestination()}
             disabled={
               isLoadingCustomers ||
-              isSubmitting ||
               !customerId ||
               customerId === currentCustomerId
             }
-          >
-            {isSubmitting ? 'Saving…' : 'Update destination'}
-          </button>
+          />
           <button
             type="button"
             className="min-h-10 rounded-lg border border-[var(--border)] px-4 py-2 text-sm font-semibold"

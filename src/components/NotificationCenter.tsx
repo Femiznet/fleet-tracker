@@ -14,6 +14,8 @@ import {
 import type { ActionResult } from '@/actions/action-result';
 import { subscribeToFleetDataChanges } from '@/lib/events/fleet-data-events';
 import { useToastStore } from '@/stores/toasts';
+import { PendingButton } from '@/components/ui/pending-button';
+import { Spinner } from '@/components/ui/spinner';
 
 type OperationsNotification = {
   id: string;
@@ -475,7 +477,7 @@ export function NotificationCenter() {
         <section
           id="operations-alerts-panel"
           aria-label="Operations alerts"
-          className="fixed inset-x-3 top-16 z-[70] mx-auto max-h-[calc(100dvh-5rem)] w-auto max-w-[26rem] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card)] text-[var(--fg)] shadow-2xl lg:absolute lg:inset-x-auto lg:right-0 lg:top-full lg:mt-2 lg:mx-0 lg:max-h-none lg:w-96"
+          className="motion-safe:animate-[notification-enter_180ms_ease-out] fixed inset-x-3 top-16 z-[70] mx-auto max-h-[calc(100dvh-5rem)] w-auto max-w-[26rem] origin-top-right overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card)] text-[var(--fg)] shadow-2xl lg:absolute lg:inset-x-auto lg:right-0 lg:top-full lg:mt-2 lg:mx-0 lg:max-h-none lg:w-96"
         >
           <header className="flex items-start justify-between gap-3 border-b border-[var(--border)] px-4 py-3">
             <div className="min-w-0 flex-1">
@@ -487,14 +489,14 @@ export function NotificationCenter() {
               </p>
             </div>
             {unreadCount > 0 ? (
-              <button
+              <PendingButton
+                pending={isClearingAll}
+                pendingLabel="Clearing..."
+                idleLabel="Clear all"
                 type="button"
                 onClick={() => void clearAll()}
-                disabled={isClearingAll}
                 className="min-h-10 shrink-0 rounded-lg px-2 text-xs font-semibold text-[var(--brand)] hover:bg-[var(--brand-soft)] disabled:opacity-50"
-              >
-                {isClearingAll ? 'Clearing…' : 'Clear all'}
-              </button>
+              />
             ) : null}
           </header>
 
@@ -524,7 +526,7 @@ export function NotificationCenter() {
                   role="tab"
                   aria-selected={notificationFilter === filter}
                   onClick={() => setNotificationFilter(filter)}
-                  className={`min-h-9 rounded-lg px-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
+                  className={`min-h-9 rounded-lg px-2 text-xs font-semibold transition-all duration-200 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
                     notificationFilter === filter
                       ? 'bg-[var(--brand-soft)] text-[var(--brand)]'
                       : 'text-[var(--muted)] hover:bg-[var(--surface)] hover:text-[var(--fg)]'
@@ -565,7 +567,7 @@ export function NotificationCenter() {
               {filteredNotifications.map((notification) => (
                 <li
                   key={notification.key}
-                  className="flex items-start gap-2 px-3 py-3"
+                  className="motion-safe:animate-[item-enter_160ms_ease-out] flex items-start gap-2 px-3 py-3 transition-colors duration-200"
                 >
                   <Link
                     href={`/movements?movementId=${encodeURIComponent(notification.movementId)}`}
@@ -603,7 +605,11 @@ export function NotificationCenter() {
                     disabled={clearingKey === notification.key || isClearingAll}
                     className="grid size-10 shrink-0 place-items-center rounded-lg text-[var(--muted)] hover:bg-[var(--surface)] hover:text-[var(--fg)] disabled:opacity-50"
                   >
-                    <X aria-hidden="true" size={17} />
+                    {clearingKey === notification.key ? (
+                      <Spinner label="Clearing alert" className="size-4" />
+                    ) : (
+                      <X aria-hidden="true" size={17} />
+                    )}
                   </button>
                 </li>
               ))}

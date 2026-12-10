@@ -22,7 +22,7 @@ function ToastItem({ toast }: { toast: ToastMessage }) {
       role={isError ? 'alert' : 'status'}
       aria-live={isError ? 'assertive' : 'polite'}
       aria-atomic="true"
-      className={`flex items-start gap-3 rounded-xl border bg-[var(--card)] p-3 text-sm text-[var(--fg)] shadow-lg sm:p-4 ${
+      className={`motion-safe:animate-[toast-enter_180ms_ease-out] flex items-start gap-3 rounded-xl border bg-[var(--card)] p-3 text-sm text-[var(--fg)] shadow-lg sm:p-4 ${
         isError ? 'border-[var(--critical)]' : 'border-[var(--success)]'
       }`}
     >

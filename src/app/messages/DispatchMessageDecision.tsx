@@ -9,6 +9,7 @@ import {
 } from '@/actions/messages';
 import { SearchableSelect } from '@/components/SearchableSelect';
 import { useToastStore } from '@/stores/toasts';
+import { PendingButton } from '@/components/ui/pending-button';
 
 interface DispatchMessageDecisionProps {
   messageId: string;
@@ -134,7 +135,10 @@ export function DispatchMessageDecision({
                   disabled={isEditSubmitting}
                 />
               </label>
-              <button
+              <PendingButton
+                pending={isEditSubmitting}
+                pendingLabel="Saving..."
+                idleLabel="Apply destination change"
                 type="button"
                 className="min-h-10 rounded-lg bg-[var(--brand)] px-4 py-2 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
                 onClick={() =>
@@ -145,10 +149,11 @@ export function DispatchMessageDecision({
                   })
                 }
                 disabled={isEditSubmitting || !editCustomerId}
-              >
-                {isEditSubmitting ? 'Saving…' : 'Apply destination change'}
-              </button>
-              <button
+              />
+              <PendingButton
+                pending={isEditSubmitting}
+                pendingLabel="Saving..."
+                idleLabel="Reject edit"
                 type="button"
                 className="min-h-10 rounded-lg border border-[var(--critical)]/50 px-4 py-2 text-sm font-bold text-[var(--critical)] disabled:cursor-not-allowed disabled:opacity-50"
                 onClick={() =>
@@ -159,9 +164,7 @@ export function DispatchMessageDecision({
                   })
                 }
                 disabled={isEditSubmitting || !editRejectionReason.trim()}
-              >
-                Reject edit
-              </button>
+              />
             </div>
             {editError ? (
               <p role="alert" className="mt-3 text-sm text-[var(--critical)]">
@@ -355,7 +358,10 @@ export function DispatchMessageDecision({
       ) : null}
 
       <div className="mt-4 flex flex-wrap items-end gap-3">
-        <button
+        <PendingButton
+          pending={isSubmitting}
+          pendingLabel="Saving..."
+          idleLabel="Approve and create dispatch"
           type="button"
           className="rounded-lg bg-[var(--brand)] px-4 py-2 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
           onClick={approveDispatch}
@@ -368,9 +374,7 @@ export function DispatchMessageDecision({
             options.customers.length === 0 ||
             options.skids.length === 0
           }
-        >
-          {isSubmitting ? 'Saving…' : 'Approve and create dispatch'}
-        </button>
+        />
 
         <label className="min-w-56 flex-1 text-xs font-semibold">
           Rejection reason

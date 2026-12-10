@@ -24,6 +24,7 @@ import type {
   OperationsOptions,
   OperationsReceipt,
 } from '@/lib/cng-operations/ui-types';
+import { PendingButton } from '@/components/ui/pending-button';
 
 type OperationsFormProps = {
   options?: OperationsOptions;
@@ -775,20 +776,19 @@ export function OperationsForm({
           </div>
 
           <div className="flex flex-wrap items-end gap-3 sm:col-span-2 lg:col-span-3">
-            <button
-              type="submit"
-              disabled={!hasOptions || isPending || !hasDraftHydrated}
-              className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[var(--brand)] px-4 text-sm font-bold text-[var(--brand-foreground)] transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {isPending ? (
-                'Saving…'
-              ) : (
+            <PendingButton
+              pending={isPending}
+              pendingLabel="Saving..."
+              idleLabel={
                 <>
                   <Save aria-hidden="true" size={16} />
                   Save and create waybill
                 </>
-              )}
-            </button>
+              }
+              type="submit"
+              disabled={!hasOptions || isPending || !hasDraftHydrated}
+              className="min-h-11 rounded-lg bg-[var(--brand)] px-4 text-sm font-bold text-[var(--brand-foreground)]"
+            />
             {!hasOptions ? (
               <p className="text-sm text-[var(--muted)]">
                 Register at least one skid and dispenser before recording a
@@ -862,7 +862,7 @@ export function OperationsForm({
                 {visiblePendingWaybills.map((waybill) => (
                   <li
                     key={waybill.waybillId}
-                    className="flex flex-wrap items-center justify-between gap-3 py-3"
+                    className="motion-safe:animate-[item-enter_160ms_ease-out] flex flex-wrap items-center justify-between gap-3 py-3"
                   >
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold">
@@ -910,7 +910,7 @@ export function OperationsForm({
                     onClick={() =>
                       setPendingPage((page) => Math.max(1, page - 1))
                     }
-                    className="grid size-10 shrink-0 place-items-center rounded-lg border border-[var(--border)] text-[var(--fg)] transition-colors hover:bg-[var(--bg)] disabled:cursor-not-allowed disabled:opacity-40"
+                    className="grid size-10 shrink-0 place-items-center rounded-lg border border-[var(--border)] text-[var(--fg)] transition-all duration-200 active:scale-[0.96] hover:bg-[var(--bg)] disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <ChevronLeft aria-hidden="true" size={18} />
                   </button>
@@ -927,7 +927,7 @@ export function OperationsForm({
                         Math.min(pendingPageCount, page + 1),
                       )
                     }
-                    className="grid size-10 shrink-0 place-items-center rounded-lg border border-[var(--border)] text-[var(--fg)] transition-colors hover:bg-[var(--bg)] disabled:cursor-not-allowed disabled:opacity-40"
+                    className="grid size-10 shrink-0 place-items-center rounded-lg border border-[var(--border)] text-[var(--fg)] transition-all duration-200 active:scale-[0.96] hover:bg-[var(--bg)] disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <ChevronRight aria-hidden="true" size={18} />
                   </button>

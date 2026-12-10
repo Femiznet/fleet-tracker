@@ -15,6 +15,7 @@ import type {
   MovementLocationResultsPage,
   MovementLocationSummary,
 } from '@fleet/movements';
+import { Spinner } from '@/components/ui/spinner';
 
 const RESULTS_PER_PAGE = 10;
 const FLEET_DATA_REFRESH_INTERVAL_MS = 30_000;
@@ -579,9 +580,17 @@ export function FleetTrackingView() {
         >
           <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
             <div>
-              <h2 id="tracking-assets-title" className="text-lg font-bold">
-                Fleet assets
-              </h2>
+              <div className="flex items-center gap-2">
+                <h2 id="tracking-assets-title" className="text-lg font-bold">
+                  Fleet assets
+                </h2>
+                {isLoading ? (
+                  <Spinner
+                    label="Updating fleet assets"
+                    className="size-4 text-[var(--brand)]"
+                  />
+                ) : null}
+              </div>
               <p className="mt-1 text-sm text-[var(--muted)]">
                 {isLoading
                   ? 'Updating locations…'
@@ -637,7 +646,7 @@ export function FleetTrackingView() {
                   return (
                     <li
                       key={`${result.assetType}:${result.id}`}
-                      className="min-w-0 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3.5"
+                      className="motion-safe:animate-[item-enter_160ms_ease-out] min-w-0 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3.5 transition-colors duration-200"
                     >
                       <div className="flex items-start gap-3">
                         <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[var(--brand-soft)] text-[var(--brand)]">
@@ -674,7 +683,7 @@ export function FleetTrackingView() {
                     type="button"
                     disabled={currentResultPage === 0}
                     onClick={() => setResultPage((page) => page - 1)}
-                    className="min-h-9 rounded-lg border border-[var(--border)] px-3 font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+                    className="min-h-9 rounded-lg border border-[var(--border)] px-3 font-semibold transition-all duration-200 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     Previous
                   </button>
@@ -685,7 +694,7 @@ export function FleetTrackingView() {
                     type="button"
                     disabled={currentResultPage + 1 >= resultPageCount}
                     onClick={() => setResultPage((page) => page + 1)}
-                    className="min-h-9 rounded-lg border border-[var(--border)] px-3 font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+                    className="min-h-9 rounded-lg border border-[var(--border)] px-3 font-semibold transition-all duration-200 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     Next
                   </button>
