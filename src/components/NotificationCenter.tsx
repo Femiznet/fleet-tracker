@@ -230,12 +230,13 @@ export function NotificationCenter() {
             new Date(left.createdAt).getTime(),
         );
 
-        if (announceNew && hasLoadedRef.current) {
+        if (announceNew && hasLoadedRef.current && !isOpen) {
           for (const notification of allNotifications) {
             if (!knownIdsRef.current.has(notification.key)) {
               notify(
                 'success',
                 `${notification.title} — ${notification.message}`,
+                notification.key,
               );
             }
           }
@@ -261,7 +262,7 @@ export function NotificationCenter() {
         setIsLoading(false);
       }
     },
-    [notify],
+    [isOpen, notify],
   );
 
   useEffect(() => {
