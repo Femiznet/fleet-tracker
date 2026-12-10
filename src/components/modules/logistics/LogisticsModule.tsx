@@ -424,6 +424,9 @@ export function LogisticsModule({
   const [waybillsLoading, setWaybillsLoading] = useState(
     initialWaybills.length === 0,
   );
+  const [hasLoadedWaybills, setHasLoadedWaybills] = useState(
+    initialWaybills.length > 0,
+  );
   const [waybillsError, setWaybillsError] = useState<string | null>(null);
   const [waybillTotal, setWaybillTotal] = useState(initialWaybills.length);
   const [search, setSearch] = useState('');
@@ -479,6 +482,7 @@ export function LogisticsModule({
         setWaybillTotal(result.data.total);
         setSelectedId(result.data.waybills[0]?.waybillId ?? '');
         setPage(result.data.page);
+        setHasLoadedWaybills(true);
       } else {
         setWaybillsError(result.error.error);
       }
@@ -614,26 +618,26 @@ export function LogisticsModule({
     );
   }
 
-  if (waybillsLoading) {
+  if (waybillsLoading && !hasLoadedWaybills) {
     return (
       <div
         className="grid gap-5 lg:grid-cols-[320px_minmax(0,1fr)]"
         aria-busy="true"
       >
         <section className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-4">
-          <Skeleton className="h-6 w-40" />
-          <Skeleton className="mt-4 h-11 w-full" />
+          <Skeleton className="block h-6 w-40" />
+          <Skeleton className="mt-4 block h-11 w-full" />
           <div className="mt-3 grid gap-2">
             {Array.from({ length: 5 }).map((_, index) => (
-              <Skeleton key={index} className="h-16 w-full" />
+              <Skeleton key={index} className="block h-16 w-full" />
             ))}
           </div>
         </section>
         <section className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-5">
-          <Skeleton className="h-6 w-48" />
+          <Skeleton className="block h-6 w-48" />
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             {Array.from({ length: 7 }).map((_, index) => (
-              <Skeleton key={index} className="h-11 w-full" />
+              <Skeleton key={index} className="block h-11 w-full" />
             ))}
           </div>
         </section>
@@ -641,7 +645,7 @@ export function LogisticsModule({
     );
   }
 
-  if (waybillsError) {
+  if (waybillsError && !hasLoadedWaybills) {
     return (
       <div
         role="alert"
@@ -659,7 +663,7 @@ export function LogisticsModule({
     );
   }
 
-  if (waybills.length === 0) {
+  if (waybills.length === 0 && !waybillsLoading) {
     return (
       <div className="grid min-h-64 place-items-center rounded-lg border border-dashed border-[var(--border)] bg-[var(--card)] p-6 text-center">
         <div>
@@ -680,7 +684,10 @@ export function LogisticsModule({
   }
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">
+    <div
+      className="grid gap-5 lg:grid-cols-[320px_minmax(0,1fr)]"
+      aria-busy={waybillsLoading}
+    >
       <section className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-4 shadow-sm">
         <div className="flex items-center justify-between gap-3">
           <div>
@@ -734,9 +741,27 @@ export function LogisticsModule({
           ) : null}
         </label>
 
+        {waybillsError ? (
+          <div
+            role="alert"
+            className="mt-3 rounded-lg border border-[var(--critical)]/30 bg-[var(--critical)]/5 p-3"
+          >
+            <p className="text-sm text-[var(--muted)]">{waybillsError}</p>
+            <button
+              type="button"
+              onClick={() => void loadWaybills(page, search)}
+              className="mt-2 inline-flex min-h-9 items-center gap-2 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold"
+            >
+              <RefreshCcw aria-hidden="true" size={15} /> Retry
+            </button>
+          </div>
+        ) : null}
+
         {visible.length === 0 ? (
           <p className="mt-4 rounded-md bg-[var(--surface)] p-3 text-sm text-[var(--muted)]">
-            No matching waybills.
+            {waybillsLoading
+              ? 'Loading matching waybills…'
+              : 'No matching waybills.'}
           </p>
         ) : (
           <ul className="mt-3 divide-y divide-[var(--border)]">
