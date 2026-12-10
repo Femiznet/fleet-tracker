@@ -277,7 +277,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   if (isAuthPage) return <>{children}</>;
 
   return (
-    <div className="flex h-dvh w-full min-w-0 max-w-full flex-col overflow-x-clip md:min-h-screen md:h-auto md:flex-row print:block print:h-auto print:min-h-0">
+    <div className="flex h-dvh w-full min-w-0 max-w-full flex-col overflow-x-clip md:flex-row print:block print:h-auto print:min-h-0">
       <aside
         className={`fixed inset-y-0 left-0 z-40 hidden min-w-0 flex-col border-r border-[var(--border)] bg-[var(--card)] p-3 transition-[width] duration-200 motion-reduce:transition-none md:flex print:hidden ${
           isSidebarCollapsed ? 'w-20' : 'w-64'
@@ -339,13 +339,13 @@ export function AppShell({ children }: { children: ReactNode }) {
       </aside>
 
       <div
-        className={`flex min-h-0 w-full min-w-0 max-w-full flex-1 flex-col overflow-x-clip print:ml-0 print:w-full print:overflow-visible print:min-h-0 ${
+        className={`flex min-h-0 w-full min-w-0 max-w-full flex-1 flex-col overflow-x-clip md:h-dvh md:overflow-hidden print:ml-0 print:w-full print:h-auto print:overflow-visible print:min-h-0 ${
           isSidebarCollapsed
-            ? 'md:ml-20 md:w-[calc(100%-5rem)] md:min-h-screen md:overflow-visible'
-            : 'md:ml-64 md:w-[calc(100%-16rem)] md:min-h-screen md:overflow-visible'
+            ? 'md:ml-20 md:w-[calc(100%-5rem)]'
+            : 'md:ml-64 md:w-[calc(100%-16rem)]'
         }`}
       >
-        <header className="z-40 flex min-h-14 shrink-0 w-full min-w-0 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--bg)]/95 px-3 py-2 shadow-sm backdrop-blur sm:px-6 md:sticky md:top-0 md:justify-end print:hidden">
+        <header className="z-40 flex min-h-14 shrink-0 w-full min-w-0 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--bg)]/95 px-3 py-2 shadow-sm backdrop-blur sm:px-6 md:justify-end print:hidden">
           <div className="min-w-0 flex-1 md:hidden">
             <FleetBrand />
           </div>
@@ -364,7 +364,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </header>
         <div
           key={pathname}
-          className="motion-safe:animate-[route-enter_220ms_ease-out] min-h-0 w-full min-w-0 max-w-full flex-1 overflow-y-auto overscroll-y-contain pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:flex-none md:overflow-visible md:pb-0 print:overflow-visible print:pb-0"
+          className="motion-safe:animate-[route-enter_220ms_ease-out] min-h-0 w-full min-w-0 max-w-full flex-1 overflow-y-auto overscroll-y-contain pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0 print:flex-none print:overflow-visible print:pb-0"
         >
           {children}
         </div>
