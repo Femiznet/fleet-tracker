@@ -1,11 +1,17 @@
 import Link from 'next/link';
 import { Truck } from 'lucide-react';
 
-export function FleetBrand({ compact = false }: { compact?: boolean }) {
+export function FleetBrand({
+  compact = false,
+  onNavigate,
+}: {
+  compact?: boolean;
+  onNavigate?: (href: string) => void;
+}) {
   return (
     <Link
       href="/"
-      prefetch={false}
+      onClick={() => onNavigate?.('/')}
       aria-label="Fleet Tracker home"
       className={`inline-flex shrink-0 items-center rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
         compact ? 'justify-center' : 'gap-3'

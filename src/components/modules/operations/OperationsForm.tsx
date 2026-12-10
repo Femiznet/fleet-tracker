@@ -263,9 +263,11 @@ function printableDate(value: string | null) {
 
 function printableTime(value: string | null) {
   if (!value) return '';
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat('en-GB', {
     hour: '2-digit',
     minute: '2-digit',
+    hour12: true,
+    timeZone: 'Africa/Lagos'
   }).format(new Date(value));
 }
 
@@ -370,16 +372,6 @@ function OperationsPrintout({ receipt }: { receipt: OperationsReceipt }) {
               </span>
             </div>
           ))}
-        </div>
-        <div className="col-span-3 flex items-center justify-end print:hidden">
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold transition-colors hover:bg-[var(--bg)]"
-          >
-            <Printer aria-hidden="true" size={16} />
-            Print waybill
-          </button>
         </div>
       </div>
 

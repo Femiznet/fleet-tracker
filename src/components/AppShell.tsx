@@ -126,7 +126,7 @@ function PrimaryNavigation({
   onNavigate,
 }: {
   activeSection: ActiveSection | undefined;
-  onNavigate?: () => void;
+  onNavigate?: (href: string) => void;
 }) {
   return (
     <nav aria-label="Primary navigation" className="grid gap-1">
@@ -138,9 +138,8 @@ function PrimaryNavigation({
           <Link
             key={item.id}
             href={item.href}
-            prefetch={false}
             aria-current={isActive ? 'page' : undefined}
-            onClick={onNavigate}
+            onClick={() => onNavigate?.(item.href)}
             className={`flex min-h-11 min-w-0 items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
               isActive
                 ? 'bg-[var(--brand-soft)] text-[var(--brand)]'
@@ -158,8 +157,10 @@ function PrimaryNavigation({
 
 function MobileNavigation({
   activeSection,
+  onNavigate,
 }: {
   activeSection: ActiveSection | undefined;
+  onNavigate?: (href: string) => void;
 }) {
   const [isMoreOpen, setIsMoreOpen] = useState(false);
   const moreMenuRef = useRef<HTMLDivElement>(null);
@@ -197,8 +198,8 @@ function MobileNavigation({
           <Link
             key={item.id}
             href={item.href}
-            prefetch={false}
             aria-current={isActive ? 'page' : undefined}
+            onClick={() => onNavigate?.(item.href)}
             className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 px-1 py-2 text-[10px] font-semibold leading-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)] ${
               isActive ? 'text-[var(--brand)]' : 'text-[var(--muted)]'
             }`}
@@ -228,9 +229,11 @@ function MobileNavigation({
                 <Link
                   key={item.id}
                   href={item.href}
-                  prefetch={false}
                   aria-current={isActive ? 'page' : undefined}
-                  onClick={() => setIsMoreOpen(false)}
+                  onClick={() => {
+                    setIsMoreOpen(false);
+                    onNavigate?.(item.href);
+                  }}
                   className={`flex min-h-11 min-w-0 items-center gap-3 rounded-xl px-3 text-sm font-semibold ${
                     isActive
                       ? 'bg-[var(--brand-soft)] text-[var(--brand)]'
@@ -264,6 +267,15 @@ function MobileNavigation({
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
+  useEffect(() => {
+    if (!pendingHref) return;
+    const timeoutId = window.setTimeout(() => setPendingHref(null), 8000);
+    return () => window.clearTimeout(timeoutId);
+  }, [pendingHref]);
+  const handleNavigate = (href: string) => {
+    if (href !== pathname) setPendingHref(href);
+  };
   const isAuthPage =
     pathname === '/login' ||
     pathname === '/set-password' ||
@@ -278,6 +290,15 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex h-dvh w-full min-w-0 max-w-full flex-col overflow-x-clip md:flex-row print:block print:h-auto print:min-h-0">
+      {pendingHref && pendingHref !== pathname ? (
+        <div
+          role="status"
+          aria-label={`Opening ${pendingHref}`}
+          className="pointer-events-none fixed inset-x-0 top-0 z-[100] h-1 overflow-hidden bg-[var(--brand-soft)]"
+        >
+          <span className="motion-safe:animate-[route-progress_1.1s_ease-in-out_infinite] block h-full w-1/3 origin-left rounded-r-full bg-[var(--brand)]" />
+        </div>
+      ) : null}
       <aside
         className={`fixed inset-y-0 left-0 z-40 hidden min-w-0 flex-col border-r border-[var(--border)] bg-[var(--card)] p-3 transition-[width] duration-200 motion-reduce:transition-none md:flex print:hidden ${
           isSidebarCollapsed ? 'w-20' : 'w-64'
@@ -285,7 +306,10 @@ export function AppShell({ children }: { children: ReactNode }) {
       >
         <div className="flex items-center justify-between gap-2">
           <div className={isSidebarCollapsed ? 'mx-auto' : ''}>
-            <FleetBrand compact={isSidebarCollapsed} />
+            <FleetBrand
+              compact={isSidebarCollapsed}
+              onNavigate={handleNavigate}
+            />
           </div>
           {!isSidebarCollapsed ? (
             <button
@@ -314,7 +338,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           <p className="mb-3 px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--muted)]">
             Workspace
           </p>
-          <PrimaryNavigation activeSection={activeSection} />
+          <PrimaryNavigation
+            activeSection={activeSection}
+            onNavigate={handleNavigate}
+          />
         </div>
         <div className="mt-auto shrink-0 border-t border-[var(--border)] pt-3">
           {!isSidebarCollapsed ? (
@@ -347,7 +374,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       >
         <header className="z-40 flex min-h-14 shrink-0 w-full min-w-0 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--bg)]/95 px-3 py-2 shadow-sm backdrop-blur sm:px-6 md:justify-end print:hidden">
           <div className="min-w-0 flex-1 md:hidden">
-            <FleetBrand />
+            <FleetBrand onNavigate={handleNavigate} />
           </div>
           <div className="ml-auto flex items-center gap-2">
             <NotificationCenter />
@@ -369,7 +396,11 @@ export function AppShell({ children }: { children: ReactNode }) {
           {children}
         </div>
       </div>
-      <MobileNavigation key={pathname} activeSection={activeSection} />
+      <MobileNavigation
+        key={pathname}
+        activeSection={activeSection}
+        onNavigate={handleNavigate}
+      />
     </div>
   );
 }
