@@ -13,6 +13,7 @@ import {
 } from '@/actions/movements';
 import type { ActionResult } from '@/actions/action-result';
 import { ClearFieldButton } from '@/components/ClearFieldButton';
+import { Skeleton } from '@/components/ui/skeleton';
 import { listReturnableSkidsAction } from '@/actions/skids';
 import { listDispatchTrucksAction } from '@/actions/trucks';
 import type {
@@ -180,6 +181,32 @@ function isAtPlant(currentLocation: string) {
   return currentLocation.trim().toUpperCase() === 'GASTECH PLANT';
 }
 
+function ActiveMovementListSkeleton() {
+  return (
+    <div
+      role="status"
+      aria-label="Loading active movements"
+      className="grid gap-2"
+    >
+      {[0, 1, 2].map((item) => (
+        <article
+          key={item}
+          className="min-w-0 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 shadow-sm sm:p-4"
+        >
+          <div className="flex min-h-14 items-start justify-between gap-3 px-1.5 py-1">
+            <div className="min-w-0 flex-1">
+              <Skeleton className="h-5 w-28" />
+              <Skeleton className="mt-1 h-3 w-20" />
+            </div>
+            <Skeleton className="h-6 w-24 rounded-full" />
+          </div>
+          <Skeleton className="mx-1.5 mt-3 h-4 w-3/4" />
+        </article>
+      ))}
+    </div>
+  );
+}
+
 function getActiveTrip(
   movement: MovementListItem,
   direction: MovementListItem['trips'][number]['direction'],
@@ -242,9 +269,7 @@ export function ActiveMovementsView({
   const completionSkidSearch = completionForm.skidSearch;
   const completionNote = completionForm.note;
   const completionSkidState = completionForm.skidState;
-  const [returnableSkids, setReturnableSkids] = useState<
-    ReturnableSkid[]
-  >([]);
+  const [returnableSkids, setReturnableSkids] = useState<ReturnableSkid[]>([]);
   const [returnableSkidsLoading, setReturnableSkidsLoading] = useState(false);
   const [returnableSkidsError, setReturnableSkidsError] = useState<
     string | null
@@ -583,7 +608,7 @@ export function ActiveMovementsView({
         setItems(result.data.items);
         setNextOffset(result.data.nextOffset);
         if (movementId) initialMovementIdRef.current = undefined;
-        if (refreshReturnTrips) await refreshReturnTripTrucks();
+        if (refreshReturnTrips) void refreshReturnTripTrucks();
       } finally {
         if (
           isMountedRef.current &&
@@ -951,17 +976,6 @@ export function ActiveMovementsView({
     progressStatus !== 'all';
   const normalizedSkidSearch = completionSkidSearch.trim().toLowerCase();
 
-  if (!hasHydrated) {
-    return (
-      <section
-        aria-live="polite"
-        className="rounded-xl border border-[var(--border)] bg-[var(--card)] p-6 text-sm text-[var(--muted)] shadow-sm"
-      >
-        Restoring saved filters…
-      </section>
-    );
-  }
-
   return (
     <section
       aria-labelledby="movement-view-title"
@@ -1002,158 +1016,180 @@ export function ActiveMovementsView({
             </p>
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-2 xl:grid-cols-[minmax(0,1fr)_10rem_10rem_11rem]">
-          <div className="col-span-2 grid gap-1.5 text-sm font-medium xl:col-span-1">
-            <label htmlFor="active-movement-search">Truck or customer</label>
-            <div className="relative">
-              <input
-                id="active-movement-search"
-                type="search"
-                value={search}
-                onChange={(event) => {
+        {hasHydrated ? (
+          <>
+            <div className="grid grid-cols-2 gap-2 xl:grid-cols-[minmax(0,1fr)_10rem_10rem_11rem]">
+              <div className="col-span-2 grid gap-1.5 text-sm font-medium xl:col-span-1">
+                <label htmlFor="active-movement-search">
+                  Truck or customer
+                </label>
+                <div className="relative">
+                  <input
+                    id="active-movement-search"
+                    type="search"
+                    value={search}
+                    onChange={(event) => {
+                      beginFilterChange();
+                      setSearch(event.target.value);
+                    }}
+                    placeholder="Search movements"
+                    className="min-h-10 w-full appearance-none rounded-lg border border-[var(--border)] bg-[var(--input-bg)] px-3 pr-10 text-sm font-normal text-[var(--fg)] placeholder:text-[var(--muted)] [&::-webkit-search-cancel-button]:hidden"
+                  />
+                  {search && (
+                    <ClearFieldButton
+                      label="Clear search"
+                      className="right-1 top-1/2 -translate-y-1/2"
+                      onClick={() => {
+                        beginFilterChange();
+                        setSearch('');
+                      }}
+                    />
+                  )}
+                </div>
+              </div>
+
+              <div className="grid gap-1.5 text-sm font-medium">
+                <label htmlFor="active-movement-type">Type</label>
+                <div className="relative">
+                  <select
+                    id="active-movement-type"
+                    value={type}
+                    onChange={(event) => {
+                      const selected = movementTypeOptions.find(
+                        (option) => option.value === event.target.value,
+                      );
+                      if (selected && selected.value !== type) {
+                        beginFilterChange();
+                        setType(selected.value);
+                      }
+                    }}
+                    className="min-h-10 w-full cursor-pointer rounded-lg border border-[var(--border)] bg-[var(--input-bg)] px-3 pr-10 text-sm text-[var(--fg)]"
+                  >
+                    {movementTypeOptions.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                  {type !== 'all' && (
+                    <ClearFieldButton
+                      label="Clear type filter"
+                      className="right-1 top-1/2 -translate-y-1/2"
+                      onClick={() => {
+                        beginFilterChange();
+                        setType('all');
+                      }}
+                    />
+                  )}
+                </div>
+              </div>
+
+              <div className="grid gap-1.5 text-sm font-medium">
+                <label htmlFor="active-movement-tracking">Tracking</label>
+                <div className="relative">
+                  <select
+                    id="active-movement-tracking"
+                    value={trackingMode}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      if (
+                        (value === 'all' ||
+                          value === 'live' ||
+                          value === 'manual') &&
+                        value !== trackingMode
+                      ) {
+                        beginFilterChange();
+                        setTrackingMode(value);
+                      }
+                    }}
+                    className="min-h-10 w-full cursor-pointer rounded-lg border border-[var(--border)] bg-[var(--input-bg)] px-3 pr-10 text-sm text-[var(--fg)]"
+                  >
+                    <option value="all">All</option>
+                    <option value="live">Live</option>
+                    <option value="manual">Manual</option>
+                  </select>
+                  {trackingMode !== 'all' && (
+                    <ClearFieldButton
+                      label="Clear tracking filter"
+                      className="right-1 top-1/2 -translate-y-1/2"
+                      onClick={() => {
+                        beginFilterChange();
+                        setTrackingMode('all');
+                      }}
+                    />
+                  )}
+                </div>
+              </div>
+
+              <div className="grid gap-1.5 text-sm font-medium">
+                <label htmlFor="active-movement-status">Status</label>
+                <div className="relative">
+                  <select
+                    id="active-movement-status"
+                    value={progressStatus}
+                    onChange={(event) => {
+                      const selected = progressStatusOptions.find(
+                        (option) => option.value === event.target.value,
+                      );
+                      if (selected && selected.value !== progressStatus) {
+                        beginFilterChange();
+                        setProgressStatus(selected.value);
+                      }
+                    }}
+                    className="min-h-10 w-full cursor-pointer rounded-lg border border-[var(--border)] bg-[var(--input-bg)] px-3 pr-10 text-sm text-[var(--fg)]"
+                  >
+                    {progressStatusOptions.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                  {progressStatus !== 'all' && (
+                    <ClearFieldButton
+                      label="Clear status filter"
+                      className="right-1 top-1/2 -translate-y-1/2"
+                      onClick={() => {
+                        beginFilterChange();
+                        setProgressStatus('all');
+                      }}
+                    />
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {hasFilters && (
+              <button
+                type="button"
+                onClick={() => {
                   beginFilterChange();
-                  setSearch(event.target.value);
+                  setSearch('');
+                  setType('all');
+                  setTrackingMode('all');
+                  setProgressStatus('all');
                 }}
-                placeholder="Search movements"
-                className="min-h-10 w-full appearance-none rounded-lg border border-[var(--border)] bg-[var(--input-bg)] px-3 pr-10 text-sm font-normal text-[var(--fg)] placeholder:text-[var(--muted)] [&::-webkit-search-cancel-button]:hidden"
-              />
-              {search && (
-                <ClearFieldButton
-                  label="Clear search"
-                  className="right-1 top-1/2 -translate-y-1/2"
-                  onClick={() => {
-                    beginFilterChange();
-                    setSearch('');
-                  }}
-                />
-              )}
-            </div>
-          </div>
-
-          <div className="grid gap-1.5 text-sm font-medium">
-            <label htmlFor="active-movement-type">Type</label>
-            <div className="relative">
-              <select
-                id="active-movement-type"
-                value={type}
-                onChange={(event) => {
-                  const selected = movementTypeOptions.find(
-                    (option) => option.value === event.target.value,
-                  );
-                  if (selected && selected.value !== type) {
-                    beginFilterChange();
-                    setType(selected.value);
-                  }
-                }}
-                className="min-h-10 w-full cursor-pointer rounded-lg border border-[var(--border)] bg-[var(--input-bg)] px-3 pr-10 text-sm text-[var(--fg)]"
+                className="mt-3 min-h-9 cursor-pointer rounded-lg border-t border-[var(--border)] px-2 pt-2 text-sm font-semibold text-[var(--brand)] transition-colors hover:bg-[var(--brand-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] active:scale-[0.98]"
               >
-                {movementTypeOptions.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-              {type !== 'all' && (
-                <ClearFieldButton
-                  label="Clear type filter"
-                  className="right-1 top-1/2 -translate-y-1/2"
-                  onClick={() => {
-                    beginFilterChange();
-                    setType('all');
-                  }}
-                />
-              )}
-            </div>
-          </div>
-
-          <div className="grid gap-1.5 text-sm font-medium">
-            <label htmlFor="active-movement-tracking">Tracking</label>
-            <div className="relative">
-              <select
-                id="active-movement-tracking"
-                value={trackingMode}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  if (
-                    (value === 'all' ||
-                      value === 'live' ||
-                      value === 'manual') &&
-                    value !== trackingMode
-                  ) {
-                    beginFilterChange();
-                    setTrackingMode(value);
-                  }
-                }}
-                className="min-h-10 w-full cursor-pointer rounded-lg border border-[var(--border)] bg-[var(--input-bg)] px-3 pr-10 text-sm text-[var(--fg)]"
-              >
-                <option value="all">All</option>
-                <option value="live">Live</option>
-                <option value="manual">Manual</option>
-              </select>
-              {trackingMode !== 'all' && (
-                <ClearFieldButton
-                  label="Clear tracking filter"
-                  className="right-1 top-1/2 -translate-y-1/2"
-                  onClick={() => {
-                    beginFilterChange();
-                    setTrackingMode('all');
-                  }}
-                />
-              )}
-            </div>
-          </div>
-
-          <div className="grid gap-1.5 text-sm font-medium">
-            <label htmlFor="active-movement-status">Status</label>
-            <div className="relative">
-              <select
-                id="active-movement-status"
-                value={progressStatus}
-                onChange={(event) => {
-                  const selected = progressStatusOptions.find(
-                    (option) => option.value === event.target.value,
-                  );
-                  if (selected && selected.value !== progressStatus) {
-                    beginFilterChange();
-                    setProgressStatus(selected.value);
-                  }
-                }}
-                className="min-h-10 w-full cursor-pointer rounded-lg border border-[var(--border)] bg-[var(--input-bg)] px-3 pr-10 text-sm text-[var(--fg)]"
-              >
-                {progressStatusOptions.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-              {progressStatus !== 'all' && (
-                <ClearFieldButton
-                  label="Clear status filter"
-                  className="right-1 top-1/2 -translate-y-1/2"
-                  onClick={() => {
-                    beginFilterChange();
-                    setProgressStatus('all');
-                  }}
-                />
-              )}
-            </div>
-          </div>
-        </div>
-
-        {hasFilters && (
-          <button
-            type="button"
-            onClick={() => {
-              beginFilterChange();
-              setSearch('');
-              setType('all');
-              setTrackingMode('all');
-              setProgressStatus('all');
-            }}
-            className="mt-3 min-h-9 cursor-pointer rounded-lg border-t border-[var(--border)] px-2 pt-2 text-sm font-semibold text-[var(--brand)] transition-colors hover:bg-[var(--brand-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] active:scale-[0.98]"
+                Clear filters
+              </button>
+            )}
+          </>
+        ) : (
+          <div
+            aria-label="Restoring saved filters"
+            className="grid grid-cols-2 gap-2 xl:grid-cols-[minmax(0,1fr)_10rem_10rem_11rem]"
           >
-            Clear filters
-          </button>
+            <div className="col-span-2 grid gap-1.5 xl:col-span-1">
+              <Skeleton className="h-4 w-32" />
+              <Skeleton className="h-10 w-full" />
+            </div>
+            {[0, 1, 2].map((item) => (
+              <div key={item} className="grid gap-1.5">
+                <Skeleton className="h-4 w-14" />
+                <Skeleton className="h-10 w-full" />
+              </div>
+            ))}
+          </div>
         )}
       </div>
 
@@ -1201,13 +1237,8 @@ export function ActiveMovementsView({
       )}
 
       <div className="mt-4 grid gap-2">
-        {loading ? (
-          <p
-            aria-live="polite"
-            className="py-6 text-center text-sm text-[var(--muted)]"
-          >
-            Loading movements…
-          </p>
+        {!hasHydrated || loading ? (
+          <ActiveMovementListSkeleton />
         ) : (
           <>
             {error && (
@@ -1364,7 +1395,10 @@ export function ActiveMovementsView({
                           <div className="min-w-0 flex-1">
                             <div className="flex min-w-0 items-start justify-between gap-3">
                               <div className="min-w-0">
-                                <h3 className="truncate text-base font-semibold">
+                                <h3
+                                  title={movement.truck.truckNum}
+                                  className="truncate text-base font-semibold"
+                                >
                                   {movement.truck.truckNum}
                                 </h3>
                                 <span className="mt-0.5 block text-xs font-medium text-[var(--muted)]">
@@ -1372,9 +1406,12 @@ export function ActiveMovementsView({
                                 </span>
                               </div>
                               <span
+                                title={summaryStatus}
                                 className={`mt-0.5 shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${getStatusBadgeClasses(progressTrip?.status === 'in_transit' ? 'in_transit' : progress.status)}`}
                               >
-                                {summaryStatus}
+                                <span className="block max-w-[42vw] truncate text-right sm:max-w-48">
+                                  {summaryStatus}
+                                </span>
                               </span>
                             </div>
                             {progressTrip?.status === 'in_transit' ? (
@@ -1521,6 +1558,14 @@ export function ActiveMovementsView({
                         className="mt-2 border-t border-[var(--border)] pt-3"
                       >
                         <dl className="grid gap-2 sm:grid-cols-2">
+                          <div className="rounded-xl border border-[var(--border)] bg-[var(--card)] p-3">
+                            <dt className="text-xs font-medium uppercase tracking-wide text-[var(--muted)]">
+                              Truck number
+                            </dt>
+                            <dd className="mt-1 break-all text-sm font-semibold">
+                              {movement.truck.truckNum}
+                            </dd>
+                          </div>
                           <div className="rounded-xl border border-[var(--border)] bg-[var(--card)] p-3">
                             <dt className="text-xs font-medium uppercase tracking-wide text-[var(--muted)]">
                               Truck location
