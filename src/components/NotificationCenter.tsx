@@ -183,6 +183,8 @@ export function NotificationCenter() {
   const mountedRef = useRef(false);
   const hasLoadedRef = useRef(false);
   const knownIdsRef = useRef(new Set<string>());
+  const refreshInFlightRef = useRef<Promise<void> | null>(null);
+  const refreshRequestedRef = useRef(false);
   const notify = useToastStore((state) => state.showToast);
   const filteredNotifications =
     notificationFilter === 'all'
@@ -192,7 +194,13 @@ export function NotificationCenter() {
         );
 
   const refresh = useCallback(
-    async (announceNew = false) => {
+    (announceNew = false) => {
+      if (refreshInFlightRef.current) {
+        refreshRequestedRef.current = true;
+        return refreshInFlightRef.current;
+      }
+
+      const refreshPromise = (async () => {
       try {
         const response = await fetch('/api/notifications', {
           cache: 'no-store',
@@ -261,6 +269,19 @@ export function NotificationCenter() {
         );
         setIsLoading(false);
       }
+      })();
+
+      refreshInFlightRef.current = refreshPromise;
+      void refreshPromise.finally(() => {
+        if (refreshInFlightRef.current !== refreshPromise) return;
+        refreshInFlightRef.current = null;
+        if (refreshRequestedRef.current) {
+          refreshRequestedRef.current = false;
+          void refresh(announceNew);
+        }
+      });
+
+      return refreshPromise;
     },
     [isOpen, notify],
   );
@@ -272,24 +293,40 @@ export function NotificationCenter() {
     }, 0);
 
     let hasPendingRefresh = false;
+    let eventDebounceId: number | null = null;
     const refreshAfterFleetDataChange = () => {
-      if (document.visibilityState === 'visible') {
-        void refresh(true);
-      } else {
+      if (document.visibilityState !== 'visible') {
         hasPendingRefresh = true;
+        return;
       }
+      if (eventDebounceId !== null) window.clearTimeout(eventDebounceId);
+      eventDebounceId = window.setTimeout(() => {
+        eventDebounceId = null;
+        void refresh(true);
+      }, 250);
     };
     const handleVisibilityChange = () => {
-      if (!hasPendingRefresh || document.visibilityState !== 'visible') return;
+      if (document.visibilityState !== 'visible') return;
+      if (!hasPendingRefresh) {
+        void refresh(false);
+        return;
+      }
       hasPendingRefresh = false;
       void refresh(true);
     };
+    const fallbackPollId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void refresh(false);
+      }
+    }, 30000);
     const unsubscribe = subscribeToFleetDataChanges(refreshAfterFleetDataChange);
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
       mountedRef.current = false;
       window.clearTimeout(initialRefreshId);
+      if (eventDebounceId !== null) window.clearTimeout(eventDebounceId);
+      window.clearInterval(fallbackPollId);
       unsubscribe();
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
