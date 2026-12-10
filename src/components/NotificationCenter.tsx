@@ -353,12 +353,19 @@ export function NotificationCenter() {
       >
         <Bell aria-hidden="true" size={19} />
         {unreadCount > 0 ? (
-          <span
-            aria-hidden="true"
-            className="absolute -right-1 -top-1 grid min-h-5 min-w-5 place-items-center rounded-full bg-[var(--critical)] px-1 text-[10px] font-bold leading-none text-white"
-          >
-            {unreadCount > 99 ? '99+' : unreadCount}
-          </span>
+          unreadCount === 1 ? (
+            <span
+              aria-hidden="true"
+              className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full border-2 border-[var(--bg)] bg-[var(--critical)]"
+            />
+          ) : (
+            <span
+              aria-hidden="true"
+              className="absolute -right-1 -top-1 grid min-h-5 min-w-5 place-items-center rounded-full border-2 border-[var(--bg)] bg-[var(--critical)] px-1 text-[10px] font-bold leading-none text-white"
+            >
+              {unreadCount > 99 ? '99+' : unreadCount}
+            </span>
+          )
         ) : null}
       </button>
 
