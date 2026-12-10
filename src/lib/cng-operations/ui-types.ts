@@ -47,3 +47,19 @@ export type LogisticsPageDataResult =
       };
     }
   | { success: false; error: { error: string } };
+
+export type LogisticsOptionsResult =
+  | { success: true; data: LogisticsOptions }
+  | { success: false; error: { error: string } };
+
+export type LogisticsWaybillsResult =
+  | {
+      success: true;
+      data: {
+        waybills: LogisticsWaybillSummary[];
+        total: number;
+        page: number;
+        pageCount: number;
+      };
+    }
+  | { success: false; error: { error: string } };

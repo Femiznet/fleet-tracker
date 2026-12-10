@@ -1,6 +1,16 @@
 import 'server-only';
 
-import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  eq,
+  ilike,
+  inArray,
+  isNull,
+  ne,
+  or,
+} from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '@fleet/database';
 import {
@@ -36,7 +46,10 @@ export type OperationsOptions = {
 
 export async function listOperationsOptions(): Promise<OperationsOptions> {
   const [skidRows, dispenserRows] = await Promise.all([
-    db.select({ skidNum: skids.skidNum }).from(skids).orderBy(asc(skids.skidNum)),
+    db
+      .select({ skidNum: skids.skidNum })
+      .from(skids)
+      .orderBy(asc(skids.skidNum)),
     db
       .select({ dispNo: dispensers.dispNo, currentKg: dispensers.currentKg })
       .from(dispensers)
@@ -53,7 +66,11 @@ export async function listLogisticsOptions(): Promise<LogisticsOptions> {
       .from(drivers)
       .orderBy(asc(drivers.name)),
     db
-      .select({ id: trucks.id, name: trucks.truckNum, truckNum: trucks.truckNum })
+      .select({
+        id: trucks.id,
+        name: trucks.truckNum,
+        truckNum: trucks.truckNum,
+      })
       .from(trucks)
       .where(ne(trucks.status, 'maintenance'))
       .orderBy(asc(trucks.truckNum)),
@@ -70,76 +87,128 @@ export async function listLogisticsOptions(): Promise<LogisticsOptions> {
   };
 }
 
-export async function listLogisticsWaybills(): Promise<
-  LogisticsWaybillSummary[]
-> {
-  const rows = await db
-    .select({
-      waybill: waybills,
-      filling: skidFillings,
-      skid: skids,
-      dispenser: dispensers,
-      assignment: waybillAssignments,
-      driver: drivers,
-      truck: trucks,
-      motormate: motormates,
-    })
-    .from(waybills)
-    .innerJoin(skidFillings, eq(waybills.skidFillingId, skidFillings.id))
-    .innerJoin(skids, eq(skidFillings.skidId, skids.id))
-    .innerJoin(dispensers, eq(skidFillings.dispenserId, dispensers.id))
-    .leftJoin(
-      waybillAssignments,
-      and(
-        eq(waybillAssignments.waybillId, waybills.id),
-        isNull(waybillAssignments.endedAt),
-      ),
-    )
-    .leftJoin(drivers, eq(waybillAssignments.driverId, drivers.id))
-    .leftJoin(trucks, eq(waybillAssignments.truckId, trucks.id))
-    .leftJoin(motormates, eq(waybillAssignments.motormateId, motormates.id))
-    .where(inArray(waybills.status, ['operations', 'logistics']))
-    .orderBy(asc(waybills.createdAt), asc(waybills.id));
+export async function listLogisticsWaybills(
+  input: {
+    search?: string;
+    page?: number;
+    pageSize?: number;
+  } = {},
+): Promise<{
+  waybills: LogisticsWaybillSummary[];
+  total: number;
+  page: number;
+  pageCount: number;
+}> {
+  const search = input.search?.trim() ?? '';
+  const page = input.page ?? 1;
+  const pageSize = input.pageSize ?? 5;
+  const searchPattern = search ? `%${search}%` : null;
+  const condition = and(
+    inArray(waybills.status, ['operations', 'logistics']),
+    searchPattern
+      ? or(
+          ilike(waybills.waybillNumber, searchPattern),
+          ilike(skids.skidNum, searchPattern),
+          ilike(dispensers.dispNo, searchPattern),
+        )
+      : undefined,
+  );
+  const [rows, totals] = await Promise.all([
+    db
+      .select({
+        waybill: waybills,
+        filling: skidFillings,
+        skid: skids,
+        dispenser: dispensers,
+        assignment: waybillAssignments,
+        driver: drivers,
+        truck: trucks,
+        motormate: motormates,
+      })
+      .from(waybills)
+      .innerJoin(skidFillings, eq(waybills.skidFillingId, skidFillings.id))
+      .innerJoin(skids, eq(skidFillings.skidId, skids.id))
+      .innerJoin(dispensers, eq(skidFillings.dispenserId, dispensers.id))
+      .leftJoin(
+        waybillAssignments,
+        and(
+          eq(waybillAssignments.waybillId, waybills.id),
+          isNull(waybillAssignments.endedAt),
+        ),
+      )
+      .leftJoin(drivers, eq(waybillAssignments.driverId, drivers.id))
+      .leftJoin(trucks, eq(waybillAssignments.truckId, trucks.id))
+      .leftJoin(motormates, eq(waybillAssignments.motormateId, motormates.id))
+      .where(condition)
+      .orderBy(asc(waybills.createdAt), asc(waybills.id))
+      .limit(pageSize)
+      .offset((page - 1) * pageSize),
+    db
+      .select({ value: count() })
+      .from(waybills)
+      .innerJoin(skidFillings, eq(waybills.skidFillingId, skidFillings.id))
+      .innerJoin(skids, eq(skidFillings.skidId, skids.id))
+      .innerJoin(dispensers, eq(skidFillings.dispenserId, dispensers.id))
+      .where(condition),
+  ]);
+  const total = Number(totals[0]?.value ?? 0);
 
-  return rows.map(({ waybill, filling, skid, dispenser, assignment, driver, truck, motormate }) => {
-    const snapshot = waybill.operationsSnapshot ?? {
-      createdAt: waybill.createdAt.toISOString(),
-      waybillNumber: waybill.waybillNumber,
-      orderDate: waybill.orderDate,
-      loadingStation: waybill.loadingStation,
-      shipTo: waybill.shipTo,
-      location: waybill.location,
-      temperatureC: waybill.temperatureC,
-      remark: waybill.remark,
-      preparedByName: waybill.preparedByName,
-      timeCredited: waybill.timeCredited?.toISOString() ?? null,
-      skidNumber: skid.skidNum,
-      dispenserNumber: dispenser.dispNo,
-      residualPressure: filling.residualPressure,
-      dischargePressure: filling.dischargePressure,
-      startTime: filling.startTime?.toISOString() ?? null,
-      stopTime: filling.stopTime?.toISOString() ?? null,
-      initialKg: filling.initialKg,
-      finalKg: filling.finalKg,
-      netKg: filling.netKg,
-      scmFilled: filling.scmFilled,
-    };
+  const mapped = rows.map(
+    ({
+      waybill,
+      filling,
+      skid,
+      dispenser,
+      assignment,
+      driver,
+      truck,
+      motormate,
+    }) => {
+      const snapshot = waybill.operationsSnapshot ?? {
+        createdAt: waybill.createdAt.toISOString(),
+        waybillNumber: waybill.waybillNumber,
+        orderDate: waybill.orderDate,
+        loadingStation: waybill.loadingStation,
+        shipTo: waybill.shipTo,
+        location: waybill.location,
+        temperatureC: waybill.temperatureC,
+        remark: waybill.remark,
+        preparedByName: waybill.preparedByName,
+        timeCredited: waybill.timeCredited?.toISOString() ?? null,
+        skidNumber: skid.skidNum,
+        dispenserNumber: dispenser.dispNo,
+        residualPressure: filling.residualPressure,
+        dischargePressure: filling.dischargePressure,
+        startTime: filling.startTime?.toISOString() ?? null,
+        stopTime: filling.stopTime?.toISOString() ?? null,
+        initialKg: filling.initialKg,
+        finalKg: filling.finalKg,
+        netKg: filling.netKg,
+        scmFilled: filling.scmFilled,
+      };
 
-    return {
-      ...snapshot,
-      fillingId: filling.id,
-      waybillId: waybill.id,
-      status: waybill.status as 'operations' | 'logistics',
-      assignment:
-        assignment && driver && truck && motormate
-          ? {
-              driverName: driver.name,
-              truckNumber: truck.truckNum,
-              motormateName: motormate.name,
-            }
-          : null,
-    };
-  });
+      return {
+        ...snapshot,
+        fillingId: filling.id,
+        waybillId: waybill.id,
+        status: waybill.status as 'operations' | 'logistics',
+        assignment:
+          assignment && driver && truck && motormate
+            ? {
+                driverName: driver.name,
+                truckNumber: truck.truckNum,
+                motormateName: motormate.name,
+              }
+            : null,
+      };
+    },
+  );
+  return {
+    waybills: mapped,
+    total,
+    page,
+    pageCount: Math.max(1, Math.ceil(total / pageSize)),
+  };
 }
 
 export async function listPendingOperationsWaybills(): Promise<

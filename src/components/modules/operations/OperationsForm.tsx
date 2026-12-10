@@ -546,7 +546,9 @@ export function OperationsForm({
     getClientHydrationSnapshot,
     getServerHydrationSnapshot,
   );
-  const hasOptions = options.skids.length > 0 && options.dispensers.length > 0;
+  const hasSkidOptions = options.skids.length > 0;
+  const hasDispenserOptions = options.dispensers.length > 0;
+  const hasOptions = hasSkidOptions && hasDispenserOptions;
   const normalizedPendingSearch = pendingSearch.trim().toLocaleLowerCase();
   const filteredPendingWaybills = pendingWaybills.filter((waybill) => {
     if (!normalizedPendingSearch) return true;
@@ -677,7 +679,7 @@ export function OperationsForm({
             emptyMessage="No matching skid found."
             selectedValue={draft.skidNumber}
             onSelectedValueChange={(value) => updateDraft('skidNumber', value)}
-            disabled={!hasOptions || isPending || !hasDraftHydrated}
+            disabled={!hasSkidOptions || isPending || !hasDraftHydrated}
           />
 
           <SearchableAssetSelect
@@ -694,7 +696,7 @@ export function OperationsForm({
             onSelectedValueChange={(value) =>
               updateDraft('dispenserNumber', value)
             }
-            disabled={!hasOptions || isPending || !hasDraftHydrated}
+            disabled={!hasDispenserOptions || isPending || !hasDraftHydrated}
           />
 
           <label className="grid h-fit gap-1.5 self-start text-sm font-semibold">

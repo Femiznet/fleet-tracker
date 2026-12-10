@@ -13,6 +13,8 @@ import {
 import type {
   LogisticsActionResult,
   LogisticsPageDataResult,
+  LogisticsOptionsResult,
+  LogisticsWaybillsResult,
   OperationsActionResult,
   OperationsReceipt,
 } from '@/lib/cng-operations/ui-types';
@@ -42,6 +44,13 @@ const logisticsInputSchema = z
     driver_id: z.string().uuid(),
     truck_id: z.string().uuid(),
     motormate_id: z.string().uuid(),
+  })
+  .strict();
+const logisticsWaybillListSchema = z
+  .object({
+    search: z.string().trim().max(100).default(''),
+    page: z.number().int().min(1).default(1),
+    pageSize: z.number().int().min(1).max(20).default(5),
   })
   .strict();
 
@@ -125,11 +134,57 @@ export async function listLogisticsPageDataAction(): Promise<LogisticsPageDataRe
       listLogisticsOptions(),
       listLogisticsWaybills(),
     ]);
-    return { success: true, data: { options, waybills } };
+    return {
+      success: true,
+      data: { options, waybills: waybills.waybills },
+    };
   } catch (error) {
     return {
       success: false,
-      error: { error: actionError(error, 'Failed to load Logistics data').error },
+      error: {
+        error: actionError(error, 'Failed to load Logistics data').error,
+      },
+    };
+  }
+}
+
+export async function listLogisticsOptionsAction(): Promise<LogisticsOptionsResult> {
+  try {
+    await requireAuthenticatedUser();
+    return { success: true, data: await listLogisticsOptions() };
+  } catch (error) {
+    return {
+      success: false,
+      error: {
+        error: actionError(error, 'Failed to load Logistics resources').error,
+      },
+    };
+  }
+}
+
+export async function listLogisticsWaybillsAction(
+  input: unknown,
+): Promise<LogisticsWaybillsResult> {
+  const parsed = logisticsWaybillListSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: { error: 'Invalid Logistics waybill search.' },
+    };
+  }
+
+  try {
+    await requireAuthenticatedUser();
+    return {
+      success: true,
+      data: await listLogisticsWaybills(parsed.data),
+    };
+  } catch (error) {
+    return {
+      success: false,
+      error: {
+        error: actionError(error, 'Failed to load pending waybills').error,
+      },
     };
   }
 }
