@@ -8,22 +8,11 @@ declare global {
   }
 }
 
-function getDatabaseUrl(): { url: string; isCloudflare: boolean } {
-  if (
-    process.env.MODE === 'dev' &&
-    process.env.ENVIRONMENT === 'development'
-  ) {
-    const developmentUrl = process.env.DEV_DATABASE_URL;
-    if (!developmentUrl) {
-      throw new Error('DEV_DATABASE_URL is required when MODE=dev');
-    }
-    return { url: developmentUrl, isCloudflare: false };
-  }
-
+function getExternalDatabaseUrl() {
   try {
     const hyperdrive = getCloudflareContext().env.HYPERDRIVE;
     if (hyperdrive) {
-      return { url: hyperdrive.connectionString, isCloudflare: true };
+      return hyperdrive.connectionString;
     }
   } catch (error) {
     if (
@@ -35,41 +24,50 @@ function getDatabaseUrl(): { url: string; isCloudflare: boolean } {
       throw error;
     }
   }
-
-  const databaseUrl = process.env.DATABASE_URL;
-  if (!databaseUrl) {
-    throw new Error(
-      'DATABASE_URL or a Cloudflare HYPERDRIVE binding is required',
-    );
-  }
-
-  return { url: databaseUrl, isCloudflare: true };
 }
 
-const localDatabases = new Map<string, ReturnType<typeof drizzle>>();
+function getDatabaseUrl(): string {
+  let databaseUrl: string | null | undefined;
+  
+  if (process.env.ENVIRONMENT === 'development') {
+    databaseUrl = process.env.DEV_DATABASE_URL;
+  }
+
+  else if (process.env.ENVIRONMENT === 'preview') {
+    databaseUrl = process.env.PREVIEW_DATABASE_URL;
+  }
+
+  else if (process.env.ENVIRONMENT === 'production') {
+    try {
+      databaseUrl = getExternalDatabaseUrl();
+    } catch (error: unknown) {
+      console.error(`An Error occured while loading external database url ${error}. Defaulting to DATABASE_URL`);
+      databaseUrl = process.env.DATABASE_URL;
+    }
+  }
+
+  else {
+    throw new Error("ENVIRONMENT var must be one of; development | preview | production");
+  }
+
+    if (!databaseUrl) {
+      throw new Error('NO DATABASE URL WAS PROVIDED');
+    }
+
+  return databaseUrl;
+}
 
 function getDatabase() {
-  const { url: connectionString, isCloudflare } = getDatabaseUrl();
-
-  // Only cache the Pool in local Node.js dev, NEVER across Cloudflare Worker requests
-  if (!isCloudflare) {
-    const existing = localDatabases.get(connectionString);
-    if (existing) return existing;
-  }
+  const connectionString = getDatabaseUrl();
 
   const pool = new Pool({
     connectionString,
-    // Allow multiple concurrent queries within a single request (e.g., Promise.all)
     max: 5,
     connectionTimeoutMillis: 10_000,
     idleTimeoutMillis: 1000,
   });
 
   const database = drizzle(pool);
-
-  if (!isCloudflare) {
-    localDatabases.set(connectionString, database);
-  }
 
   return database;
 }
