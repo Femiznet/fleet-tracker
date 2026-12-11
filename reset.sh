@@ -5,11 +5,11 @@ set -e
 
 echo "🔄 Starting full database and migration reset..."
 
-# Capture CLI MODE override before loading .env.local (supports MODE='' too)
-HAS_CLI_MODE=false
-if [ -n "${MODE+x}" ]; then
-  CLI_MODE="$MODE"
-  HAS_CLI_MODE=true
+# Capture CLI ENVIRONMENT override before loading .env.local (supports ENVIRONMENT='' too)
+HAS_CLI_ENVIRONMENT=false
+if [ -n "${ENVIRONMENT+x}" ]; then
+  CLI_ENVIRONMENT="$ENVIRONMENT"
+  HAS_CLI_ENVIRONMENT=true
 fi
 
 # 1. Safely load environment variables from .env.local (handles spaces & Windows CRLF)
@@ -23,15 +23,18 @@ else
   exit 1
 fi
 
-# Restore CLI MODE if it was provided
-if [ "$HAS_CLI_MODE" = true ]; then
-  export MODE="$CLI_MODE"
+# Restore CLI ENVIRONMENT if it was provided
+if [ "$HAS_CLI_ENVIRONMENT" = true ]; then
+  export ENVIRONMENT="$CLI_ENVIRONMENT"
 fi
 
 # 2. Choose the same database target as Drizzle
-if [ "${MODE:-}" = "dev" ]; then
+if [ "${ENVIRONMENT:-}" = "development" ]; then
   RESET_DATABASE_URL="${DEV_DATABASE_URL:-}"
   RESET_DATABASE_ENV="DEV_DATABASE_URL"
+elif [ "${ENVIRONMENT:-}" = "preview" ]; then
+  RESET_DATABASE_URL="${PREVIEW_DATABASE_URL:-}"
+  RESET_DATABASE_ENV="PREVIEW_DATABASE_URL"
 else
   RESET_DATABASE_URL="${DATABASE_URL:-}"
   RESET_DATABASE_ENV="DATABASE_URL"
@@ -42,7 +45,7 @@ if [ -z "$RESET_DATABASE_URL" ]; then
   exit 1
 fi
 
-echo "Reset target selected from $RESET_DATABASE_ENV (MODE=${MODE:-unset})"
+echo "Reset target selected from $RESET_DATABASE_ENV (ENVIRONMENT=${ENVIRONMENT:-unset})"
 
 # 3. Wipe the local Drizzle migration files
 echo "🗑️  Deleting local Drizzle migration artifacts..."

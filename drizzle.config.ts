@@ -6,15 +6,19 @@ dotenv.config({
   path: '.env.local',
 });
 
-const database_url = process.env.MODE === 'dev' &&
-  process.env.ENVIRONMENT === 'development' ?
-  process.env.DEV_DATABASE_URL : process.env.DATABASE_URL
+const databaseUrl =
+  process.env.ENVIRONMENT === 'development' ? process.env.DEV_DATABASE_URL
+    : process.env.ENVIRONMENT === 'preview' ? process.env.PREVIEW_DATABASE_URL
+      : process.env.ENVIRONMENT === 'production' ? process.env.DATABASE_URL 
+        : null;
+
+if (!databaseUrl) throw new Error("No database url provided for drizzle configuration");
 
 export default defineConfig({
   schema: './packages/database/src/schema/index.ts',
   out: './drizzle',
   dialect: 'postgresql',
   dbCredentials: {
-    url: database_url!,
+    url: databaseUrl,
   },
 });

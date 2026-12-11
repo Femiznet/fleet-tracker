@@ -20,7 +20,7 @@ type LocalTestAuthConfig = {
   email: string;
   password: string;
   secret: string;
-  environment: 'dev' | null;
+  environment: 'dev' | 'preview';
 };
 
 export function isLocalTestAuthEnabled(): boolean {
@@ -29,18 +29,24 @@ export function isLocalTestAuthEnabled(): boolean {
   );
 }
 
-export function isIndevelopmentMode(): boolean {
+export function isIndevelopmentOrPreviewEnvironment(): boolean {
   return (
-    process.env.MODE === 'dev'
+    process.env.ENVIRONMENT === 'development' ||
+    process.env.ENVIRONMENT === 'preview'
   );
 }
 
 function getLocalTestAuthConfig(): LocalTestAuthConfig | null {
   if (process.env.LOCAL_TEST_AUTH_ENABLED !== 'true') return null;
-  const environment = process.env.MODE === 'dev' ? 'dev' : null
+  
+  const environment =
+    process.env.ENVIRONMENT === 'development' ? 'dev'
+      : process.env.ENVIRONMENT === 'preview' ? 'preview'
+        : null;
+  
   if (!environment) {
     throw new Error(
-      'Test authentication is only available locally, in a Vercel Preview deployment, or with explicit Cloudflare configuration',
+      'Test authentication is only available in development and preview environments',
     );
   }
 

@@ -4,6 +4,7 @@ import path from 'node:path';
 async function main(): Promise<void> {
   const migrationDir = path.resolve('drizzle');
   const functionsDir = path.resolve('db-functions');
+  
   const migrationFiles = (await readdir(migrationDir))
     .filter((file) => file.endsWith('.sql'))
     .sort();
@@ -35,5 +36,4 @@ async function main(): Promise<void> {
 
 main().catch((error: unknown) => {
   console.error(error);
-  process.exitCode = 1;
 });

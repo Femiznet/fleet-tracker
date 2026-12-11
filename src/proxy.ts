@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { getSupabaseConfig } from '@/lib/supabase/config';
 import {
   isLocalTestAuthEnabled,
-  isIndevelopmentMode,
+  isIndevelopmentOrPreviewEnvironment,
   verifyLocalTestSession,
 } from '@/lib/supabase/local-test-auth';
 import { logApplicationFailure } from '@/lib/logging/action-error-logging';
@@ -32,7 +32,7 @@ export async function proxy(request: NextRequest) {
 
   if (isPublicPath(pathname)) return NextResponse.next();
 
-  if (isIndevelopmentMode()) {
+  if (isIndevelopmentOrPreviewEnvironment()) {
     const localUser = await verifyLocalTestSession(
       request.cookies.get('fleet_local_test_session')?.value,
     );
