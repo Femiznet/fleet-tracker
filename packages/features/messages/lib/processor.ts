@@ -226,9 +226,7 @@ async function resolveDispatchAssets(candidates: DispatchCandidate[]) {
         slugNum: trucks.slugNum,
       })
       .from(trucks),
-    db
-      .select({ id: skids.id, number: skids.skidNum })
-      .from(skids),
+    db.select({ id: skids.id, number: skids.skidNum }).from(skids),
   ]);
   const truckCandidates = truckRows.map(({ id, number, slugNum }) => ({
     id,
@@ -291,8 +289,14 @@ function isDispatchValidationFailure(error: unknown): boolean {
   );
 }
 
-export function classifyIncomingMessageType(text: string): 'dispatch' | 'update' | null {
-  return isDispatchDetails(text) ? 'dispatch' : isUpdate(text) ? 'update' : null;
+export function classifyIncomingMessageType(
+  text: string,
+): 'dispatch' | 'update' | null {
+  return isDispatchDetails(text)
+    ? 'dispatch'
+    : isUpdate(text)
+      ? 'update'
+      : null;
 }
 
 async function processParsedMessage(

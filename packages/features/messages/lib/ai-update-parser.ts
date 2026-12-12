@@ -110,7 +110,9 @@ function skidValues(value: string | string[] | null): string[] | null {
 
     const matches = entry.match(/(?:[A-Za-z]{2,}\s*)?\d{3,}/g) ?? [];
     if (matches.length === 0) return null;
-    parsed.push(...matches.map((match) => match.replace(/\s+/g, '').toUpperCase()));
+    parsed.push(
+      ...matches.map((match) => match.replace(/\s+/g, '').toUpperCase()),
+    );
   }
 
   return parsed;
@@ -221,7 +223,9 @@ export function verifyAiUpdateResponse(
   if (sameIds(modelIds, sourceIds)) {
     prmsIdMap = new Map(sourceIds.map((id) => [id, id]));
   } else if (sameIds(modelIds, zeroBasedIds)) {
-    prmsIdMap = new Map(zeroBasedIds.map((id, index) => [id, sourceIds[index]]));
+    prmsIdMap = new Map(
+      zeroBasedIds.map((id, index) => [id, sourceIds[index]]),
+    );
   } else if (sameIds(modelIds, oneBasedIds)) {
     prmsIdMap = new Map(oneBasedIds.map((id, index) => [id, sourceIds[index]]));
   } else {
@@ -245,9 +249,7 @@ export function verifyAiUpdateResponse(
   const sharedInUseSkids = skidValues(prms[0].skidinuse);
   const standbySkids = skidValues(modelData.standbyskid);
   const emptySkids = skidValues(modelData.emptyskid);
-  const availableTrucks = normalizeAvailableTrucks(
-    modelData.availabletrucks,
-  );
+  const availableTrucks = normalizeAvailableTrucks(modelData.availabletrucks);
   if (
     sharedInUseSkids === null ||
     standbySkids === null ||
@@ -306,11 +308,7 @@ export function verifyAiUpdateResponse(
       reason: 'AI response contained inconsistent shared pressure',
     };
   }
-  const extractedSkids = [
-    ...sharedInUseSkids,
-    ...standbySkids,
-    ...emptySkids,
-  ];
+  const extractedSkids = [...sharedInUseSkids, ...standbySkids, ...emptySkids];
   const messageSkids = sourceSkids(rawText);
   if (extractedSkids.some((skid) => !messageSkids.has(skid))) {
     return {

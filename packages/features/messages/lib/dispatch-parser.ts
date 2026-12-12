@@ -145,7 +145,6 @@ export function isDispatchDetails(text: string): boolean {
   );
 }
 
-
 // ---------------------------------------------------------------- step 2
 export function parseDispatchDetails(
   text: string,

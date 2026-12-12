@@ -133,9 +133,7 @@ export function formatPlantStatusMessage(
     .join('\n');
 
   const extraLines = formatReportFields(reportFields(metrics));
-  const noteLines = notes?.trim()
-    ? ['`NOTES`', ...wrapText(notes.trim())]
-    : [];
+  const noteLines = notes?.trim() ? ['`NOTES`', ...wrapText(notes.trim())] : [];
 
   return [
     '`PLANT STATUS`',

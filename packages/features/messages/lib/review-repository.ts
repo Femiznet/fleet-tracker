@@ -30,9 +30,7 @@ import { dispatchTimestampForReceivedDay } from './dispatch-timestamp';
 import { matchCustomerGeofence } from './customer-geofence-matcher';
 import { matchDispatchAssetNumber } from './dispatch-asset-matcher';
 import { AUTOMATIC_DISPATCH_REVIEWER_ID } from './automatic-dispatch';
-import {
-  parseDispatchDetails,
-} from './dispatch-parser';
+import { parseDispatchDetails } from './dispatch-parser';
 import { classifyIncomingMessageType } from './processor';
 
 type MessageReviewFilterStatus =

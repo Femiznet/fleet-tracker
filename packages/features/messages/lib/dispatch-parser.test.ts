@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {
-  parseDispatchDetails,
-} from './dispatch-parser';
+import { parseDispatchDetails } from './dispatch-parser';
 import { classifyIncomingMessageType } from './processor';
 
 const dispatchMessage = (dateOut: string) =>
@@ -86,13 +84,16 @@ test('ignores dispatch date and time when the received timestamp is unavailable'
 });
 
 test('allows dispatch date and time labels to be omitted', () => {
-  const result = parseDispatchDetails(`Dispatch Details
+  const result = parseDispatchDetails(
+    `Dispatch Details
 Truck Number: T123
 Skid Number: SKD123
 Driver Name: Test Driver
-Customer: Sumal`, {
-    receivedAt: new Date('2026-12-02T10:00:00.000Z'),
-  });
+Customer: Sumal`,
+    {
+      receivedAt: new Date('2026-12-02T10:00:00.000Z'),
+    },
+  );
 
   assert.equal(result.status, 'ok');
   assert.equal(result.data.dateOut, null);
