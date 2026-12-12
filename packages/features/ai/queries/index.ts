@@ -3,11 +3,11 @@ import { aiConfigurations } from '../schema/table';
 import { decryptAiApiKey, encryptAiApiKey } from '../lib/encryptions';
 import type {
   AiConfigurationDto,
-  DbOrTx,
   DeleteAiConfigurationParams,
   SwapAiPriorityParams,
   UpsertAiConfigurationParams,
 } from '../types';
+import { DbOrTx } from '../global/types';
 
 const PRIORITY_LOCK_ID = 8241937601;
 

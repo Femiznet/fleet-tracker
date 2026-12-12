@@ -7,18 +7,7 @@ import {
   testAiSchema,
   upsertAiSchema,
 } from './schema';
-import type { ExtractTablesWithRelations } from 'drizzle-orm';
-import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
-
-type EmptySchema = Record<string, unknown>;
-
-export type DbOrTx<T = unknown> = {
-  db: PgDatabase<
-    PgQueryResultHKT,
-    EmptySchema,
-    ExtractTablesWithRelations<EmptySchema>
-  >;
-} & T;
+import { DbOrTx } from './global/types';
 
 export type AiConfigurationRow = z.infer<typeof selectAiConfigSchema>;
 export type AiConfigurationDto = z.infer<typeof aiConfigDtoSchema>;
