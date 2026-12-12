@@ -11,9 +11,10 @@ type AuthenticatedUser = Pick<User, 'id' | 'email'>;
 
 export const getCurrentUser = cache(
   async (): Promise<AuthenticatedUser | LocalTestUser | null> => {
-    const localUser = await getLocalTestUser();
-    if (localUser) return localUser;
-    if (isLocalTestAuthEnabled()) return null;
+    if (isLocalTestAuthEnabled()) {
+      const localUser = await getLocalTestUser();
+      return localUser;
+    }
 
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase.auth.getUser();
