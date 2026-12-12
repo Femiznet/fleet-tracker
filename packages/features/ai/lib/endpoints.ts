@@ -1,5 +1,71 @@
-import { getCloudflareContext } from '@opennextjs/cloudflare';
+import type { LookupAddress } from 'node:dns';
+import type { IncomingMessage } from 'node:http';
 import { isIP } from 'node:net';
+import { createPinnedLookup } from './pinned-https';
+
+export type AiEndpointRuntimeOptions = {
+  manageRuntime: boolean;
+};
+
+type ResolvedAiEndpoint = {
+  url: URL;
+  hostname: string;
+  addresses: LookupAddress[];
+};
+
+export class AiEndpointValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'AiEndpointValidationError';
+  }
+}
+
+function createWebResponseBody(
+  incoming: IncomingMessage,
+): ReadableStream<Uint8Array> {
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      let chunk: Buffer | null = incoming.read();
+      if (chunk === null && !incoming.readableEnded) {
+        await new Promise<void>((resolve, reject) => {
+          const cleanup = () => {
+            incoming.off('readable', onReadable);
+            incoming.off('end', onEnd);
+            incoming.off('error', onError);
+          };
+          const onReadable = () => {
+            cleanup();
+            resolve();
+          };
+          const onEnd = () => {
+            cleanup();
+            resolve();
+          };
+          const onError = (error: Error) => {
+            cleanup();
+            reject(error);
+          };
+
+          incoming.once('readable', onReadable);
+          incoming.once('end', onEnd);
+          incoming.once('error', onError);
+          if (incoming.readableEnded) onEnd();
+        });
+        chunk = incoming.read();
+      }
+
+      if (chunk !== null) {
+        controller.enqueue(new Uint8Array(chunk));
+      } else if (incoming.readableEnded) {
+        controller.close();
+      }
+    },
+    cancel(reason) {
+      if (reason instanceof Error) incoming.destroy(reason);
+      else incoming.destroy();
+    },
+  });
+}
 
 function ipv4ToNumber(address: string) {
   const parts = address.split('.').map(Number);
@@ -109,29 +175,15 @@ function isPublicIp(address: string) {
   return false;
 }
 
-function isCloudflareRuntime() {
-  try {
-    return Boolean(getCloudflareContext().env);
-  } catch (error) {
-    if (
-      error instanceof Error &&
-      error.message.includes(
-        '`getCloudflareContext` has been called without having called `initOpenNextCloudflareForDev`',
-      )
-    ) {
-      return false;
-    }
-
-    throw error;
-  }
-}
-
-export async function validateAiEndpoint(endpointUrl: string) {
+async function resolveAiEndpoint(
+  endpointUrl: string,
+  options: AiEndpointRuntimeOptions,
+): Promise<ResolvedAiEndpoint> {
   let url: URL;
   try {
     url = new URL(endpointUrl);
   } catch {
-    throw new Error('Enter a valid endpoint URL');
+    throw new AiEndpointValidationError('Enter a valid endpoint URL');
   }
 
   if (
@@ -141,7 +193,9 @@ export async function validateAiEndpoint(endpointUrl: string) {
     url.password ||
     url.hash
   ) {
-    throw new Error('Endpoint must be a public HTTPS URL without credentials');
+    throw new AiEndpointValidationError(
+      'Endpoint must be a public HTTPS URL without credentials',
+    );
   }
 
   const hostname = url.hostname
@@ -158,35 +212,136 @@ export async function validateAiEndpoint(endpointUrl: string) {
     hostname.endsWith('.invalid') ||
     !hostname.includes('.')
   ) {
-    throw new Error('Endpoint host must be publicly reachable');
+    throw new AiEndpointValidationError(
+      'Endpoint host must be publicly reachable',
+    );
   }
 
-  // Cloudflare Workers enforce resolved public egress through Wrangler config.
+  let addresses: LookupAddress[] = [];
   if (isIP(hostname)) {
     if (!isPublicIp(hostname)) {
-      throw new Error('Endpoint host must be publicly reachable');
+      throw new AiEndpointValidationError(
+        'Endpoint host must be publicly reachable',
+      );
     }
-  } else if (!isCloudflareRuntime()) {
+    addresses = [{ address: hostname, family: isIP(hostname) }];
+  } else if (!options.manageRuntime) {
     try {
       const { lookup } = await import('node:dns/promises');
-      const addresses = await lookup(hostname, { all: true, verbatim: true });
+      addresses = await lookup(hostname, { all: true, verbatim: true });
       if (
         addresses.length === 0 ||
         addresses.some(({ address }) => !isPublicIp(address))
       ) {
-        throw new Error('Endpoint host must be publicly reachable');
+        throw new AiEndpointValidationError(
+          'Endpoint host must be publicly reachable',
+        );
       }
     } catch (error) {
-      if (
-        error instanceof Error &&
-        error.message === 'Endpoint host must be publicly reachable'
-      ) {
+      if (error instanceof AiEndpointValidationError) {
         throw error;
       }
 
-      throw new Error('Endpoint host could not be verified as public');
+      throw new AiEndpointValidationError(
+        'Endpoint host could not be verified as public',
+      );
     }
   }
 
-  return url;
+  return { url, hostname, addresses };
+}
+
+export async function validateAiEndpoint(
+  endpointUrl: string,
+  options: AiEndpointRuntimeOptions,
+) {
+  const resolvedEndpoint = await resolveAiEndpoint(endpointUrl, options);
+  return resolvedEndpoint.url;
+}
+
+export async function fetchAiEndpoint(
+  endpointUrl: string,
+  init: RequestInit,
+  options: AiEndpointRuntimeOptions,
+): Promise<Response> {
+  const resolvedEndpoint = await resolveAiEndpoint(endpointUrl, options);
+  if (options.manageRuntime) {
+    return fetch(resolvedEndpoint.url, init);
+  }
+
+  const { Agent, request } = await import('node:https');
+  const agent = new Agent({
+    keepAlive: false,
+    lookup: createPinnedLookup(
+      resolvedEndpoint.hostname,
+      resolvedEndpoint.addresses,
+    ),
+  });
+  const requestHeaders: Record<string, string> = {};
+  new Headers(init.headers).forEach((value, key) => {
+    requestHeaders[key] = value;
+  });
+
+  let body: string | Uint8Array | undefined;
+  if (typeof init.body === 'string') {
+    body = init.body;
+  } else if (init.body instanceof ArrayBuffer) {
+    body = Buffer.from(init.body);
+  } else if (ArrayBuffer.isView(init.body)) {
+    body = Buffer.from(
+      init.body.buffer,
+      init.body.byteOffset,
+      init.body.byteLength,
+    );
+  } else if (init.body !== null && init.body !== undefined) {
+    agent.destroy();
+    throw new TypeError('AI endpoint requests require a string or byte body');
+  }
+
+  return new Promise<Response>((resolve, reject) => {
+    let outgoing: ReturnType<typeof request>;
+    try {
+      outgoing = request(resolvedEndpoint.url, {
+        agent,
+        headers: requestHeaders,
+        method: init.method ?? 'GET',
+        signal: init.signal ?? undefined,
+      });
+    } catch (error) {
+      agent.destroy();
+      reject(error);
+      return;
+    }
+
+    outgoing.once('response', (incoming) => {
+      const responseHeaders = new Headers();
+      for (const [name, value] of Object.entries(incoming.headers)) {
+        if (Array.isArray(value)) {
+          for (const entry of value) responseHeaders.append(name, entry);
+        } else if (value !== undefined) {
+          responseHeaders.set(name, value);
+        }
+      }
+
+      const status = incoming.statusCode ?? 502;
+      const bodyNotAllowed = status === 204 || status === 205 || status === 304;
+      const responseBody = bodyNotAllowed
+        ? null
+        : createWebResponseBody(incoming);
+      if (bodyNotAllowed) incoming.resume();
+      incoming.once('close', () => agent.destroy());
+      resolve(
+        new Response(responseBody, {
+          headers: responseHeaders,
+          status,
+          statusText: incoming.statusMessage,
+        }),
+      );
+    });
+    outgoing.once('error', (error) => {
+      agent.destroy();
+      reject(error);
+    });
+    outgoing.end(body);
+  });
 }

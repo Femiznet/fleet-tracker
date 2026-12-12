@@ -137,8 +137,7 @@ test('fails over after rejecting an AI response and preserves provider provenanc
     rawText,
     {
       providers: [provider('First'), provider('Second')],
-      validateEndpoint: async (url) => new URL(url),
-      fetcher: async (input, init) => {
+      requestEndpoint: async (endpointUrl, init) => {
         const request = JSON.parse(String(init?.body)) as {
           max_tokens: number;
           temperature: number;
@@ -148,7 +147,7 @@ test('fails over after rejecting an AI response and preserves provider provenanc
         assert.equal(request.temperature, 0);
         assert.deepEqual(request.response_format, { type: 'json_object' });
         assert.equal(init?.redirect, 'manual');
-        calls.push(new URL(input.toString()).hostname);
+        calls.push(new URL(endpointUrl).hostname);
         return chatResponse(calls.length === 1 ? rejected : validOutput);
       },
     },
@@ -167,8 +166,7 @@ test('falls back to the existing parser when more than one skid is listed', asyn
     multipleSkids,
     {
       providers: [provider('First')],
-      validateEndpoint: async (url) => new URL(url),
-      fetcher: async () => chatResponse(validOutput),
+      requestEndpoint: async () => chatResponse(validOutput),
     },
     { receivedAt: new Date('2026-12-02T10:00:00.000Z') },
   );
@@ -185,7 +183,9 @@ test('falls back to the existing parser when more than one skid is listed', asyn
 test('falls back cleanly with no active AI providers', async () => {
   const result = await parseDispatchDetailsWithAiPrimary(rawText, {
     providers: [],
-    validateEndpoint: async (url) => new URL(url),
+    requestEndpoint: async () => {
+      throw new Error('No AI endpoint request expected');
+    },
   });
 
   assert.equal(result.provenance.stage, 'regex_fallback');

@@ -11,8 +11,38 @@ import { DbOrTx } from '../global/types';
 
 const PRIORITY_LOCK_ID = 8241937601;
 
+export function moveAiConfigurationToPriority(
+  rows: readonly { id: number }[],
+  id: number,
+  priority: number,
+) {
+  const currentIndex = rows.findIndex((row) => row.id === id);
+  if (currentIndex < 0) return null;
+
+  const reordered = [...rows];
+  const [configuration] = reordered.splice(currentIndex, 1);
+  reordered.splice(
+    Math.min(Math.max(priority - 1, 0), reordered.length),
+    0,
+    configuration,
+  );
+  return reordered;
+}
+
 async function lockAiConfigurationPriorities({ db }: DbOrTx) {
   await db.execute(sql`SELECT pg_advisory_xact_lock(${PRIORITY_LOCK_ID})`);
+}
+
+async function writePriorities({
+  db: tx,
+  rows,
+}: DbOrTx<{ rows: readonly { id: number }[] }>) {
+  for (const [index, row] of rows.entries()) {
+    await tx
+      .update(aiConfigurations)
+      .set({ priority: index + 1 })
+      .where(eq(aiConfigurations.id, row.id));
+  }
 }
 
 async function normalizePriorities({ db: tx }: DbOrTx) {
@@ -21,12 +51,7 @@ async function normalizePriorities({ db: tx }: DbOrTx) {
     .from(aiConfigurations)
     .orderBy(asc(aiConfigurations.priority), asc(aiConfigurations.id));
 
-  for (const [index, row] of rows.entries()) {
-    await tx
-      .update(aiConfigurations)
-      .set({ priority: index + 1 })
-      .where(eq(aiConfigurations.id, row.id));
-  }
+  await writePriorities({ db: tx, rows });
 }
 
 function toDto({
@@ -120,13 +145,29 @@ export async function upsertAiConfigurationRecord({
           ...(input.apiKey
             ? { encryptedApiKey: encryptAiApiKey(input.apiKey) }
             : {}),
-          ...(input.priority !== undefined ? { priority: input.priority } : {}),
           active: input.active,
           updatedAt: new Date(),
         })
         .where(eq(aiConfigurations.id, input.id));
 
-      if (input.priority !== undefined) await normalizePriorities({ db: tx });
+      if (input.priority !== undefined) {
+        const rows = await tx
+          .select({ id: aiConfigurations.id })
+          .from(aiConfigurations)
+          .orderBy(asc(aiConfigurations.priority), asc(aiConfigurations.id));
+        const reordered = moveAiConfigurationToPriority(
+          rows,
+          input.id,
+          input.priority,
+        );
+        if (!reordered) {
+          throw new Error(
+            'AI configuration disappeared during priority update',
+          );
+        }
+        await writePriorities({ db: tx, rows: reordered });
+      }
+
       return input.id;
     }
 

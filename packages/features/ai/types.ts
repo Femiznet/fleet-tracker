@@ -19,5 +19,7 @@ export type DeleteAiConfigurationParams = DbOrTx<
   z.infer<typeof deleteAiSchema>
 >;
 export type SwapAiPriorityParams = DbOrTx<z.infer<typeof SwapAiPrioritySchema>>;
-export type TestAiConfigurationParams = DbOrTx<z.infer<typeof testAiSchema>>;
+export type TestAiConfigurationParams = DbOrTx<
+  z.infer<typeof testAiSchema> & { manageRuntime: boolean }
+>;
 export type TestAiConfigurationResult = { ok: true; latencyMs: number };

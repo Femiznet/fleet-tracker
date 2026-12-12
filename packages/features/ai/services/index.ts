@@ -4,8 +4,8 @@ import {
   reportUnexpectedFailure,
 } from '../global/errors';
 import { decryptAiApiKey } from '../lib/encryptions';
-import { validateAiEndpoint } from '../lib/endpoints';
-import type { ServiceResult } from '../global/types';
+import { AiEndpointValidationError, fetchAiEndpoint } from '../lib/endpoints';
+import type { DbOrTx, ServiceResult } from '../global/types';
 import {
   deleteAiConfigurationRecord,
   getAiConfigurationTestCredentials,
@@ -16,7 +16,6 @@ import {
 } from '../queries';
 import type {
   AiConfigurationDto,
-  DbOrTx,
   DeleteAiConfigurationParams,
   SwapAiPriorityParams,
   TestAiConfigurationParams,
@@ -128,6 +127,7 @@ export async function swapAiConfigurationPriority({
 
 export async function testAiConfiguration({
   db,
+  manageRuntime,
   ...input
 }: TestAiConfigurationParams): Promise<
   ServiceResult<TestAiConfigurationResult>
@@ -169,37 +169,39 @@ export async function testAiConfiguration({
     ({ endpointUrl, model, apiKey } = input);
   }
 
-  let endpoint: URL;
-  try {
-    endpoint = await validateAiEndpoint(endpointUrl);
-  } catch (error) {
-    return createRequestFailure({
-      operation,
-      stage: 'validation',
-      code: 'AI_TEST_CONFIGURATION_INVALID',
-      message: error instanceof Error ? error.message : 'Invalid endpoint URL',
-    });
-  }
-
   const startedAt = performance.now();
   let response: Response;
   try {
-    response = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
+    response = await fetchAiEndpoint(
+      endpointUrl,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model,
+          messages: [{ role: 'user', content: 'Reply with OK' }],
+          max_tokens: 5,
+          temperature: 0,
+        }),
+        redirect: 'manual',
+        signal: AbortSignal.timeout(10_000),
       },
-      body: JSON.stringify({
-        model,
-        messages: [{ role: 'user', content: 'Reply with OK' }],
-        max_tokens: 5,
-        temperature: 0,
-      }),
-      redirect: 'manual',
-      signal: AbortSignal.timeout(10_000),
-    });
+      { manageRuntime },
+    );
+    await response.body?.cancel();
   } catch (error) {
+    if (error instanceof AiEndpointValidationError) {
+      return createRequestFailure({
+        operation,
+        stage: 'validation',
+        code: 'AI_TEST_CONFIGURATION_INVALID',
+        message: error.message,
+      });
+    }
+
     const timedOut =
       error instanceof Error &&
       (error.name === 'TimeoutError' || error.name === 'AbortError');

@@ -270,9 +270,8 @@ test('fails over after a verifier rejection and keeps provenance out of warnings
 
   const result = await parseUpdateWithAiPrimary(rawText, {
     providers: [provider('First'), provider('Second')],
-    validateEndpoint: async (url) => new URL(url),
-    fetcher: async (input) => {
-      const url = new URL(input.toString());
+    requestEndpoint: async (endpointUrl) => {
+      const url = new URL(endpointUrl);
       calls.push(url.hostname);
       return calls.length === 1
         ? chatResponse(rejectedOutput)
@@ -293,8 +292,7 @@ test('reports a safe verifier reason when every AI response is rejected', async 
 
   const result = await parseUpdateWithAiPrimary(rawText, {
     providers: [provider('First')],
-    validateEndpoint: async (url) => new URL(url),
-    fetcher: async () => chatResponse(rejectedOutput),
+    requestEndpoint: async () => chatResponse(rejectedOutput),
   });
 
   assert.equal(result.provenance.stage, 'regex_fallback');
@@ -308,7 +306,9 @@ test('reports a safe verifier reason when every AI response is rejected', async 
 test('uses the regex parser unchanged when there are no active providers', async () => {
   const result = await parseUpdateWithAiPrimary(rawText, {
     providers: [],
-    validateEndpoint: async (url) => new URL(url),
+    requestEndpoint: async () => {
+      throw new Error('No AI endpoint request expected');
+    },
   });
 
   assert.deepEqual(result, {
@@ -323,8 +323,7 @@ test('uses the regex parser unchanged when there are no active providers', async
 test('falls back after provider failures without exposing provider errors', async () => {
   const result = await parseUpdateWithAiPrimary(rawText, {
     providers: [provider('First')],
-    validateEndpoint: async (url) => new URL(url),
-    fetcher: async () => {
+    requestEndpoint: async () => {
       throw new Error('request failed with secret-test-key');
     },
   });
@@ -341,8 +340,7 @@ test('falls back after provider failures without exposing provider errors', asyn
 test('reports provider HTTP status without exposing the response body', async () => {
   const result = await parseUpdateWithAiPrimary(rawText, {
     providers: [provider('First')],
-    validateEndpoint: async (url) => new URL(url),
-    fetcher: async () =>
+    requestEndpoint: async () =>
       new Response('sensitive provider response', { status: 400 }),
   });
 

@@ -7,8 +7,10 @@ export interface AiProviderConfiguration {
 
 export interface AiProviderDependencies {
   providers: readonly AiProviderConfiguration[];
-  validateEndpoint: (endpointUrl: string) => Promise<URL>;
-  fetcher?: typeof fetch;
+  requestEndpoint: (
+    endpointUrl: string,
+    init: RequestInit,
+  ) => Promise<Response>;
 }
 
 export interface AiChatMessage {
@@ -120,7 +122,6 @@ export async function runAiProviderFailover<T>(
 
   const startedAt = Date.now();
   const totalSignal = AbortSignal.timeout(TOTAL_TIMEOUT_MS);
-  const fetcher = dependencies.fetcher ?? fetch;
   let sawVerifierRejection = false;
   const verifierFailureReasons = new Set<string>();
   let sawTimeout = false;
@@ -142,12 +143,8 @@ export async function runAiProviderFailover<T>(
     const signal = AbortSignal.any([totalSignal, attemptSignal]);
 
     try {
-      const endpoint = await raceWithSignal(
-        dependencies.validateEndpoint(provider.endpointUrl),
-        signal,
-      );
       const response = await raceWithSignal(
-        fetcher(endpoint, {
+        dependencies.requestEndpoint(provider.endpointUrl, {
           method: 'POST',
           headers: {
             Authorization: `Bearer ${provider.apiKey}`,
@@ -221,6 +218,11 @@ export async function runAiProviderFailover<T>(
         sawTimeout = true;
       } else {
         if (error instanceof Error && error.message.startsWith('Endpoint ')) {
+          requestFailure = error.message;
+        } else if (
+          error instanceof Error &&
+          error.name === 'AiEndpointValidationError'
+        ) {
           requestFailure = error.message;
         } else if (error instanceof Error) {
           let safeMessage = error.message;

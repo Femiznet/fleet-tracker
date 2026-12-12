@@ -69,8 +69,10 @@ export interface AiDispatchProviderConfiguration {
 
 export interface AiUpdateParserDependencies {
   providers: readonly AiUpdateProviderConfiguration[];
-  validateEndpoint: (endpointUrl: string) => Promise<URL>;
-  fetcher?: typeof fetch;
+  requestEndpoint: (
+    endpointUrl: string,
+    init: RequestInit
+  ) => Promise<Response>;
 }
 
 export interface AiUpdateParserResult {

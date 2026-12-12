@@ -4,8 +4,9 @@ import {
   parseUpdateWithAiPrimary,
   processPendingMessages,
 } from '../../../packages/features/messages/index';
-import { listActiveAiProviders, validateAiEndpoint } from '@fleet/ai';
+import { fetchAiEndpoint, listActiveAiProviders } from '@fleet/ai';
 import { db } from '@fleet/database';
+import { usesManagedAiEndpointEgress } from '../ai/endpoint-runtime';
 
 export async function processPendingMessagesWithAi() {
   const providerResult = await listActiveAiProviders({ db });
@@ -16,19 +17,28 @@ export async function processPendingMessagesWithAi() {
     );
   }
   const providers = providerResult.data;
+  const manageRuntime = usesManagedAiEndpointEgress();
 
   return processPendingMessages(
     500,
     (rawText, options) =>
       parseDispatchDetailsWithAiPrimary(
         rawText,
-        { providers, validateEndpoint: validateAiEndpoint },
+        {
+          providers,
+          requestEndpoint: (endpointUrl, init) =>
+            fetchAiEndpoint(endpointUrl, init, { manageRuntime }),
+        },
         options,
       ),
     (rawText, messageTimestamp) =>
       parseUpdateWithAiPrimary(
         rawText,
-        { providers, validateEndpoint: validateAiEndpoint },
+        {
+          providers,
+          requestEndpoint: (endpointUrl, init) =>
+            fetchAiEndpoint(endpointUrl, init, { manageRuntime }),
+        },
         messageTimestamp,
       ),
   );

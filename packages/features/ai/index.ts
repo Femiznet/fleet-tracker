@@ -26,7 +26,8 @@ export {
   upsertAiConfiguration,
 } from './services';
 
-export { validateAiEndpoint } from './lib/endpoints';
+export { fetchAiEndpoint, validateAiEndpoint } from './lib/endpoints';
+export type { AiEndpointRuntimeOptions } from './lib/endpoints';
 
 export type {
   AiConfigurationDto,

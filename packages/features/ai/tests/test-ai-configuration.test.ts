@@ -6,6 +6,7 @@ import { testAiConfiguration } from '../services';
 test('connection tests return a structured validation failure for HTTP endpoints', async () => {
   const result = await testAiConfiguration({
     db,
+    manageRuntime: false,
     endpointUrl: 'http://example.com/v1/chat/completions',
     model: 'test-model',
     apiKey: 'test-only',

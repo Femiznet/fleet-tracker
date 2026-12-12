@@ -22,6 +22,7 @@ import type {
   TestAiConfigurationResult,
   ValidationResult,
 } from '@fleet/ai';
+import { usesManagedAiEndpointEgress } from '@/lib/ai/endpoint-runtime';
 import { requireAdminUser } from '@/lib/supabase/auth';
 
 type AiActionStage = RequestStage | 'authorization';
@@ -205,6 +206,7 @@ export async function testAiConfiguration(
     service: ({ data }) =>
       testAiConfigurationService({
         db,
+        manageRuntime: usesManagedAiEndpointEgress(),
         ...data,
       }),
   });
