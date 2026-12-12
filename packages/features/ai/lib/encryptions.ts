@@ -5,16 +5,10 @@ import {
   randomBytes,
 } from 'node:crypto';
 
-const DEVELOPMENT_SECRET = 'fleet-tracker-ai-config-development-only-secret';
-
 function getEncryptionKey() {
   const secret = process.env.AI_CONFIG_ENCRYPTION_KEY;
   if (!secret) {
-    if (process.env.NODE_ENV === 'production') {
-      throw new Error('AI_CONFIG_ENCRYPTION_KEY must be configured');
-    }
-
-    return createHash('sha256').update(DEVELOPMENT_SECRET).digest();
+    throw new Error('AI_CONFIG_ENCRYPTION_KEY must be configured');
   }
 
   if (Buffer.byteLength(secret) < 32) {

@@ -4,30 +4,31 @@ import {
   parseUpdateWithAiPrimary,
   processPendingMessages,
 } from '../../../packages/features/messages/index';
-import { validateAiEndpoint } from '../ai-configuration/ai-configuration-endpoint';
-import {
-  listActiveAiDispatchProviderConfigurations,
-  listActiveAiUpdateProviderConfigurations,
-} from '../ai-configuration/ai-configuration-store';
+import { listActiveAiProviders, validateAiEndpoint } from '@fleet/ai';
+import { db } from '@fleet/database';
 
 export async function processPendingMessagesWithAi() {
-  const [dispatchProviders, updateProviders] = await Promise.all([
-    listActiveAiDispatchProviderConfigurations(),
-    listActiveAiUpdateProviderConfigurations(),
-  ]);
+  const providerResult = await listActiveAiProviders({ db });
+  if (!providerResult.success) {
+    const { code, message, operation, requestId } = providerResult.error;
+    throw new Error(
+      `${message} (${operation}, ${code}, reference ${requestId})`,
+    );
+  }
+  const providers = providerResult.data;
 
   return processPendingMessages(
     500,
     (rawText, options) =>
       parseDispatchDetailsWithAiPrimary(
         rawText,
-        { providers: dispatchProviders, validateEndpoint: validateAiEndpoint },
+        { providers, validateEndpoint: validateAiEndpoint },
         options,
       ),
     (rawText, messageTimestamp) =>
       parseUpdateWithAiPrimary(
         rawText,
-        { providers: updateProviders, validateEndpoint: validateAiEndpoint },
+        { providers, validateEndpoint: validateAiEndpoint },
         messageTimestamp,
       ),
   );

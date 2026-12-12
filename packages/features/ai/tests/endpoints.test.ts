@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { validateAiEndpoint } from './ai-configuration-endpoint';
+import { validateAiEndpoint } from '../lib/endpoints';
 
 test('rejects non-HTTPS and private endpoint addresses', async () => {
   await assert.rejects(validateAiEndpoint('not a URL'), /valid endpoint URL/);

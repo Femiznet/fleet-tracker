@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { decryptAiApiKey, encryptAiApiKey } from './ai-configuration-crypto';
+import { decryptAiApiKey, encryptAiApiKey } from '../lib/encryptions';
 
 test('encrypts API keys and decrypts them only with the configured secret', () => {
   const originalSecret = process.env.AI_CONFIG_ENCRYPTION_KEY;

@@ -1,40 +1,21 @@
 import { asc, eq, max, sql } from 'drizzle-orm';
-import { db, type DbTransaction } from '@fleet/database';
-import { aiConfigurations } from '@fleet/database/schema';
+import { aiConfigurations } from '../schema/table';
+import { decryptAiApiKey, encryptAiApiKey } from '../lib/encryptions';
 import type {
-  AiDispatchProviderConfiguration,
-  AiUpdateProviderConfiguration,
-} from '@/generated/messages-feature';
-import { decryptAiApiKey, encryptAiApiKey } from './ai-configuration-crypto';
-
-export type AiConfigurationDto = {
-  id: number;
-  provider: string;
-  model: string;
-  endpointUrl: string;
-  priority: number;
-  active: boolean;
-  hasKey: boolean;
-  keyHint: string;
-};
-
-export type UpsertAiConfigurationInput = {
-  id?: number;
-  provider: string;
-  model: string;
-  endpointUrl: string;
-  apiKey?: string;
-  priority?: number;
-  active: boolean;
-};
+  AiConfigurationDto,
+  DbOrTx,
+  DeleteAiConfigurationParams,
+  SwapAiPriorityParams,
+  UpsertAiConfigurationParams,
+} from '../types';
 
 const PRIORITY_LOCK_ID = 8241937601;
 
-async function lockAiConfigurationPriorities(tx: DbTransaction) {
-  await tx.execute(sql`SELECT pg_advisory_xact_lock(${PRIORITY_LOCK_ID})`);
+async function lockAiConfigurationPriorities({ db }: DbOrTx) {
+  await db.execute(sql`SELECT pg_advisory_xact_lock(${PRIORITY_LOCK_ID})`);
 }
 
-async function normalizePriorities(tx: DbTransaction) {
+async function normalizePriorities({ db: tx }: DbOrTx) {
   const rows = await tx
     .select({ id: aiConfigurations.id })
     .from(aiConfigurations)
@@ -48,7 +29,11 @@ async function normalizePriorities(tx: DbTransaction) {
   }
 }
 
-function toDto(row: typeof aiConfigurations.$inferSelect): AiConfigurationDto {
+function toDto({
+  row,
+}: {
+  row: typeof aiConfigurations.$inferSelect;
+}): AiConfigurationDto {
   const apiKey = decryptAiApiKey(row.encryptedApiKey);
   return {
     id: row.id,
@@ -62,15 +47,38 @@ function toDto(row: typeof aiConfigurations.$inferSelect): AiConfigurationDto {
   };
 }
 
-export async function listAiConfigurationDtos(): Promise<AiConfigurationDto[]> {
+async function listAiConfigurationDtos({
+  db,
+}: DbOrTx): Promise<AiConfigurationDto[]> {
   const rows = await db
     .select()
     .from(aiConfigurations)
     .orderBy(asc(aiConfigurations.priority), asc(aiConfigurations.id));
-  return rows.map(toDto);
+  return rows.map((row) => toDto({ row }));
 }
 
-async function listActiveAiProviderConfigurations() {
+export function listAiConfigurationRecords({ db }: DbOrTx) {
+  return listAiConfigurationDtos({ db });
+}
+
+export async function getAiConfigurationTestCredentials({
+  db,
+  id,
+}: DbOrTx<{ id: number }>) {
+  const [configuration] = await db
+    .select({
+      endpointUrl: aiConfigurations.endpointUrl,
+      model: aiConfigurations.model,
+      encryptedApiKey: aiConfigurations.encryptedApiKey,
+    })
+    .from(aiConfigurations)
+    .where(eq(aiConfigurations.id, id))
+    .limit(1);
+
+  return configuration ?? null;
+}
+
+export async function listActiveAiProviderConfigurations({ db }: DbOrTx) {
   const rows = await db
     .select({
       provider: aiConfigurations.provider,
@@ -88,23 +96,12 @@ async function listActiveAiProviderConfigurations() {
   }));
 }
 
-export async function listActiveAiUpdateProviderConfigurations(): Promise<
-  AiUpdateProviderConfiguration[]
-> {
-  return listActiveAiProviderConfigurations();
-}
-
-export async function listActiveAiDispatchProviderConfigurations(): Promise<
-  AiDispatchProviderConfiguration[]
-> {
-  return listActiveAiProviderConfigurations();
-}
-
-export async function upsertAiConfigurationRecord(
-  input: UpsertAiConfigurationInput,
-) {
+export async function upsertAiConfigurationRecord({
+  db,
+  ...input
+}: UpsertAiConfigurationParams) {
   const id = await db.transaction(async (tx) => {
-    await lockAiConfigurationPriorities(tx);
+    await lockAiConfigurationPriorities({ db: tx });
 
     if (input.id !== undefined) {
       const [existing] = await tx
@@ -129,7 +126,7 @@ export async function upsertAiConfigurationRecord(
         })
         .where(eq(aiConfigurations.id, input.id));
 
-      if (input.priority !== undefined) await normalizePriorities(tx);
+      if (input.priority !== undefined) await normalizePriorities({ db: tx });
       return input.id;
     }
 
@@ -159,28 +156,32 @@ export async function upsertAiConfigurationRecord(
     .from(aiConfigurations)
     .where(eq(aiConfigurations.id, id))
     .limit(1);
-  return row ? toDto(row) : null;
+  return row ? toDto({ row }) : null;
 }
 
-export async function deleteAiConfigurationRecord(id: number) {
+export async function deleteAiConfigurationRecord({
+  db,
+  id,
+}: DeleteAiConfigurationParams) {
   return db.transaction(async (tx) => {
-    await lockAiConfigurationPriorities(tx);
+    await lockAiConfigurationPriorities({ db: tx });
     const [deleted] = await tx
       .delete(aiConfigurations)
       .where(eq(aiConfigurations.id, id))
       .returning({ id: aiConfigurations.id });
 
-    if (deleted) await normalizePriorities(tx);
+    if (deleted) await normalizePriorities({ db: tx });
     return deleted ?? null;
   });
 }
 
-export async function swapAiConfigurationPriorityRecord(
-  id: number,
-  direction: 'up' | 'down',
-) {
+export async function swapAiConfigurationPriorityRecord({
+  id,
+  direction,
+  db,
+}: SwapAiPriorityParams) {
   await db.transaction(async (tx) => {
-    await lockAiConfigurationPriorities(tx);
+    await lockAiConfigurationPriorities({ db: tx });
     const rows = await tx
       .select({ id: aiConfigurations.id })
       .from(aiConfigurations)
@@ -205,5 +206,5 @@ export async function swapAiConfigurationPriorityRecord(
     }
   });
 
-  return listAiConfigurationDtos();
+  return listAiConfigurationDtos({ db });
 }
