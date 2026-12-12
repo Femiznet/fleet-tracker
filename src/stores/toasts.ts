@@ -14,11 +14,7 @@ export type ToastMessage = {
 
 type ToastStore = {
   toasts: ToastMessage[];
-  showToast: (
-    kind: ToastKind,
-    message: string,
-    dedupeKey?: string,
-  ) => void;
+  showToast: (kind: ToastKind, message: string, dedupeKey?: string) => void;
   dismissToast: (id: string) => void;
 };
 

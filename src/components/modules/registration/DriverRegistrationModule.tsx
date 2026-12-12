@@ -68,7 +68,9 @@ export function DriverRegistrationModule() {
         showToast('error', result.error.error);
         return;
       }
-      setDrivers((current) => [...current, result.data].sort((a, b) => a.name.localeCompare(b.name)));
+      setDrivers((current) =>
+        [...current, result.data].sort((a, b) => a.name.localeCompare(b.name)),
+      );
       setName('');
       setPhone('');
       setPendingAction(null);
@@ -99,7 +101,10 @@ export function DriverRegistrationModule() {
         return;
       }
       setDrivers((current) =>
-        current.map((driver) => (driver.id === result.data.id ? result.data : driver))
+        current
+          .map((driver) =>
+            driver.id === result.data.id ? result.data : driver,
+          )
           .sort((a, b) => a.name.localeCompare(b.name)),
       );
       setEditingId(null);
@@ -138,9 +143,16 @@ export function DriverRegistrationModule() {
 
   if (error) {
     return (
-      <div role="alert" className="rounded-lg border border-[var(--critical)]/30 bg-[var(--critical)]/5 p-4">
+      <div
+        role="alert"
+        className="rounded-lg border border-[var(--critical)]/30 bg-[var(--critical)]/5 p-4"
+      >
         <p className="text-sm text-[var(--muted)]">{error}</p>
-        <button type="button" onClick={() => void load()} className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold">
+        <button
+          type="button"
+          onClick={() => void load()}
+          className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold"
+        >
           <RefreshCcw aria-hidden="true" size={16} /> Retry
         </button>
       </div>
@@ -149,53 +161,135 @@ export function DriverRegistrationModule() {
 
   return (
     <section className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-4 shadow-sm sm:p-5">
-      <form onSubmit={handleSubmit} className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
+      <form
+        onSubmit={handleSubmit}
+        className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end"
+      >
         <label className="grid gap-1.5 text-sm font-semibold">
           Driver name
-          <input required maxLength={255} value={name} onChange={(event) => setName(event.target.value)} placeholder="Full name" className="min-h-11 rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 font-normal" />
+          <input
+            required
+            maxLength={255}
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder="Full name"
+            className="min-h-11 rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 font-normal"
+          />
         </label>
         <label className="grid gap-1.5 text-sm font-semibold">
           Phone
-          <input maxLength={255} value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="Phone number" className="min-h-11 rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 font-normal" />
+          <input
+            maxLength={255}
+            value={phone}
+            onChange={(event) => setPhone(event.target.value)}
+            placeholder="Phone number"
+            className="min-h-11 rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 font-normal"
+          />
         </label>
-        <button type="submit" disabled={(isPending && pendingAction === 'register') || !name.trim()} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[var(--brand)] px-4 text-sm font-bold text-[var(--brand-foreground)] disabled:cursor-not-allowed disabled:opacity-50">
-          <UserPlus aria-hidden="true" size={16} /> {isPending && pendingAction === 'register' ? 'Registering…' : 'Register'}
+        <button
+          type="submit"
+          disabled={(isPending && pendingAction === 'register') || !name.trim()}
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[var(--brand)] px-4 text-sm font-bold text-[var(--brand-foreground)] disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <UserPlus aria-hidden="true" size={16} />{' '}
+          {isPending && pendingAction === 'register'
+            ? 'Registering…'
+            : 'Register'}
         </button>
       </form>
 
       {drivers.length === 0 ? (
-        <p className="mt-4 rounded-md border border-dashed border-[var(--border)] p-5 text-center text-sm text-[var(--muted)]">No drivers registered.</p>
+        <p className="mt-4 rounded-md border border-dashed border-[var(--border)] p-5 text-center text-sm text-[var(--muted)]">
+          No drivers registered.
+        </p>
       ) : (
         <ul className="mt-4 divide-y divide-[var(--border)] border-y border-[var(--border)]">
           {drivers.map((driver) => (
             <li key={driver.id} className="py-3">
               {editingId === driver.id ? (
                 <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto] sm:items-end">
-                  <label className="grid gap-1 text-xs font-semibold">Name
-                    <input value={editName} onChange={(event) => setEditName(event.target.value)} className="min-h-10 rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 text-sm font-normal" />
+                  <label className="grid gap-1 text-xs font-semibold">
+                    Name
+                    <input
+                      value={editName}
+                      onChange={(event) => setEditName(event.target.value)}
+                      className="min-h-10 rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 text-sm font-normal"
+                    />
                   </label>
-                  <label className="grid gap-1 text-xs font-semibold">Phone
-                    <input value={editPhone} onChange={(event) => setEditPhone(event.target.value)} className="min-h-10 rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 text-sm font-normal" />
+                  <label className="grid gap-1 text-xs font-semibold">
+                    Phone
+                    <input
+                      value={editPhone}
+                      onChange={(event) => setEditPhone(event.target.value)}
+                      className="min-h-10 rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 text-sm font-normal"
+                    />
                   </label>
-                  <button type="button" disabled={(isPending && pendingAction === `edit-${driver.id}`) || !editName.trim()} onClick={saveEdit} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[var(--brand)] px-3 text-sm font-bold text-[var(--brand-foreground)]"><Save size={15} /> Save</button>
-                  <button type="button" onClick={() => setEditingId(null)} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold"><X size={15} /> Cancel</button>
+                  <button
+                    type="button"
+                    disabled={
+                      (isPending && pendingAction === `edit-${driver.id}`) ||
+                      !editName.trim()
+                    }
+                    onClick={saveEdit}
+                    className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[var(--brand)] px-3 text-sm font-bold text-[var(--brand-foreground)]"
+                  >
+                    <Save size={15} /> Save
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingId(null)}
+                    className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold"
+                  >
+                    <X size={15} /> Cancel
+                  </button>
                 </div>
               ) : (
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <p className="text-sm font-semibold">{driver.name}</p>
-                    <p className="text-sm text-[var(--muted)]">{driver.phone ?? 'No phone'}</p>
+                    <p className="text-sm text-[var(--muted)]">
+                      {driver.phone ?? 'No phone'}
+                    </p>
                   </div>
                   {deleteId === driver.id ? (
                     <div className="flex items-center gap-2">
-                      <span className="text-xs text-[var(--muted)]">Delete?</span>
-                      <button type="button" disabled={isPending && pendingAction === `delete-${driver.id}`} onClick={() => deleteDriver(driver.id)} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[var(--critical)] px-3 text-sm font-semibold text-[var(--critical)]"><Trash2 size={14} /> Delete</button>
-                      <button type="button" onClick={() => setDeleteId(null)} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold"><X size={14} /> Cancel</button>
+                      <span className="text-xs text-[var(--muted)]">
+                        Delete?
+                      </span>
+                      <button
+                        type="button"
+                        disabled={
+                          isPending && pendingAction === `delete-${driver.id}`
+                        }
+                        onClick={() => deleteDriver(driver.id)}
+                        className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[var(--critical)] px-3 text-sm font-semibold text-[var(--critical)]"
+                      >
+                        <Trash2 size={14} /> Delete
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteId(null)}
+                        className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold"
+                      >
+                        <X size={14} /> Cancel
+                      </button>
                     </div>
                   ) : (
                     <div className="flex items-center gap-2">
-                      <button type="button" onClick={() => startEdit(driver)} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold"><Pencil size={14} /> Edit</button>
-                      <button type="button" onClick={() => setDeleteId(driver.id)} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold text-[var(--critical)]"><Trash2 size={14} /> Delete</button>
+                      <button
+                        type="button"
+                        onClick={() => startEdit(driver)}
+                        className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold"
+                      >
+                        <Pencil size={14} /> Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteId(driver.id)}
+                        className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold text-[var(--critical)]"
+                      >
+                        <Trash2 size={14} /> Delete
+                      </button>
                     </div>
                   )}
                 </div>

@@ -93,8 +93,7 @@ export function AiConfigurationPanel({
   const [parserError, setParserError] = useState('');
   const [activeAction, setActiveAction] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
-  const isActionPending = (key: string) =>
-    isPending && activeAction === key;
+  const isActionPending = (key: string) => isPending && activeAction === key;
 
   function startNewConfiguration() {
     setForm(
@@ -556,7 +555,10 @@ export function AiConfigurationPanel({
                   type="button"
                   aria-label={`Move ${configuration.provider} up`}
                   className="min-h-10 rounded-lg border border-[var(--border)] px-3 text-sm disabled:opacity-50"
-                  disabled={isActionPending(`move-${configuration.id}-up`) || index === 0}
+                  disabled={
+                    isActionPending(`move-${configuration.id}-up`) ||
+                    index === 0
+                  }
                   onClick={() => moveConfiguration(configuration.id, 'up')}
                 >
                   Up
@@ -565,7 +567,10 @@ export function AiConfigurationPanel({
                   type="button"
                   aria-label={`Move ${configuration.provider} down`}
                   className="min-h-10 rounded-lg border border-[var(--border)] px-3 text-sm disabled:opacity-50"
-                  disabled={isActionPending(`move-${configuration.id}-down`) || index === configurations.length - 1}
+                  disabled={
+                    isActionPending(`move-${configuration.id}-down`) ||
+                    index === configurations.length - 1
+                  }
                   onClick={() => moveConfiguration(configuration.id, 'down')}
                 >
                   Down
@@ -586,7 +591,11 @@ export function AiConfigurationPanel({
                 <button
                   type="button"
                   className="min-h-10 rounded-lg border border-[var(--border)] px-3 text-sm"
-                  disabled={isActionPending(`toggle-${configuration.id}`) || isActionPending(`test-saved-${configuration.id}`) || isActionPending(`delete-${configuration.id}`)}
+                  disabled={
+                    isActionPending(`toggle-${configuration.id}`) ||
+                    isActionPending(`test-saved-${configuration.id}`) ||
+                    isActionPending(`delete-${configuration.id}`)
+                  }
                   onClick={() => editConfiguration(configuration)}
                 >
                   Edit
@@ -597,7 +606,9 @@ export function AiConfigurationPanel({
                   disabled={isActionPending(`test-saved-${configuration.id}`)}
                   onClick={() => testSavedConfiguration(configuration.id)}
                 >
-                  {isActionPending(`test-saved-${configuration.id}`) ? 'Testing…' : 'Test'}
+                  {isActionPending(`test-saved-${configuration.id}`)
+                    ? 'Testing…'
+                    : 'Test'}
                 </button>
                 <button
                   type="button"
@@ -636,7 +647,9 @@ export function AiConfigurationPanel({
           </label>
           <button
             className="min-h-11 w-fit rounded-xl border border-[var(--border)] px-4 text-sm font-semibold disabled:opacity-60"
-            disabled={isActionPending('test-parser') || parserInput.trim().length === 0}
+            disabled={
+              isActionPending('test-parser') || parserInput.trim().length === 0
+            }
             type="submit"
           >
             {isActionPending('test-parser') ? 'Testing…' : 'Test parser'}

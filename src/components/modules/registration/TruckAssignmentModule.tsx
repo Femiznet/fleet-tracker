@@ -4,7 +4,16 @@
 
 import { useEffect, useState, useTransition } from 'react';
 import { Autocomplete } from '@base-ui/react/autocomplete';
-import { Check, ChevronDown, RefreshCcw, Link2, Pencil, Trash2, Unlink, X } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  RefreshCcw,
+  Link2,
+  Pencil,
+  Trash2,
+  Unlink,
+  X,
+} from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { showToast } from '@/lib/toasts';
 import {
@@ -47,7 +56,9 @@ function SearchPicker({
         value={isSearching ? query : (selectedOption?.label ?? '')}
         onValueChange={(nextValue, eventDetails) => {
           if (eventDetails.reason === 'item-press') {
-            const selected = options.find((option) => option.label === nextValue);
+            const selected = options.find(
+              (option) => option.label === nextValue,
+            );
             if (selected) onChange(selected.value);
             setQuery('');
             setIsSearching(false);
@@ -80,7 +91,11 @@ function SearchPicker({
               />
             </Autocomplete.InputGroup>
           </Autocomplete.Trigger>
-          <ChevronDown aria-hidden="true" size={16} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--muted)]" />
+          <ChevronDown
+            aria-hidden="true"
+            size={16}
+            className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--muted)]"
+          />
         </div>
         <Autocomplete.Portal>
           <Autocomplete.Positioner side="bottom" sideOffset={4}>
@@ -93,7 +108,9 @@ function SearchPicker({
                     className="relative flex min-h-10 cursor-pointer select-none items-center rounded-md py-2 pl-8 pr-3 text-sm font-normal outline-none hover:bg-[var(--bg)] data-[active]:bg-[var(--bg)]"
                   >
                     <span className="absolute left-3 flex h-3.5 w-3.5 items-center justify-center">
-                      {option.value === value ? <Check aria-hidden="true" size={13} /> : null}
+                      {option.value === value ? (
+                        <Check aria-hidden="true" size={13} />
+                      ) : null}
                     </span>
                     {option.label}
                   </Autocomplete.Item>
@@ -165,7 +182,11 @@ export function TruckAssignmentModule() {
     setPendingAction('assign');
     startTransition(async () => {
       setError(null);
-      const result = await assignRosterResourcesAction({ driverId, truckId, motormateId });
+      const result = await assignRosterResourcesAction({
+        driverId,
+        truckId,
+        motormateId,
+      });
       if (!result.success) {
         setPendingAction(null);
         setError(result.error.error);
@@ -202,7 +223,9 @@ export function TruckAssignmentModule() {
         showToast('error', result.error.error);
         return;
       }
-      setAssignments((current) => current.filter((item) => item.id !== assignmentId));
+      setAssignments((current) =>
+        current.filter((item) => item.id !== assignmentId),
+      );
       setPendingAction(null);
       showToast('success', 'Roster assignment removed.');
     });
@@ -211,7 +234,9 @@ export function TruckAssignmentModule() {
   if (isLoading) {
     return (
       <section className="grid gap-3 sm:grid-cols-3">
-        <Skeleton className="h-11" /><Skeleton className="h-11" /><Skeleton className="h-11" />
+        <Skeleton className="h-11" />
+        <Skeleton className="h-11" />
+        <Skeleton className="h-11" />
         <Skeleton className="h-28 sm:col-span-3" />
       </section>
     );
@@ -219,9 +244,16 @@ export function TruckAssignmentModule() {
 
   if (error) {
     return (
-      <div role="alert" className="rounded-lg border border-[var(--critical)]/30 bg-[var(--critical)]/5 p-4">
+      <div
+        role="alert"
+        className="rounded-lg border border-[var(--critical)]/30 bg-[var(--critical)]/5 p-4"
+      >
         <p className="text-sm text-[var(--muted)]">{error}</p>
-        <button type="button" onClick={() => void load()} className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold">
+        <button
+          type="button"
+          onClick={() => void load()}
+          className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold"
+        >
           <RefreshCcw aria-hidden="true" size={16} /> Retry
         </button>
       </div>
@@ -237,7 +269,10 @@ export function TruckAssignmentModule() {
           value={truckId}
           onChange={setTruckId}
           placeholder="Search truck"
-          options={trucks.map((truck) => ({ value: truck.id, label: truck.truckNum }))}
+          options={trucks.map((truck) => ({
+            value: truck.id,
+            label: truck.truckNum,
+          }))}
         />
         <SearchPicker
           id="assignment-driver"
@@ -245,7 +280,10 @@ export function TruckAssignmentModule() {
           value={driverId}
           onChange={setDriverId}
           placeholder="Search driver"
-          options={drivers.map((driver) => ({ value: driver.id, label: driver.name }))}
+          options={drivers.map((driver) => ({
+            value: driver.id,
+            label: driver.name,
+          }))}
         />
         <SearchPicker
           id="assignment-motormate"
@@ -253,33 +291,91 @@ export function TruckAssignmentModule() {
           value={motormateId}
           onChange={setMotormateId}
           placeholder="Search motormate"
-          options={motormates.map((motormate) => ({ value: motormate.id, label: motormate.name }))}
+          options={motormates.map((motormate) => ({
+            value: motormate.id,
+            label: motormate.name,
+          }))}
         />
       </div>
-      <button type="button" disabled={(isPending && pendingAction === 'assign') || !driverId || !truckId || !motormateId} onClick={handleAssign} className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-lg bg-[var(--brand)] px-4 text-sm font-bold text-[var(--brand-foreground)] disabled:cursor-not-allowed disabled:opacity-50">
-        <Link2 aria-hidden="true" size={16} /> {isPending && pendingAction === 'assign' ? 'Assigning…' : 'Assign resources'}
+      <button
+        type="button"
+        disabled={
+          (isPending && pendingAction === 'assign') ||
+          !driverId ||
+          !truckId ||
+          !motormateId
+        }
+        onClick={handleAssign}
+        className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-lg bg-[var(--brand)] px-4 text-sm font-bold text-[var(--brand-foreground)] disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        <Link2 aria-hidden="true" size={16} />{' '}
+        {isPending && pendingAction === 'assign'
+          ? 'Assigning…'
+          : 'Assign resources'}
       </button>
 
       {assignments.length === 0 ? (
-        <p className="mt-4 rounded-md border border-dashed border-[var(--border)] p-5 text-center text-sm text-[var(--muted)]">No active truck assignments.</p>
+        <p className="mt-4 rounded-md border border-dashed border-[var(--border)] p-5 text-center text-sm text-[var(--muted)]">
+          No active truck assignments.
+        </p>
       ) : (
         <ul className="mt-4 divide-y divide-[var(--border)] border-y border-[var(--border)]">
           {assignments.map((assignment) => (
-            <li key={assignment.id} className="grid gap-3 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+            <li
+              key={assignment.id}
+              className="grid gap-3 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
+            >
               <div>
-                <p className="text-sm font-semibold">Truck {assignment.truckNum ?? 'Unassigned'} · {assignment.driverName}</p>
-                <p className="text-sm text-[var(--muted)]">Motormate {assignment.motormateName ?? 'Unassigned'}</p>
+                <p className="text-sm font-semibold">
+                  Truck {assignment.truckNum ?? 'Unassigned'} ·{' '}
+                  {assignment.driverName}
+                </p>
+                <p className="text-sm text-[var(--muted)]">
+                  Motormate {assignment.motormateName ?? 'Unassigned'}
+                </p>
               </div>
               {deleteId === assignment.id ? (
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs text-[var(--muted)]">Remove assignment?</span>
-                  <button type="button" disabled={isPending && pendingAction === `remove-${assignment.id}`} onClick={() => handleUnassign(assignment.id)} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[var(--critical)] px-3 text-sm font-semibold text-[var(--critical)]"><Trash2 size={14} /> Remove</button>
-                  <button type="button" onClick={() => setDeleteId(null)} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold"><X size={14} /> Cancel</button>
+                  <span className="text-xs text-[var(--muted)]">
+                    Remove assignment?
+                  </span>
+                  <button
+                    type="button"
+                    disabled={
+                      isPending && pendingAction === `remove-${assignment.id}`
+                    }
+                    onClick={() => handleUnassign(assignment.id)}
+                    className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[var(--critical)] px-3 text-sm font-semibold text-[var(--critical)]"
+                  >
+                    <Trash2 size={14} /> Remove
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDeleteId(null)}
+                    className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold"
+                  >
+                    <X size={14} /> Cancel
+                  </button>
                 </div>
               ) : (
                 <div className="flex items-center gap-2">
-                  <button type="button" onClick={() => startEditingAssignment(assignment)} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold"><Pencil size={14} /> Edit</button>
-                  <button type="button" disabled={isPending && pendingAction === `remove-${assignment.id}`} onClick={() => setDeleteId(assignment.id)} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold text-[var(--critical)]"><Unlink size={14} /> Remove</button>
+                  <button
+                    type="button"
+                    onClick={() => startEditingAssignment(assignment)}
+                    className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold"
+                  >
+                    <Pencil size={14} /> Edit
+                  </button>
+                  <button
+                    type="button"
+                    disabled={
+                      isPending && pendingAction === `remove-${assignment.id}`
+                    }
+                    onClick={() => setDeleteId(assignment.id)}
+                    className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold text-[var(--critical)]"
+                  >
+                    <Unlink size={14} /> Remove
+                  </button>
                 </div>
               )}
             </li>

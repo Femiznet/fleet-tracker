@@ -1,5 +1,11 @@
 import { connection } from 'next/server';
-import { AiConfigurationPanel } from './AiConfigurationPanel';
+import { AiConfigurationPanel } from '@fleet/ai/components';
+import {
+  deleteAiConfigurationForPage,
+  swapAiConfigurationPriorityForPage,
+  testAiConfigurationForPage,
+  upsertAiConfigurationForPage,
+} from '@/actions/admin/ai-configuration';
 import { listAiConfigurationDtos } from '@/lib/ai-configuration/ai-configuration-store';
 import { getCurrentUser, isAdminEmail } from '@/lib/supabase/auth';
 
@@ -33,7 +39,15 @@ export default async function AiSettingsPage() {
             encrypted before they are stored.
           </p>
         </header>
-        <AiConfigurationPanel initialConfigurations={configurations} />
+<AiConfigurationPanel
+initialConfigurations={configurations}
+actions={{
+  upsert: upsertAiConfigurationForPage,
+  delete: deleteAiConfigurationForPage,
+  swapPriority: swapAiConfigurationPriorityForPage,
+  test: testAiConfigurationForPage,
+}}
+        />
       </div>
     </main>
   );

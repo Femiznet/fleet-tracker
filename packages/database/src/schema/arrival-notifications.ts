@@ -60,9 +60,7 @@ export const arrivalNotificationReads = pgTable(
     notificationId: uuid('notification_id')
       .notNull()
       .references(() => arrivalNotifications.id, { onDelete: 'cascade' }),
-    readAt: timestamp('read_at', { withTimezone: true })
-      .defaultNow()
-      .notNull(),
+    readAt: timestamp('read_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
     primaryKey({

@@ -411,9 +411,7 @@ export async function dismissAllDispatchCreatedNotificationsAction(): Promise<
       .select({ id: dispatchCreatedNotifications.id })
       .from(dispatchCreatedNotifications)
       .leftJoin(dispatchCreatedNotificationDismissals, dismissalJoin)
-      .where(
-        isNull(dispatchCreatedNotificationDismissals.notificationId),
-      )
+      .where(isNull(dispatchCreatedNotificationDismissals.notificationId))
       .limit(1000);
 
     if (notifications.length > 0) {
@@ -474,10 +472,7 @@ export async function markDispatchCreatedNotificationReadAction(
   } catch (error) {
     return {
       success: false,
-      error: actionError(
-        error,
-        'Failed to mark dispatch notification as read',
-      ),
+      error: actionError(error, 'Failed to mark dispatch notification as read'),
     };
   }
 }

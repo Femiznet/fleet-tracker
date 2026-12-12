@@ -58,10 +58,7 @@ function formatRelativeTime(timestamp: string): string {
     return formatter.format(Math.round(elapsedSeconds / (60 * 60)), 'hour');
   }
   if (absoluteSeconds < 7 * 24 * 60 * 60) {
-    return formatter.format(
-      Math.round(elapsedSeconds / (24 * 60 * 60)),
-      'day',
-    );
+    return formatter.format(Math.round(elapsedSeconds / (24 * 60 * 60)), 'day');
   }
   return date.toLocaleDateString();
 }
@@ -203,74 +200,72 @@ export function NotificationCenter() {
       }
 
       const refreshPromise = (async () => {
-      try {
-        const response = await fetch('/api/notifications', {
-          cache: 'no-store',
-        });
-        const payload: unknown = await response.json();
-        if (!mountedRef.current) return;
-        if (!response.ok) {
-          setLoadError(
-            isNotificationResult(payload) && !payload.success
-              ? payload.error.error
-              : isRecord(payload) && typeof payload.error === 'string'
-                ? payload.error
-                : 'Could not load operations alerts.',
+        try {
+          const response = await fetch('/api/notifications', {
+            cache: 'no-store',
+          });
+          const payload: unknown = await response.json();
+          if (!mountedRef.current) return;
+          if (!response.ok) {
+            setLoadError(
+              isNotificationResult(payload) && !payload.success
+                ? payload.error.error
+                : isRecord(payload) && typeof payload.error === 'string'
+                  ? payload.error
+                  : 'Could not load operations alerts.',
+            );
+            setIsLoading(false);
+            return;
+          }
+
+          if (!isNotificationResult(payload)) {
+            throw new Error('Received an invalid operations alerts response.');
+          }
+          if (!payload.success) {
+            setLoadError(payload.error.error);
+            setIsLoading(false);
+            return;
+          }
+
+          const { arrivals, dispatches } = payload.data;
+          const allNotifications = [
+            ...arrivals.notifications.map(mapArrivalNotification),
+            ...dispatches.notifications.map(mapDispatchNotification),
+          ].sort(
+            (left, right) =>
+              new Date(right.createdAt).getTime() -
+              new Date(left.createdAt).getTime(),
           );
-          setIsLoading(false);
-          return;
-        }
 
-        if (!isNotificationResult(payload)) {
-          throw new Error('Received an invalid operations alerts response.');
-        }
-        if (!payload.success) {
-          setLoadError(payload.error.error);
-          setIsLoading(false);
-          return;
-        }
-
-        const { arrivals, dispatches } = payload.data;
-        const allNotifications = [
-          ...arrivals.notifications.map(mapArrivalNotification),
-          ...dispatches.notifications.map(mapDispatchNotification),
-        ].sort(
-          (left, right) =>
-            new Date(right.createdAt).getTime() -
-            new Date(left.createdAt).getTime(),
-        );
-
-        if (announceNew && hasLoadedRef.current && !isOpen) {
-          for (const notification of allNotifications) {
-            if (!knownIdsRef.current.has(notification.key)) {
-              notify(
-                'success',
-                `${notification.title} — ${notification.message}`,
-                notification.key,
-              );
+          if (announceNew && hasLoadedRef.current && !isOpen) {
+            for (const notification of allNotifications) {
+              if (!knownIdsRef.current.has(notification.key)) {
+                notify(
+                  'success',
+                  `${notification.title} — ${notification.message}`,
+                  notification.key,
+                );
+              }
             }
           }
-        }
 
-        knownIdsRef.current = new Set(
-          allNotifications.map((notification) => notification.key),
-        );
-        hasLoadedRef.current = true;
-        setNotifications(allNotifications.slice(0, 30));
-        setUnreadCount(
-          arrivals.unreadCount + dispatches.unreadCount,
-        );
-        setLoadError(null);
-        setIsLoading(false);
-      } catch (caught) {
-        if (!mountedRef.current) return;
-        setLoadError(
-          caught instanceof Error
-            ? caught.message
-            : 'Could not load operations alerts.',
-        );
-        setIsLoading(false);
-      }
+          knownIdsRef.current = new Set(
+            allNotifications.map((notification) => notification.key),
+          );
+          hasLoadedRef.current = true;
+          setNotifications(allNotifications.slice(0, 30));
+          setUnreadCount(arrivals.unreadCount + dispatches.unreadCount);
+          setLoadError(null);
+          setIsLoading(false);
+        } catch (caught) {
+          if (!mountedRef.current) return;
+          setLoadError(
+            caught instanceof Error
+              ? caught.message
+              : 'Could not load operations alerts.',
+          );
+          setIsLoading(false);
+        }
       })();
 
       refreshInFlightRef.current = refreshPromise;
@@ -321,7 +316,9 @@ export function NotificationCenter() {
         void refresh(false);
       }
     }, 30000);
-    const unsubscribe = subscribeToFleetDataChanges(refreshAfterFleetDataChange);
+    const unsubscribe = subscribeToFleetDataChanges(
+      refreshAfterFleetDataChange,
+    );
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {

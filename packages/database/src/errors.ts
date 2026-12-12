@@ -11,8 +11,7 @@ export interface DbErrorInfo {
  */
 export function formatDbError(error: unknown): DbErrorInfo {
   const pgError = extractPgError(error);
-  const topMessage =
-    error instanceof Error ? error.message : String(error);
+  const topMessage = error instanceof Error ? error.message : String(error);
 
   console.error(
     '[Database Error]:',
@@ -117,4 +116,3 @@ function extractPgError(error: unknown): Record<string, unknown> | null {
 
   return null;
 }
-

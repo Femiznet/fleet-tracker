@@ -24,9 +24,7 @@ type LocalTestAuthConfig = {
 };
 
 export function isLocalTestAuthEnabled(): boolean {
-  return (
-    process.env.LOCAL_TEST_AUTH_ENABLED === 'true'
-  );
+  return process.env.LOCAL_TEST_AUTH_ENABLED === 'true';
 }
 
 export function isIndevelopmentOrPreviewEnvironment(): boolean {
@@ -38,12 +36,14 @@ export function isIndevelopmentOrPreviewEnvironment(): boolean {
 
 function getLocalTestAuthConfig(): LocalTestAuthConfig | null {
   if (process.env.LOCAL_TEST_AUTH_ENABLED !== 'true') return null;
-  
+
   const environment =
-    process.env.ENVIRONMENT === 'development' ? 'dev'
-      : process.env.ENVIRONMENT === 'preview' ? 'preview'
+    process.env.ENVIRONMENT === 'development'
+      ? 'dev'
+      : process.env.ENVIRONMENT === 'preview'
+        ? 'preview'
         : null;
-  
+
   if (!environment) {
     throw new Error(
       'Test authentication is only available in development and preview environments',
@@ -82,8 +82,6 @@ function safeEqual(left: string, right: string): boolean {
   );
 }
 
-
-
 export async function verifyLocalTestSession(
   token: string | undefined,
 ): Promise<LocalTestUser | null> {
@@ -121,9 +119,7 @@ export async function verifyLocalTestSession(
 
 export async function getLocalTestUser(): Promise<LocalTestUser | null> {
   const cookieStore = await cookies();
-  return await verifyLocalTestSession(
-    cookieStore.get(COOKIE_NAME)?.value,
-  );
+  return await verifyLocalTestSession(cookieStore.get(COOKIE_NAME)?.value);
 }
 
 export async function signInWithLocalTestAccount(
@@ -167,7 +163,6 @@ export async function signInWithLocalTestAccount(
 }
 
 export async function signOutLocalTestAccount(): Promise<boolean> {
-
   const cookieStore = await cookies();
   cookieStore.set(COOKIE_NAME, '', {
     httpOnly: true,

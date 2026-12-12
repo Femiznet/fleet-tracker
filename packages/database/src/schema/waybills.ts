@@ -51,9 +51,9 @@ export const waybills = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true })
       .defaultNow()
       .notNull(),
-    operationsSnapshot: jsonb('operations_snapshot').$type<
-      OperationsWaybillSnapshot
-    >(),
+    operationsSnapshot: jsonb(
+      'operations_snapshot',
+    ).$type<OperationsWaybillSnapshot>(),
     waybillNumber: varchar('waybill_number', { length: 100 }).unique(),
     orderDate: date('order_date', { mode: 'string' }),
     loadingStation: varchar('loading_station', { length: 255 }),

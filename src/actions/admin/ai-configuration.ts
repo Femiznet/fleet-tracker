@@ -29,6 +29,15 @@ import {
   parseUpdateWithAiPrimary,
   type AiUpdateParserResult,
 } from '@/generated/messages-feature';
+import type { AiPageActionResult } from '@fleet/ai/components';
+
+function toAiPageActionResult<T>(
+  result: ActionResult<T>,
+): AiPageActionResult<T> {
+  if (result.success) return result;
+
+  return { success: false, error: result.error.error };
+}
 
 const configurationIdSchema = z.number().int().positive();
 const apiKeySchema = z.string().trim().min(1).max(2048);
@@ -327,4 +336,25 @@ export async function testUpdateParserAction(
       error: actionError(error, 'Failed to test the message parser'),
     };
   }
+}
+
+export async function upsertAiConfigurationForPage(input: unknown) {
+  return toAiPageActionResult(await upsertAiConfiguration(input));
+}
+
+export async function deleteAiConfigurationForPage(id: number) {
+  return toAiPageActionResult(await deleteAiConfiguration(id));
+}
+
+export async function swapAiConfigurationPriorityForPage(
+  id: number,
+  direction: 'up' | 'down',
+) {
+  return toAiPageActionResult(
+    await swapAiConfigurationPriority(id, direction),
+  );
+}
+
+export async function testAiConfigurationForPage(input: unknown) {
+  return toAiPageActionResult(await testAiConfiguration(input));
 }

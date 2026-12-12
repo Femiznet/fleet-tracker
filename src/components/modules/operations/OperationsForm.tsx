@@ -59,7 +59,8 @@ let inMemoryOperationsDraft: string | null = null;
 
 function subscribeToOperationsDraft(onChange: () => void) {
   window.addEventListener(operationsDraftChangedEvent, onChange);
-  return () => window.removeEventListener(operationsDraftChangedEvent, onChange);
+  return () =>
+    window.removeEventListener(operationsDraftChangedEvent, onChange);
 }
 
 function getOperationsDraftSnapshot() {
@@ -103,7 +104,11 @@ function restoreOperationsDraft(storedDraft: string | null): OperationsDraft {
   if (!storedDraft) return initialOperationsDraft;
   try {
     const parsed: unknown = JSON.parse(storedDraft);
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    if (
+      typeof parsed !== 'object' ||
+      parsed === null ||
+      Array.isArray(parsed)
+    ) {
       return initialOperationsDraft;
     }
 
@@ -267,7 +272,7 @@ function printableTime(value: string | null) {
     hour: '2-digit',
     minute: '2-digit',
     hour12: true,
-    timeZone: 'Africa/Lagos'
+    timeZone: 'Africa/Lagos',
   }).format(new Date(value));
 }
 
@@ -300,7 +305,9 @@ function WaybillCell({
   className?: string;
 }) {
   return (
-    <div className={`flex min-h-9 flex-col border border-black/60 ${className}`}>
+    <div
+      className={`flex min-h-9 flex-col border border-black/60 ${className}`}
+    >
       <span className="bg-black/10 px-1.5 py-0.5 text-[8px] font-bold uppercase leading-tight">
         {label}
       </span>
@@ -321,7 +328,8 @@ function OperationsPrintout({ receipt }: { receipt: OperationsReceipt }) {
           </span>
           <div>
             <p className="text-sm font-black leading-tight">
-              GAS TECH <span className="font-semibold">INTERNATIONAL LIMITED</span>
+              GAS TECH{' '}
+              <span className="font-semibold">INTERNATIONAL LIMITED</span>
             </p>
             <p className="text-[8px] leading-tight text-black/70">
               CNG WAYBILL · OPERATIONS COPY
@@ -433,7 +441,10 @@ function OperationsPrintout({ receipt }: { receipt: OperationsReceipt }) {
         <WaybillCell label="Prepared by" value={receipt.preparedByName} />
         <WaybillCell label="Name" />
         <WaybillCell label="Signature" />
-        <WaybillCell label="Time credited" value={printableTime(receipt.timeCredited)} />
+        <WaybillCell
+          label="Time credited"
+          value={printableTime(receipt.timeCredited)}
+        />
         <WaybillCell label="Driver's name" />
         <WaybillCell label="Lorry number" />
         <WaybillCell label="Signature" />
@@ -467,12 +478,20 @@ function OperationsPrintout({ receipt }: { receipt: OperationsReceipt }) {
       <table className="mt-1 w-full table-fixed border-collapse text-center">
         <thead>
           <tr className="bg-black/10 text-[8px] font-bold uppercase">
-            <th className="w-[22%] border border-black/70 px-1 py-1">Department</th>
-            <th className="w-[19%] border border-black/70 px-1 py-1">Name on duty</th>
+            <th className="w-[22%] border border-black/70 px-1 py-1">
+              Department
+            </th>
+            <th className="w-[19%] border border-black/70 px-1 py-1">
+              Name on duty
+            </th>
             <th className="w-[13%] border border-black/70 px-1 py-1">Date</th>
             <th className="w-[12%] border border-black/70 px-1 py-1">Time</th>
-            <th className="w-[20%] border border-black/70 px-1 py-1">Signature</th>
-            <th className="w-[14%] border border-black/70 px-1 py-1">Total time</th>
+            <th className="w-[20%] border border-black/70 px-1 py-1">
+              Signature
+            </th>
+            <th className="w-[14%] border border-black/70 px-1 py-1">
+              Total time
+            </th>
           </tr>
         </thead>
         <tbody className="text-[8px]">
@@ -507,7 +526,8 @@ function OperationsPrintout({ receipt }: { receipt: OperationsReceipt }) {
       </table>
 
       <p className="mt-2 text-[8px] text-black/60 print:hidden">
-        Record reference: {receipt.waybillId} · Filling reference: {receipt.fillingId}
+        Record reference: {receipt.waybillId} · Filling reference:{' '}
+        {receipt.fillingId}
       </p>
     </section>
   );
@@ -525,7 +545,9 @@ export function OperationsForm({
   );
   const [pendingSearch, setPendingSearch] = useState('');
   const [pendingPage, setPendingPage] = useState(1);
-  const [previewSelection, setPreviewSelection] = useState<string[] | null>(null);
+  const [previewSelection, setPreviewSelection] = useState<string[] | null>(
+    null,
+  );
   const [printSelection, setPrintSelection] = useState<string[] | null>(null);
   const [isPending, startTransition] = useTransition();
   const storedDraft = useSyncExternalStore(
@@ -749,7 +771,9 @@ export function OperationsForm({
                 name="start_time"
                 type="datetime-local"
                 value={draft.startTime}
-                onChange={(event) => updateDraft('startTime', event.target.value)}
+                onChange={(event) =>
+                  updateDraft('startTime', event.target.value)
+                }
                 disabled={isPending || !hasDraftHydrated}
                 className="min-h-11 rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 font-normal"
               />
@@ -760,7 +784,9 @@ export function OperationsForm({
                 name="stop_time"
                 type="datetime-local"
                 value={draft.stopTime}
-                onChange={(event) => updateDraft('stopTime', event.target.value)}
+                onChange={(event) =>
+                  updateDraft('stopTime', event.target.value)
+                }
                 disabled={isPending || !hasDraftHydrated}
                 className="min-h-11 rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 font-normal"
               />
@@ -870,9 +896,7 @@ export function OperationsForm({
                     <button
                       type="button"
                       aria-label={`Print waybill for skid ${waybill.skidNumber}`}
-                      onClick={() =>
-                        setPreviewSelection([waybill.waybillId])
-                      }
+                      onClick={() => setPreviewSelection([waybill.waybillId])}
                       className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold text-[var(--fg)] transition-colors hover:bg-[var(--bg)]"
                     >
                       <Printer aria-hidden="true" size={16} />

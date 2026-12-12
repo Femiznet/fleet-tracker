@@ -64,9 +64,7 @@ export const dispatchCreatedNotificationReads = pgTable(
       .references(() => dispatchCreatedNotifications.id, {
         onDelete: 'cascade',
       }),
-    readAt: timestamp('read_at', { withTimezone: true })
-      .defaultNow()
-      .notNull(),
+    readAt: timestamp('read_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
     primaryKey({

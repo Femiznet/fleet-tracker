@@ -71,7 +71,11 @@ export async function GET(request: Request) {
           speed: parseInt(String(truck.speed), 10) || 0,
         }));
 
-      for (let offset = 0; offset < data.length; offset += LOCATION_BATCH_SIZE) {
+      for (
+        let offset = 0;
+        offset < data.length;
+        offset += LOCATION_BATCH_SIZE
+      ) {
         await processBatchTruckLocations(
           data.slice(offset, offset + LOCATION_BATCH_SIZE),
           getCleanAddress,

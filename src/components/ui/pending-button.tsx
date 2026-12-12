@@ -29,7 +29,9 @@ export function PendingButton({
     >
       {pending ? (
         <>
-          <Spinner label={typeof pendingLabel === 'string' ? pendingLabel : 'Working'} />
+          <Spinner
+            label={typeof pendingLabel === 'string' ? pendingLabel : 'Working'}
+          />
           {pendingLabel}
         </>
       ) : (

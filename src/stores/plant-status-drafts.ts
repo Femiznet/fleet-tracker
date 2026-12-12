@@ -255,9 +255,7 @@ export const usePlantStatusDraftStore = create<PlantStatusDraftStore>()(
                 ? customerDraft.skidNum
                 : '',
             name:
-              typeof customerDraft.name === 'string'
-                ? customerDraft.name
-                : '',
+              typeof customerDraft.name === 'string' ? customerDraft.name : '',
             nameWasEdited: customerDraft.nameWasEdited === true,
             state:
               customerDraft.state === 'loading' ||

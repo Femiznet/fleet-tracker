@@ -20,7 +20,6 @@ function isPublicPath(pathname: string): boolean {
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   if (isLocalTestAuthEnabled()) {
-
     if (
       pathname.startsWith('/auth/') ||
       pathname === '/auth' ||

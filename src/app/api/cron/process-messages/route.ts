@@ -35,12 +35,15 @@ export async function GET(request: Request) {
   }
 
   try {
-    const run = await withCronAdvisoryLock(
-      'process-messages',
-      () => processPendingMessages(),
+    const run = await withCronAdvisoryLock('process-messages', () =>
+      processPendingMessages(),
     );
     if (!run.acquired) {
-      return Response.json({ ok: true, skipped: true, reason: 'already-running' });
+      return Response.json({
+        ok: true,
+        skipped: true,
+        reason: 'already-running',
+      });
     }
     return Response.json({ ok: true, summary: run.value });
   } catch (err) {

@@ -28,31 +28,29 @@ function getExternalDatabaseUrl() {
 
 function getDatabaseUrl(): string {
   let databaseUrl: string | null | undefined;
-  
+
   if (process.env.ENVIRONMENT === 'development') {
     databaseUrl = process.env.DEV_DATABASE_URL;
-  }
-
-  else if (process.env.ENVIRONMENT === 'preview') {
+  } else if (process.env.ENVIRONMENT === 'preview') {
     databaseUrl = process.env.PREVIEW_DATABASE_URL;
-  }
-
-  else if (process.env.ENVIRONMENT === 'production') {
+  } else if (process.env.ENVIRONMENT === 'production') {
     try {
       databaseUrl = getExternalDatabaseUrl();
     } catch (error: unknown) {
-      console.error(`An Error occured while loading external database url ${error}. Defaulting to DATABASE_URL`);
+      console.error(
+        `An Error occured while loading external database url ${error}. Defaulting to DATABASE_URL`,
+      );
       databaseUrl = process.env.DATABASE_URL;
     }
+  } else {
+    throw new Error(
+      'ENVIRONMENT var must be one of; development | preview | production',
+    );
   }
 
-  else {
-    throw new Error("ENVIRONMENT var must be one of; development | preview | production");
+  if (!databaseUrl) {
+    throw new Error('NO DATABASE URL WAS PROVIDED');
   }
-
-    if (!databaseUrl) {
-      throw new Error('NO DATABASE URL WAS PROVIDED');
-    }
 
   return databaseUrl;
 }
@@ -79,7 +77,6 @@ export const db = new Proxy({} as ReturnType<typeof drizzle>, {
     return typeof value === 'function' ? value.bind(database) : value;
   },
 });
-
 
 export type DbTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 

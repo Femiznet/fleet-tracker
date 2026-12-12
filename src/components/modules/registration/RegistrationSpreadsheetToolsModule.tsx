@@ -6,7 +6,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { showToast } from '@/lib/toasts';
 import { PendingButton } from '@/components/ui/pending-button';
 
-export type RegistrationSpreadsheetKind = 'drivers' | 'motormates' | 'assignments';
+export type RegistrationSpreadsheetKind =
+  'drivers' | 'motormates' | 'assignments';
 
 type ImportIssue = { row: number; column: string; message: string };
 
@@ -21,11 +22,12 @@ export function RegistrationSpreadsheetToolsModule({
   const [error, setError] = useState<string | null>(null);
   const [issues, setIssues] = useState<ImportIssue[]>([]);
 
-  const label = kind === 'drivers'
-    ? 'drivers'
-    : kind === 'motormates'
-      ? 'motormates'
-      : 'truck assignments';
+  const label =
+    kind === 'drivers'
+      ? 'drivers'
+      : kind === 'motormates'
+        ? 'motormates'
+        : 'truck assignments';
 
   function downloadUrl(operation: 'template' | 'export') {
     const params = new URLSearchParams({ kind, operation, format });
@@ -62,30 +64,39 @@ export function RegistrationSpreadsheetToolsModule({
         errors?: unknown;
       };
       const rowIssues = Array.isArray(record.errors)
-        ? record.errors.filter((item): item is ImportIssue =>
-            typeof item === 'object' &&
-            item !== null &&
-            typeof (item as ImportIssue).row === 'number' &&
-            typeof (item as ImportIssue).column === 'string' &&
-            typeof (item as ImportIssue).message === 'string',
+        ? record.errors.filter(
+            (item): item is ImportIssue =>
+              typeof item === 'object' &&
+              item !== null &&
+              typeof (item as ImportIssue).row === 'number' &&
+              typeof (item as ImportIssue).column === 'string' &&
+              typeof (item as ImportIssue).message === 'string',
           )
         : [];
       setIssues(rowIssues);
 
       if (!response.ok) {
-        setError(typeof record.error === 'string' ? record.error : 'Import failed.');
+        setError(
+          typeof record.error === 'string' ? record.error : 'Import failed.',
+        );
         return;
       }
 
-      const createdCount = typeof record.createdCount === 'number' ? record.createdCount : 0;
-      const skippedCount = typeof record.skippedCount === 'number' ? record.skippedCount : 0;
+      const createdCount =
+        typeof record.createdCount === 'number' ? record.createdCount : 0;
+      const skippedCount =
+        typeof record.skippedCount === 'number' ? record.skippedCount : 0;
       showToast(
         skippedCount > 0 ? 'error' : 'success',
         `Imported ${createdCount} ${label}. Skipped ${skippedCount} row${skippedCount === 1 ? '' : 's'}.`,
       );
       setFile(null);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Failed to import the spreadsheet.');
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : 'Failed to import the spreadsheet.',
+      );
     } finally {
       setIsImporting(false);
     }
@@ -108,21 +119,36 @@ export function RegistrationSpreadsheetToolsModule({
       <div className="grid gap-3 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-end">
         <label className="grid gap-1.5 text-sm font-semibold">
           Format
-          <select value={format} onChange={(event) => setFormat(event.target.value === 'csv' ? 'csv' : 'xlsx')} className="min-h-11 rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 font-normal">
+          <select
+            value={format}
+            onChange={(event) =>
+              setFormat(event.target.value === 'csv' ? 'csv' : 'xlsx')
+            }
+            className="min-h-11 rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 font-normal"
+          >
             <option value="xlsx">Excel (.xlsx)</option>
             <option value="csv">CSV (.csv)</option>
           </select>
         </label>
 
-        <a href={downloadUrl('template')} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold">
+        <a
+          href={downloadUrl('template')}
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[var(--border)] px-3 text-sm font-semibold"
+        >
           <Download aria-hidden="true" size={16} /> Download template
         </a>
-        <a href={downloadUrl('export')} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[var(--brand)] px-3 text-sm font-bold text-[var(--brand-foreground)]">
+        <a
+          href={downloadUrl('export')}
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[var(--brand)] px-3 text-sm font-bold text-[var(--brand-foreground)]"
+        >
           <Download aria-hidden="true" size={16} /> Export {label}
         </a>
       </div>
 
-      <form onSubmit={handleImport} className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+      <form
+        onSubmit={handleImport}
+        className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"
+      >
         <label className="grid gap-1.5 text-sm font-semibold">
           Spreadsheet file
           <input
@@ -153,7 +179,10 @@ export function RegistrationSpreadsheetToolsModule({
       </form>
 
       {error ? (
-        <p role="alert" className="mt-4 rounded-lg border border-[var(--critical)]/30 bg-[var(--critical)]/5 p-3 text-sm text-[var(--critical)]">
+        <p
+          role="alert"
+          className="mt-4 rounded-lg border border-[var(--critical)]/30 bg-[var(--critical)]/5 p-3 text-sm text-[var(--critical)]"
+        >
           {error}
         </p>
       ) : null}
@@ -161,7 +190,10 @@ export function RegistrationSpreadsheetToolsModule({
       {issues.length > 0 ? (
         <ul className="mt-4 max-h-48 overflow-auto rounded-lg border border-[var(--border)]">
           {issues.map((issue, index) => (
-            <li key={`${issue.row}-${issue.column}-${index}`} className="border-b border-[var(--border)] px-3 py-2 text-sm last:border-b-0">
+            <li
+              key={`${issue.row}-${issue.column}-${index}`}
+              className="border-b border-[var(--border)] px-3 py-2 text-sm last:border-b-0"
+            >
               Row {issue.row} · {issue.column}: {issue.message}
             </li>
           ))}

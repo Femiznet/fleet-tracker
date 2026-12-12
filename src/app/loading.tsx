@@ -12,10 +12,7 @@ export default function Loading() {
         <section className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-sm sm:p-6">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {Array.from({ length: 6 }).map((_, index) => (
-              <Skeleton
-                key={index}
-                className="h-24 w-full rounded-xl"
-              />
+              <Skeleton key={index} className="h-24 w-full rounded-xl" />
             ))}
           </div>
         </section>
