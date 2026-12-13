@@ -9,6 +9,8 @@ import {
 import {
   approveDispatchMessage,
   type ApproveDispatchMessageInput,
+  deleteAllDispatchMessages,
+  deleteDispatchMessage,
   listDispatchMessagesForReview,
   messagesFeatureAvailable,
   rejectDispatchMessage,
@@ -52,6 +54,10 @@ const rejectDispatchMessageSchema = z
     messageId: z.string().uuid(),
     reason: z.string().trim().min(1).max(500),
   })
+  .strict();
+
+const deleteDispatchMessageSchema = z
+  .object({ messageId: z.string().uuid() })
   .strict();
 
 const resolveDispatchMessageEditSchema = z.discriminatedUnion('decision', [
@@ -164,6 +170,57 @@ export async function rejectDispatchMessageAction(
     return {
       success: false,
       error: actionError(error, 'Failed to reject dispatch message'),
+    };
+  }
+}
+
+export async function deleteDispatchMessageAction(
+  input: unknown,
+): Promise<ActionResult<{ deleted: boolean }>> {
+  if (!messagesFeatureAvailable) {
+    return unavailableAction({
+      error: 'MESSAGES_FEATURE_UNAVAILABLE',
+      message: 'The messages feature is not installed',
+    });
+  }
+
+  const parsed = deleteDispatchMessageSchema.safeParse(input);
+  if (!parsed.success) {
+    return invalidActionInput(parsed.error, 'Invalid dispatch message ID');
+  }
+
+  try {
+    await requireAuthenticatedUser();
+    const data = await deleteDispatchMessage(parsed.data.messageId);
+    revalidatePath('/messages');
+    return { success: true, data };
+  } catch (error) {
+    return {
+      success: false,
+      error: actionError(error, 'Failed to delete dispatch message'),
+    };
+  }
+}
+
+export async function deleteAllDispatchMessagesAction(): Promise<
+  ActionResult<{ deletedCount: number }>
+> {
+  if (!messagesFeatureAvailable) {
+    return unavailableAction({
+      error: 'MESSAGES_FEATURE_UNAVAILABLE',
+      message: 'The messages feature is not installed',
+    });
+  }
+
+  try {
+    await requireAuthenticatedUser();
+    const data = await deleteAllDispatchMessages();
+    revalidatePath('/messages');
+    return { success: true, data };
+  } catch (error) {
+    return {
+      success: false,
+      error: actionError(error, 'Failed to delete dispatch messages'),
     };
   }
 }

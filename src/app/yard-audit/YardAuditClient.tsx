@@ -106,14 +106,30 @@ export default function YardAuditClient() {
     setIsLoadingSummary(false);
   }, []);
 
+  const autoHiddenConfirmedSkidIdsRef = useRef(autoHiddenConfirmedSkidIds);
+  useEffect(() => {
+    autoHiddenConfirmedSkidIdsRef.current = autoHiddenConfirmedSkidIds;
+  }, [autoHiddenConfirmedSkidIds]);
+
+  const [debouncedQuery, setDebouncedQuery] = useState(query);
+  const debouncedQueryRef = useRef(debouncedQuery);
+  useEffect(() => {
+    debouncedQueryRef.current = debouncedQuery;
+  }, [debouncedQuery]);
+
   const loadSection = useCallback(
-    async (section: 'pending' | 'confirmed' | 'in_transit', page: number) => {
+    async (
+      section: 'pending' | 'confirmed' | 'in_transit',
+      page: number,
+      searchQuery?: string,
+    ) => {
+      const activeQuery = searchQuery ?? debouncedQueryRef.current;
       const key = section === 'in_transit' ? 'inTransit' : section;
       setSectionLoading((current) => ({ ...current, [key]: true }));
       setSectionErrors((current) => ({ ...current, [key]: '' }));
       const result = await listYardAuditSkidsAction({
         section,
-        query,
+        query: activeQuery,
         page,
         pageSize: AUDIT_PAGE_SIZE,
       });
@@ -125,7 +141,7 @@ export default function YardAuditClient() {
         } else if (section === 'confirmed') {
           setConfirmedSkids(
             result.data.skids.filter(
-              (skid) => !autoHiddenConfirmedSkidIds.has(skid.id),
+              (skid) => !autoHiddenConfirmedSkidIdsRef.current.has(skid.id),
             ),
           );
           setConfirmedTotal(result.data.total);
@@ -143,7 +159,7 @@ export default function YardAuditClient() {
       }
       setSectionLoading((current) => ({ ...current, [key]: false }));
     },
-    [autoHiddenConfirmedSkidIds, query],
+    [],
   );
 
   useEffect(() => {
@@ -156,27 +172,25 @@ export default function YardAuditClient() {
       setPendingPage(1);
       setConfirmedPage(1);
       setInTransitPage(1);
-      void loadSection('pending', 1);
-      void loadSection('confirmed', 1);
-      void loadSection('in_transit', 1);
+      setDebouncedQuery(query);
     }, 150);
     return () => clearTimeout(timeout);
-  }, [loadSection, query]);
+  }, [query]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    void loadSection('pending', pendingPage);
-  }, [loadSection, pendingPage]);
+    void loadSection('pending', pendingPage, debouncedQuery);
+  }, [loadSection, pendingPage, debouncedQuery]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    void loadSection('confirmed', confirmedPage);
-  }, [confirmedPage, loadSection]);
+    void loadSection('confirmed', confirmedPage, debouncedQuery);
+  }, [confirmedPage, loadSection, debouncedQuery]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    void loadSection('in_transit', inTransitPage);
-  }, [inTransitPage, loadSection]);
+    void loadSection('in_transit', inTransitPage, debouncedQuery);
+  }, [inTransitPage, loadSection, debouncedQuery]);
 
   useEffect(
     () => () => {

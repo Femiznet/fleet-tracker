@@ -345,6 +345,33 @@ export async function listDispatchMessagesForReview(
   };
 }
 
+export async function deleteDispatchMessage(
+  messageId: string,
+): Promise<{ deleted: boolean }> {
+  const deletedMessages = await db
+    .delete(messages)
+    .where(and(eq(messages.id, messageId), eq(messages.type, 'dispatch')))
+    .returning({ id: messages.id });
+
+  return { deleted: deletedMessages.length > 0 };
+}
+
+export async function deleteAllDispatchMessages(): Promise<{
+  deletedCount: number;
+}> {
+  const result = await db.execute<{ deleted_count: number }>(sql`
+    WITH deleted_messages AS (
+      DELETE FROM ${messages}
+      WHERE ${messages.type} = 'dispatch'
+      RETURNING 1
+    )
+    SELECT COUNT(*)::int AS deleted_count FROM deleted_messages
+  `);
+  const rows = Array.isArray(result) ? result : result.rows;
+
+  return { deletedCount: rows[0]?.deleted_count ?? 0 };
+}
+
 export interface ApproveDispatchMessageInput {
   messageId: string;
   truckId: string;

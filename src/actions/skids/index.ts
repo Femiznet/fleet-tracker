@@ -371,13 +371,15 @@ export async function listYardAuditSkidsAction(
               )`,
             )
           : isSkidInTransitCondition();
-    const searchCondition = searchPattern
+
+      const searchCondition = searchPattern
       ? or(
           ilike(skids.skidNum, searchPattern),
-          ilike(skids.status, searchPattern),
+          ilike(sql`${skids.status}::text`, searchPattern),
           ilike(skids.currentLoc, searchPattern),
         )
       : undefined;
+
     const condition = and(sectionCondition, searchCondition);
     const [rows, totals] = await Promise.all([
       db

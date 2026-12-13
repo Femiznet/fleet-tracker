@@ -2,6 +2,8 @@ export { handleIncomingMessage, processPendingMessages } from './lib/processor';
 export type { CustomerGeofenceLookup } from './lib/processor';
 export {
   approveDispatchMessage,
+  deleteAllDispatchMessages,
+  deleteDispatchMessage,
   listDispatchMessagesForReview,
   rejectDispatchMessage,
   resolveDispatchMessageEdit,

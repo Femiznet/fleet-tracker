@@ -4,8 +4,10 @@ import Link from 'next/link';
 import { AlertCircle, ChevronDown, MessageSquareText } from 'lucide-react';
 import { z } from 'zod';
 import { listDispatchMessagesForReviewAction } from '@/actions/messages';
+import { SafePackage } from '@/components/ui/safe-package';
 import { matchDispatchAssetNumber } from '@/generated/messages-feature';
 import { DispatchMessageDecision } from './DispatchMessageDecision';
+import { MessageDeletionControl } from './MessageDeletionControl';
 import {
   MessageReviewFilters,
   MessageReviewPagination,
@@ -195,12 +197,36 @@ async function DispatchMessageReviewContent({
     timeRange: filters.timeRange,
   };
   const filterControls = (
-    <MessageReviewFilters
-      filters={filterState}
-      counts={result.data.counts}
-      customers={result.data.options.customersForFilter}
-      pagination={result.data.pagination}
-    />
+    <SafePackage
+      fallback={
+        <section
+          role="alert"
+          className="mb-5 rounded-2xl border border-[var(--critical)]/40 bg-[var(--card)] p-4 text-sm text-[var(--muted)]"
+        >
+          Message filters could not be displayed.
+        </section>
+      }
+    >
+      <MessageReviewFilters
+        filters={filterState}
+        counts={result.data.counts}
+        customers={result.data.options.customersForFilter}
+        pagination={result.data.pagination}
+      />
+    </SafePackage>
+  );
+  const bulkDeleteControl = (
+    <div className="mb-3 flex justify-end">
+      <SafePackage
+        fallback={
+          <p role="alert" className="text-sm text-[var(--critical)]">
+            Message deletion controls could not be displayed.
+          </p>
+        }
+      >
+        <MessageDeletionControl mode="all" />
+      </SafePackage>
+    </div>
   );
   const hasActiveFilters = Boolean(
     filters.query ||
@@ -213,6 +239,7 @@ async function DispatchMessageReviewContent({
     return (
       <>
         {filterControls}
+        {bulkDeleteControl}
         <section className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-6 shadow-sm">
           <h2 className="text-lg font-bold">
             {hasActiveFilters
@@ -240,6 +267,7 @@ async function DispatchMessageReviewContent({
   return (
     <>
       {filterControls}
+      {bulkDeleteControl}
       <div className="grid gap-3">
         {result.data.messages.map((message) => {
           const details =
@@ -465,38 +493,71 @@ async function DispatchMessageReviewContent({
                     </details>
                   ) : null}
 
-                  <DispatchMessageDecision
-                    messageId={message.messageId}
-                    reviewStatus={message.reviewStatus}
-                    movementId={message.movementId}
-                    rejectionReason={message.rejectionReason}
-                    hasPendingEdit={Boolean(message.pendingEditText)}
-                    suggestedEditCustomerId={message.pendingEditCustomerId}
-                    suggestedTruckId={getSuggestedAssetId(
-                      details?.truckNumber,
-                      truckCandidates,
-                    )}
-                    suggestedCustomerId={
-                      details?.customerResolution?.status === 'matched'
-                        ? details.customerResolution.customerId
-                        : ''
+                  <SafePackage
+                    fallback={
+                      <p
+                        role="alert"
+                        className="mt-5 text-sm text-[var(--critical)]"
+                      >
+                        Review controls could not be displayed.
+                      </p>
                     }
-                    suggestedSkidId={getSuggestedAssetId(
-                      details?.skidNumber,
-                      skidCandidates,
-                    )}
-                    options={result.data.options}
-                  />
+                  >
+                    <DispatchMessageDecision
+                      messageId={message.messageId}
+                      reviewStatus={message.reviewStatus}
+                      movementId={message.movementId}
+                      rejectionReason={message.rejectionReason}
+                      hasPendingEdit={Boolean(message.pendingEditText)}
+                      suggestedEditCustomerId={message.pendingEditCustomerId}
+                      suggestedTruckId={getSuggestedAssetId(
+                        details?.truckNumber,
+                        truckCandidates,
+                      )}
+                      suggestedCustomerId={
+                        details?.customerResolution?.status === 'matched'
+                          ? details.customerResolution.customerId
+                          : ''
+                      }
+                      suggestedSkidId={getSuggestedAssetId(
+                        details?.skidNumber,
+                        skidCandidates,
+                      )}
+                      options={result.data.options}
+                    />
+                  </SafePackage>
                 </div>
               </details>
+              <div className="flex justify-end border-t border-[var(--border)] px-4 py-3 sm:px-5">
+                <SafePackage
+                  fallback={
+                    <p role="alert" className="text-sm text-[var(--critical)]">
+                      This message could not be deleted.
+                    </p>
+                  }
+                >
+                  <MessageDeletionControl
+                    mode="single"
+                    messageId={message.messageId}
+                  />
+                </SafePackage>
+              </div>
             </article>
           );
         })}
       </div>
-      <MessageReviewPagination
-        filters={filterState}
-        pagination={result.data.pagination}
-      />
+      <SafePackage
+        fallback={
+          <p role="alert" className="mt-5 text-sm text-[var(--critical)]">
+            Message pagination could not be displayed.
+          </p>
+        }
+      >
+        <MessageReviewPagination
+          filters={filterState}
+          pagination={result.data.pagination}
+        />
+      </SafePackage>
     </>
   );
 }

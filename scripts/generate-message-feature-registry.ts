@@ -98,6 +98,8 @@ const featureExports = featureAvailable
 import { processPendingMessagesWithAi } from '../lib/messages/process-dispatch-messages';
 import {
   approveDispatchMessage as approveInstalledDispatchMessage,
+  deleteAllDispatchMessages as deleteAllInstalledDispatchMessages,
+  deleteDispatchMessage as deleteInstalledDispatchMessage,
   handleIncomingMessage as handleInstalledMessages,
   listDispatchMessagesForReview as listInstalledDispatchMessagesForReview,
   matchDispatchAssetNumber as matchInstalledDispatchAssetNumber,
@@ -144,6 +146,14 @@ export function rejectDispatchMessage(
   reviewerId: string
 ) {
   return rejectInstalledDispatchMessage(messageId, reason, reviewerId);
+}
+
+export function deleteDispatchMessage(messageId: string) {
+  return deleteInstalledDispatchMessage(messageId);
+}
+
+export function deleteAllDispatchMessages() {
+  return deleteAllInstalledDispatchMessages();
 }
 
 export function resolveDispatchMessageEdit(
@@ -202,6 +212,18 @@ export async function rejectDispatchMessage(
   _reason: string,
   _reviewerId: string
 ): Promise<{ alreadyRejected: boolean }> {
+  throw new Error('The messages feature is not installed');
+}
+
+export async function deleteDispatchMessage(
+  _messageId: string
+): Promise<{ deleted: boolean }> {
+  throw new Error('The messages feature is not installed');
+}
+
+export async function deleteAllDispatchMessages(): Promise<{
+  deletedCount: number;
+}> {
   throw new Error('The messages feature is not installed');
 }
 
