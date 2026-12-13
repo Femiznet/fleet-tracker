@@ -119,12 +119,50 @@ export interface MovementListPage {
   nextOffset: number | null;
 }
 
+export interface CloseAllMovementsPreviewItem {
+  movementId: string;
+  truckNum: string;
+  type: 'dispatch' | 'service' | 'others' | 'pickup';
+  trackingMode: DispatchTrackingMode;
+  currentLocation: string;
+  gpsCurrentLocation: string | null;
+  gpsLocationUpdatedAt: string | null;
+  incomingSkidId: string | null;
+  incomingSkidNum: string | null;
+  suggestedAction: 'complete' | 'cancel';
+}
+
+export interface CloseAllMovementsPreview {
+  items: CloseAllMovementsPreviewItem[];
+  generatedAt: string;
+}
+
+export interface CloseAllActiveMovementsInput {
+  message: string;
+  expectedMovementIds: string[];
+  manualPlantConfirmationIds: string[];
+  returnedSkidStates: { movementId: string; state: skidInState }[];
+}
+
+export interface CloseAllMovementsOutcome {
+  movementId: string;
+  truckNum: string;
+  status: 'completed' | 'cancelled' | 'failed';
+  detail: string | null;
+}
+
+export interface CloseAllMovementsResult {
+  outcomes: CloseAllMovementsOutcome[];
+  gpsLocationRefreshPendingCount: number;
+}
+
 `;
 
 const featureAvailable = isFeatureAvailable('movements');
 
 const featureExports = featureAvailable
   ? `export {
+    closeAllActiveMovements,
     changeDispatchDestination,
   cancelMovement,
   cancelTrip,
@@ -132,6 +170,7 @@ const featureExports = featureAvailable
   createDispatch,
   createServiceOrOthers,
   createPickup,
+  getCloseAllMovementsPreview,
   listActiveMovements,
   listMovementHistory,
   manualDispatchAction,
@@ -143,6 +182,11 @@ export type {
   CancelMovementInput,
   CancelTripInput,
   RestartTripInput,
+  CloseAllActiveMovementsInput,
+  CloseAllMovementsOutcome,
+  CloseAllMovementsPreview,
+  CloseAllMovementsPreviewItem,
+  CloseAllMovementsResult,
   CompleteMovementInput,
   CreateDispatchInput,
   CreateServiceOrOthersInput,
@@ -201,6 +245,16 @@ export async function completeMovement(
   _input: CompleteMovementInput
 ): Promise<void> {
   unavailable();
+}
+
+export async function getCloseAllMovementsPreview(): Promise<CloseAllMovementsPreview> {
+  return unavailable();
+}
+
+export async function closeAllActiveMovements(
+  _input: CloseAllActiveMovementsInput
+): Promise<CloseAllMovementsResult> {
+  return unavailable();
 }
 
 export async function cancelTrip(

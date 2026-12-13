@@ -29,8 +29,13 @@ export function resolveCurrentLocation(input: {
   currentLocationSource: TruckLocationSource;
   gpsLocation: string | null;
   gpsLocationConfirmed: boolean;
+  hasActiveMovement?: boolean;
 }): { location: string; source: TruckLocationSource } {
-  if (input.currentLocationSource === 'manual' && !input.gpsLocationConfirmed) {
+  if (
+    input.currentLocationSource === 'manual' &&
+    input.hasActiveMovement !== false &&
+    !input.gpsLocationConfirmed
+  ) {
     return {
       location: input.currentLocation,
       source: 'manual',
@@ -48,4 +53,27 @@ export function resolveCurrentLocation(input: {
     location: input.gpsLocation,
     source: 'gps',
   };
+}
+
+export type OperationalTruckStatus =
+  'available' | 'in_transit' | 'standby' | 'at_customer' | 'maintenance';
+
+export function resolveIdleTruckStatus(input: {
+  currentStatus: OperationalTruckStatus;
+  currentLocation: string;
+  geofences: readonly {
+    geofenceName: string | null;
+    type: 'plant' | 'customer' | 'service' | 'other';
+  }[];
+}): OperationalTruckStatus {
+  if (input.currentStatus === 'maintenance') return 'maintenance';
+
+  const location = normalizeLocation(input.currentLocation);
+  const geofence = input.geofences.find(
+    (candidate) => normalizeLocation(candidate.geofenceName) === location,
+  );
+
+  if (geofence?.type === 'plant') return 'available';
+  if (geofence?.type === 'customer') return 'at_customer';
+  return 'standby';
 }

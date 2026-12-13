@@ -1,6 +1,6 @@
-import { inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '@fleet/database';
-import { geofenceZones, trucks } from '@fleet/database/schema';
+import { geofenceZones, movements, trucks } from '@fleet/database/schema';
 import {
   findMatchingGeofence,
   getDistanceMeters,
@@ -10,6 +10,7 @@ import {
   isConfirmedGpsLocationChange,
   MOVEMENT_THRESHOLD_METERS,
   resolveCurrentLocation,
+  resolveIdleTruckStatus,
 } from './location-policy';
 
 const ADDRESS_LOOKUP_CONCURRENCY = 3;
@@ -38,6 +39,23 @@ export async function processBatchTruckLocations(
     db.select().from(trucks).where(inArray(trucks.truckNum, truckNums)),
     db.select().from(geofenceZones),
   ]);
+  if (existingTrucks.length === 0) return;
+
+  const activeMovementRows = await db
+    .select({ truckId: movements.truckId })
+    .from(movements)
+    .where(
+      and(
+        inArray(
+          movements.truckId,
+          existingTrucks.map((truck) => truck.id),
+        ),
+        eq(movements.status, 'in_progress'),
+      ),
+    );
+  const activeMovementTruckIds = new Set(
+    activeMovementRows.map((movement) => movement.truckId),
+  );
 
   const truckMap = new Map(
     existingTrucks.map((truck) => [truck.truckNum, truck]),
@@ -194,9 +212,17 @@ export async function processBatchTruckLocations(
         currentLocationSource: existing.currentLocSource,
         gpsLocation: finalLocation,
         gpsLocationConfirmed,
+        hasActiveMovement: activeMovementTruckIds.has(existing.id),
       });
+      const status = activeMovementTruckIds.has(existing.id)
+        ? existing.status
+        : resolveIdleTruckStatus({
+            currentStatus: existing.status,
+            currentLocation: operationalLocation.location,
+            geofences: allZones,
+          });
 
-      return sql`(${input.truckNum}, ${input.newLat}::double precision, ${input.newLon}::double precision, ${input.speed}::integer, ${operationalLocation.location}, ${operationalLocation.source}::truck_location_source, ${finalLocation}, ${finalLat}::double precision, ${finalLon}::double precision, ${locationUpdatedAt}::timestamptz)`;
+      return sql`(${input.truckNum}, ${input.newLat}::double precision, ${input.newLon}::double precision, ${input.speed}::integer, ${operationalLocation.location}, ${operationalLocation.source}::truck_location_source, ${finalLocation}, ${finalLat}::double precision, ${finalLon}::double precision, ${status}::truck_status, ${locationUpdatedAt}::timestamptz)`;
     },
   );
 
@@ -211,8 +237,9 @@ export async function processBatchTruckLocations(
       gps_current_loc = v.gps_current_loc,
       gps_location_lat = v.gps_location_lat,
       gps_location_lon = v.gps_location_lon,
+      status = v.status,
       location_updated_at = v.location_updated_at
-    FROM (VALUES ${sql.join(valueRows, sql`, `)}) AS v(truck_num, lat, lon, speed, current_loc, current_loc_source, gps_current_loc, gps_location_lat, gps_location_lon, location_updated_at)
+    FROM (VALUES ${sql.join(valueRows, sql`, `)}) AS v(truck_num, lat, lon, speed, current_loc, current_loc_source, gps_current_loc, gps_location_lat, gps_location_lon, status, location_updated_at)
     WHERE t.truck_num = v.truck_num
   `);
 

@@ -67,6 +67,24 @@ export const cancelMovementRequestSchema = z
   })
   .strict();
 
+export const closeAllActiveMovementsRequestSchema = z
+  .object({
+    message: z.string().trim().min(1).max(500),
+    expectedMovementIds: z.array(uuidSchema).max(1000),
+    manualPlantConfirmationIds: z.array(uuidSchema).max(1000),
+    returnedSkidStates: z
+      .array(
+        z
+          .object({
+            movementId: uuidSchema,
+            state: z.enum(['empty', 'loaded']),
+          })
+          .strict(),
+      )
+      .max(1000),
+  })
+  .strict();
+
 export const changeDispatchDestinationRequestSchema = z
   .object({
     customerId: uuidSchema,

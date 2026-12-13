@@ -2,6 +2,7 @@ import { db, type DbTransaction } from '@fleet/database';
 import { formatDbError } from '@fleet/database/errors';
 import {
   and,
+  asc,
   desc,
   eq,
   gte,
@@ -21,6 +22,7 @@ import {
   trucks,
 } from '@fleet/database/schema';
 import { alias } from 'drizzle-orm/pg-core';
+import { getBulkCloseDecision } from './bulk-close-policy';
 import { getDispatchDestinationChangePolicy } from './destination-change-policy';
 
 export type DispatchTrackingMode = 'live' | 'manual';
@@ -139,6 +141,43 @@ export interface MovementListItem {
 export interface MovementListPage {
   items: MovementListItem[];
   nextOffset: number | null;
+}
+
+export interface CloseAllMovementsPreviewItem {
+  movementId: string;
+  truckNum: string;
+  type: (typeof movements.$inferSelect)['type'];
+  trackingMode: DispatchTrackingMode;
+  currentLocation: string;
+  gpsCurrentLocation: string | null;
+  gpsLocationUpdatedAt: string | null;
+  incomingSkidId: string | null;
+  incomingSkidNum: string | null;
+  suggestedAction: 'complete' | 'cancel';
+}
+
+export interface CloseAllMovementsPreview {
+  items: CloseAllMovementsPreviewItem[];
+  generatedAt: string;
+}
+
+export interface CloseAllActiveMovementsInput {
+  message: string;
+  expectedMovementIds: string[];
+  manualPlantConfirmationIds: string[];
+  returnedSkidStates: { movementId: string; state: skidInState }[];
+}
+
+export interface CloseAllMovementsOutcome {
+  movementId: string;
+  truckNum: string;
+  status: 'completed' | 'cancelled' | 'failed';
+  detail: string | null;
+}
+
+export interface CloseAllMovementsResult {
+  outcomes: CloseAllMovementsOutcome[];
+  gpsLocationRefreshPendingCount: number;
 }
 
 const outgoingSkids = alias(skids, 'outgoing_skids');
@@ -486,6 +525,282 @@ export function listActiveMovements(
     desc(movements.createdAt),
     desc(movements.id),
   ]);
+}
+
+async function getActiveMovementsForBulkClose() {
+  const rows = await db
+    .select({
+      movementId: movements.id,
+      truckId: movements.truckId,
+      type: movements.type,
+      trackingMode: movements.trackingMode,
+      truckNum: trucks.truckNum,
+      currentLocation: trucks.currentLoc,
+      gpsCurrentLocation: trucks.gpsCurrentLoc,
+      gpsLocationUpdatedAt: trucks.locationUpdatedAt,
+      incomingSkidId: movements.skidIdIn,
+      incomingSkidNum: incomingSkids.skidNum,
+    })
+    .from(movements)
+    .innerJoin(trucks, eq(movements.truckId, trucks.id))
+    .leftJoin(incomingSkids, eq(movements.skidIdIn, incomingSkids.id))
+    .where(eq(movements.status, 'in_progress'))
+    .orderBy(asc(trucks.truckNum), asc(movements.id));
+
+  return rows;
+}
+
+export async function getCloseAllMovementsPreview(): Promise<CloseAllMovementsPreview> {
+  try {
+    const now = new Date();
+    const rows = await getActiveMovementsForBulkClose();
+
+    return {
+      generatedAt: now.toISOString(),
+      items: rows.map((row) => ({
+        movementId: row.movementId,
+        truckNum: row.truckNum,
+        type: row.type,
+        trackingMode: row.trackingMode,
+        currentLocation: row.currentLocation,
+        gpsCurrentLocation: row.gpsCurrentLocation,
+        gpsLocationUpdatedAt: row.gpsLocationUpdatedAt?.toISOString() ?? null,
+        incomingSkidId: row.incomingSkidId,
+        incomingSkidNum: row.incomingSkidNum,
+        suggestedAction: getBulkCloseDecision({
+          type: row.type,
+          trackingMode: row.trackingMode,
+          gpsCurrentLocation: row.gpsCurrentLocation,
+          gpsLocationUpdatedAt: row.gpsLocationUpdatedAt,
+          manualPlantArrivalConfirmed: false,
+          now,
+        }),
+      })),
+    };
+  } catch (error) {
+    throw formatDbError(error);
+  }
+}
+
+function getBulkCloseErrorMessage(error: unknown, fallback: string) {
+  return error instanceof Error && error.message.trim()
+    ? error.message
+    : fallback;
+}
+
+function isMovementActionError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'status' in error &&
+    typeof error.status === 'number'
+  );
+}
+
+export async function closeAllActiveMovements(
+  input: CloseAllActiveMovementsInput,
+): Promise<CloseAllMovementsResult> {
+  try {
+    const rows = await getActiveMovementsForBulkClose();
+    const currentIds = rows.map((row) => row.movementId).sort();
+    const expectedIds = [...input.expectedMovementIds].sort();
+    if (
+      currentIds.length !== expectedIds.length ||
+      currentIds.some((movementId, index) => movementId !== expectedIds[index])
+    ) {
+      throw movementActionError(
+        'The active movements changed. Refresh the list and review them before closing.',
+        409,
+        'ACTIVE_MOVEMENTS_CHANGED',
+      );
+    }
+
+    const rowsById = new Map(rows.map((row) => [row.movementId, row]));
+    const manualPlantConfirmationIds = new Set(
+      input.manualPlantConfirmationIds,
+    );
+    const returnedSkidStates = new Map(
+      input.returnedSkidStates.map(({ movementId, state }) => [
+        movementId,
+        state,
+      ]),
+    );
+
+    for (const movementId of manualPlantConfirmationIds) {
+      const row = rowsById.get(movementId);
+      if (!row || row.trackingMode !== 'manual') {
+        throw movementActionError(
+          'A manual plant-arrival confirmation does not match an active manual movement.',
+          400,
+          'INVALID_MANUAL_PLANT_CONFIRMATION',
+        );
+      }
+    }
+
+    for (const movementId of returnedSkidStates.keys()) {
+      const row = rowsById.get(movementId);
+      if (!row || !row.incomingSkidId) {
+        throw movementActionError(
+          'A returned skid state does not match an active movement with a returned skid.',
+          400,
+          'INVALID_RETURNED_SKID_STATE',
+        );
+      }
+    }
+
+    const now = new Date();
+    const outcomes: CloseAllMovementsOutcome[] = [];
+
+    for (const row of rows) {
+      const decision = getBulkCloseDecision({
+        type: row.type,
+        trackingMode: row.trackingMode,
+        gpsCurrentLocation: row.gpsCurrentLocation,
+        gpsLocationUpdatedAt: row.gpsLocationUpdatedAt,
+        manualPlantArrivalConfirmed: manualPlantConfirmationIds.has(
+          row.movementId,
+        ),
+        now,
+      });
+
+      if (decision === 'complete' && row.incomingSkidId) {
+        const skidInState = returnedSkidStates.get(row.movementId);
+        if (!skidInState) {
+          try {
+            await cancelMovement({
+              movementId: row.movementId,
+              reason: input.message,
+            });
+            outcomes.push({
+              movementId: row.movementId,
+              truckNum: row.truckNum,
+              status: 'cancelled',
+              detail:
+                'Cancelled because the returned skid state was not selected.',
+            });
+          } catch (error) {
+            outcomes.push({
+              movementId: row.movementId,
+              truckNum: row.truckNum,
+              status: 'failed',
+              detail: getBulkCloseErrorMessage(
+                error,
+                'Could not cancel this movement.',
+              ),
+            });
+          }
+          continue;
+        }
+      }
+
+      if (decision === 'complete') {
+        try {
+          await completeMovement({
+            movementId: row.movementId,
+            skidIdIn: row.incomingSkidId,
+            note: input.message,
+            skidInState: returnedSkidStates.get(row.movementId) ?? 'empty',
+          });
+          outcomes.push({
+            movementId: row.movementId,
+            truckNum: row.truckNum,
+            status: 'completed',
+            detail: null,
+          });
+          continue;
+        } catch (completionError) {
+          try {
+            await cancelMovement({
+              movementId: row.movementId,
+              reason: input.message,
+            });
+            outcomes.push({
+              movementId: row.movementId,
+              truckNum: row.truckNum,
+              status: 'cancelled',
+              detail: `Could not finish; cancelled instead. ${getBulkCloseErrorMessage(
+                completionError,
+                'Completion checks failed.',
+              )}`,
+            });
+            continue;
+          } catch (cancellationError) {
+            outcomes.push({
+              movementId: row.movementId,
+              truckNum: row.truckNum,
+              status: 'failed',
+              detail: `Could not finish or cancel. ${getBulkCloseErrorMessage(
+                cancellationError,
+                'Movement could not be closed.',
+              )}`,
+            });
+            continue;
+          }
+        }
+      }
+
+      try {
+        await cancelMovement({
+          movementId: row.movementId,
+          reason: input.message,
+        });
+        outcomes.push({
+          movementId: row.movementId,
+          truckNum: row.truckNum,
+          status: 'cancelled',
+          detail: null,
+        });
+      } catch (error) {
+        outcomes.push({
+          movementId: row.movementId,
+          truckNum: row.truckNum,
+          status: 'failed',
+          detail: getBulkCloseErrorMessage(
+            error,
+            'Could not cancel this movement.',
+          ),
+        });
+      }
+    }
+
+    const closedTruckIds = Array.from(
+      new Set(
+        rows
+          .filter((row) =>
+            outcomes.some(
+              (outcome) =>
+                outcome.movementId === row.movementId &&
+                outcome.status !== 'failed',
+            ),
+          )
+          .map((row) => row.truckId),
+      ),
+    );
+    const remainingActiveTrucks = closedTruckIds.length
+      ? await db
+          .select({ truckId: movements.truckId })
+          .from(movements)
+          .where(
+            and(
+              inArray(movements.truckId, closedTruckIds),
+              eq(movements.status, 'in_progress'),
+            ),
+          )
+      : [];
+    const activeTruckIds = new Set(
+      remainingActiveTrucks.map((row) => row.truckId),
+    );
+
+    return {
+      outcomes,
+      gpsLocationRefreshPendingCount: closedTruckIds.filter(
+        (truckId) => !activeTruckIds.has(truckId),
+      ).length,
+    };
+  } catch (error) {
+    if (isMovementActionError(error)) throw error;
+    throw formatDbError(error);
+  }
 }
 
 export function listMovementHistory(

@@ -12,12 +12,14 @@ import {
   changeDispatchDestination,
   cancelMovement,
   cancelTrip,
+  closeAllActiveMovements,
   movementsFeatureAvailable,
   movementsFeatureUnavailableResponse,
   completeMovement,
   createDispatch,
   createServiceOrOthers,
   createPickup,
+  getCloseAllMovementsPreview,
   listActiveMovements,
   listMovementHistory,
   manualDispatchAction,
@@ -28,6 +30,7 @@ import { getMovementActionError } from '@/lib/movements/movement-api-errors';
 import {
   completeMovementRequestSchema,
   cancelMovementRequestSchema,
+  closeAllActiveMovementsRequestSchema,
   changeDispatchDestinationRequestSchema,
   createDispatchRequestSchema,
   createServiceOrOthersRequestSchema,
@@ -321,6 +324,42 @@ export async function cancelMovementAction(
     },
     false,
     ['/plant-status'],
+  );
+}
+
+export async function getCloseAllMovementsPreviewAction(): Promise<
+  ActionResult<Awaited<ReturnType<typeof getCloseAllMovementsPreview>>>
+> {
+  if (!movementsFeatureAvailable) {
+    return unavailableAction(movementsFeatureUnavailableResponse);
+  }
+
+  return runMovementQuery(
+    'Failed to preview closing all movements',
+    getCloseAllMovementsPreview,
+  );
+}
+
+export async function closeAllActiveMovementsAction(
+  input: unknown,
+): Promise<ActionResult<Awaited<ReturnType<typeof closeAllActiveMovements>>>> {
+  if (!movementsFeatureAvailable) {
+    return unavailableAction(movementsFeatureUnavailableResponse);
+  }
+
+  const parsed = closeAllActiveMovementsRequestSchema.safeParse(input);
+  if (!parsed.success) {
+    return invalidActionInput(
+      parsed.error,
+      'Invalid close-all-movements request',
+    );
+  }
+
+  return runMovement(
+    'Failed to close all movements',
+    () => closeAllActiveMovements(parsed.data),
+    false,
+    ['/movements', '/plant-status'],
   );
 }
 

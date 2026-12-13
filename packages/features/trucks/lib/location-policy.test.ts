@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   isConfirmedGpsLocationChange,
   resolveCurrentLocation,
+  resolveIdleTruckStatus,
 } from './location-policy';
 
 test('does not treat the first GPS fix as a confirmed location change', () => {
@@ -74,5 +75,63 @@ test('resumes GPS as the location source after a confirmed change', () => {
       gpsLocationConfirmed: true,
     }),
     { location: 'Customer Site', source: 'gps' },
+  );
+});
+
+test('resumes GPS after a manual movement is no longer active', () => {
+  assert.deepEqual(
+    resolveCurrentLocation({
+      currentLocation: 'GASTECH PLANT',
+      currentLocationSource: 'manual',
+      gpsLocation: 'Customer Site',
+      gpsLocationConfirmed: false,
+      hasActiveMovement: false,
+    }),
+    { location: 'Customer Site', source: 'gps' },
+  );
+});
+
+test('keeps manual location while the movement is active', () => {
+  assert.deepEqual(
+    resolveCurrentLocation({
+      currentLocation: 'Customer Site',
+      currentLocationSource: 'manual',
+      gpsLocation: 'Nearby Address',
+      gpsLocationConfirmed: false,
+      hasActiveMovement: true,
+    }),
+    { location: 'Customer Site', source: 'manual' },
+  );
+});
+
+test('reconciles an idle truck status from its resolved geofence', () => {
+  const geofences = [
+    { geofenceName: 'GASTECH PLANT', type: 'plant' as const },
+    { geofenceName: 'Customer Site', type: 'customer' as const },
+  ];
+
+  assert.equal(
+    resolveIdleTruckStatus({
+      currentStatus: 'standby',
+      currentLocation: ' customer site ',
+      geofences,
+    }),
+    'at_customer',
+  );
+  assert.equal(
+    resolveIdleTruckStatus({
+      currentStatus: 'at_customer',
+      currentLocation: 'Gastech Plant',
+      geofences,
+    }),
+    'available',
+  );
+  assert.equal(
+    resolveIdleTruckStatus({
+      currentStatus: 'maintenance',
+      currentLocation: 'GASTECH PLANT',
+      geofences,
+    }),
+    'maintenance',
   );
 });

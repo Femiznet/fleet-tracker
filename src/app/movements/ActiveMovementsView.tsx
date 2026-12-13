@@ -14,6 +14,7 @@ import {
 import type { ActionResult } from '@/actions/action-result';
 import { ClearFieldButton } from '@/components/ClearFieldButton';
 import { Skeleton } from '@/components/ui/skeleton';
+import { SafePackage } from '@/components/ui/safe-package';
 import { listReturnableSkidsAction } from '@/actions/skids';
 import { listDispatchTrucksAction } from '@/actions/trucks';
 import type {
@@ -39,6 +40,7 @@ import {
   getTripRouteLabel,
 } from './movement-ui';
 import { ChangeDispatchDestination } from './ChangeDispatchDestination';
+import { CloseAllMovementsControl } from './CloseAllMovementsControl';
 
 const PAGE_SIZE = 25;
 const FLEET_DATA_REFRESH_INTERVAL_MS = 30_000;
@@ -997,6 +999,16 @@ export function ActiveMovementsView({
           </p>
         </div>
       </div>
+
+      <SafePackage
+        fallback={
+          <p role="alert" className="mb-4 text-sm text-[var(--critical)]">
+            Close-all-movements controls could not be displayed.
+          </p>
+        }
+      >
+        <CloseAllMovementsControl />
+      </SafePackage>
 
       {hydrationError && (
         <p role="alert" className="mb-3 text-sm text-[var(--critical)]">
