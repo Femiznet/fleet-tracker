@@ -9,6 +9,8 @@ DECLARE
   v_active_skid_id UUID;
   v_skid_origin VARCHAR;
   v_customer_geofence VARCHAR;
+  v_geofence_type geofence_zone_type;
+  v_has_active_movement BOOLEAN;
 BEGIN
   IF current_setting(
     'app.dispatch_tracking_mode_reconcile_location_update',
@@ -27,6 +29,34 @@ BEGIN
     OR NEW.gps_current_loc IS DISTINCT FROM OLD.gps_current_loc
     OR NEW.current_loc_source IS DISTINCT FROM OLD.current_loc_source
   THEN
+    SELECT EXISTS (
+      SELECT 1
+      FROM movements
+      WHERE truck_id = NEW.id
+        AND status = 'in_progress'
+    )
+    INTO v_has_active_movement;
+
+    IF NOT v_has_active_movement THEN
+      SELECT type
+      INTO v_geofence_type
+      FROM geofence_zones
+      WHERE UPPER(TRIM(geofence_name)) = UPPER(TRIM(NEW.current_loc))
+      LIMIT 1;
+
+      IF v_geofence_type IS NULL THEN
+        NEW.status := 'in_transit';
+      ELSIF v_geofence_type = 'customer' THEN
+        NEW.status := 'at_customer';
+      ELSIF v_geofence_type = 'plant'
+        AND NEW.status NOT IN ('maintenance', 'standby')
+      THEN
+        NEW.status := 'available';
+      END IF;
+
+      RETURN NEW;
+    END IF;
+
     SELECT m.id, m.type, m.tracking_mode, COALESCE(m.skid_id_out, m.skid_id_in), c.geofence_name
     INTO v_movement_id, v_movement_type, v_tracking_mode, v_active_skid_id, v_customer_geofence
     FROM movements m
@@ -37,8 +67,11 @@ BEGIN
     LIMIT 1;
 
     IF NOT FOUND THEN
+      NEW.status := 'in_transit';
       RETURN NEW;
     END IF;
+
+    NEW.status := 'in_transit';
 
     -- Retain arrival evidence even while manual tracking controls the displayed location.
     IF NEW.gps_current_loc IS NOT NULL THEN
@@ -86,7 +119,9 @@ BEGIN
             AND direction = 'outbound'
             AND status = 'in_transit';
 
-        ELSIF OLD.status = 'at_customer' AND TRIM(NEW.current_loc) != TRIM(v_customer_geofence) THEN
+        ELSIF TRIM(OLD.current_loc) = TRIM(v_customer_geofence)
+          AND TRIM(NEW.current_loc) != TRIM(v_customer_geofence)
+        THEN
           NEW.status := 'in_transit';
 
           IF v_active_skid_id IS NOT NULL THEN
@@ -166,6 +201,7 @@ BEGIN
 
   END IF;
 
+  NEW.status := 'in_transit';
   RETURN NEW;
 END;
 $$;

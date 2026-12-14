@@ -134,4 +134,32 @@ test('reconciles an idle truck status from its resolved geofence', () => {
     }),
     'maintenance',
   );
+
+  assert.equal(
+    resolveIdleTruckStatus({
+      currentStatus: 'standby',
+      currentLocation: ' GASTECH PLANT ',
+      geofences,
+    }),
+    'standby',
+  );
+
+  assert.equal(
+    resolveIdleTruckStatus({
+      currentStatus: 'available',
+      currentLocation: 'Unknown Location',
+      geofences,
+    }),
+    'in_transit',
+  );
+
+  assert.equal(
+    resolveIdleTruckStatus({
+      currentStatus: 'at_customer',
+      currentLocation: 'Customer Site',
+      hasActiveMovement: true,
+      geofences,
+    }),
+    'in_transit',
+  );
 });

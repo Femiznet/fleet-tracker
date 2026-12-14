@@ -214,13 +214,12 @@ export async function processBatchTruckLocations(
         gpsLocationConfirmed,
         hasActiveMovement: activeMovementTruckIds.has(existing.id),
       });
-      const status = activeMovementTruckIds.has(existing.id)
-        ? existing.status
-        : resolveIdleTruckStatus({
-            currentStatus: existing.status,
-            currentLocation: operationalLocation.location,
-            geofences: allZones,
-          });
+      const status = resolveIdleTruckStatus({
+        currentStatus: existing.status,
+        currentLocation: operationalLocation.location,
+        hasActiveMovement: activeMovementTruckIds.has(existing.id),
+        geofences: allZones,
+      });
 
       return sql`(${input.truckNum}, ${input.newLat}::double precision, ${input.newLon}::double precision, ${input.speed}::integer, ${operationalLocation.location}, ${operationalLocation.source}::truck_location_source, ${finalLocation}, ${finalLat}::double precision, ${finalLon}::double precision, ${status}::truck_status, ${locationUpdatedAt}::timestamptz)`;
     },

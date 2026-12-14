@@ -61,19 +61,32 @@ export type OperationalTruckStatus =
 export function resolveIdleTruckStatus(input: {
   currentStatus: OperationalTruckStatus;
   currentLocation: string;
+  hasActiveMovement?: boolean;
   geofences: readonly {
     geofenceName: string | null;
     type: 'plant' | 'customer' | 'service' | 'other';
   }[];
 }): OperationalTruckStatus {
-  if (input.currentStatus === 'maintenance') return 'maintenance';
+  if (input.hasActiveMovement) {
+    return 'in_transit';
+  }
 
   const location = normalizeLocation(input.currentLocation);
   const geofence = input.geofences.find(
     (candidate) => normalizeLocation(candidate.geofenceName) === location,
   );
 
-  if (geofence?.type === 'plant') return 'available';
+  if (!geofence) return 'in_transit';
+
   if (geofence?.type === 'customer') return 'at_customer';
-  return 'standby';
+
+  if (
+    geofence.type === 'plant' &&
+    input.currentStatus !== 'maintenance' &&
+    input.currentStatus !== 'standby'
+  ) {
+    return 'available';
+  }
+
+  return input.currentStatus;
 }

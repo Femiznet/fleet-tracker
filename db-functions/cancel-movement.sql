@@ -63,20 +63,31 @@ BEGIN
 
   UPDATE trucks
   SET status = CASE
-    WHEN trucks.status = 'maintenance' THEN 'maintenance'::truck_status
-    WHEN EXISTS (
+    WHEN NOT EXISTS (
       SELECT 1
       FROM geofence_zones
-      WHERE type = 'plant'
-        AND UPPER(TRIM(geofence_name)) = UPPER(TRIM(v_truck_loc))
-    ) THEN 'available'::truck_status
+      WHERE UPPER(TRIM(geofence_name)) = UPPER(TRIM(v_truck_loc))
+    ) THEN 'in_transit'::truck_status
     WHEN EXISTS (
       SELECT 1
       FROM geofence_zones
       WHERE type = 'customer'
         AND UPPER(TRIM(geofence_name)) = UPPER(TRIM(v_truck_loc))
     ) THEN 'at_customer'::truck_status
-    ELSE 'standby'::truck_status
+    WHEN EXISTS (
+      SELECT 1
+      FROM geofence_zones
+      WHERE type = 'plant'
+        AND UPPER(TRIM(geofence_name)) = UPPER(TRIM(v_truck_loc))
+    ) AND trucks.status IN ('maintenance', 'standby')
+      THEN trucks.status
+    WHEN EXISTS (
+      SELECT 1
+      FROM geofence_zones
+      WHERE type = 'plant'
+        AND UPPER(TRIM(geofence_name)) = UPPER(TRIM(v_truck_loc))
+    ) THEN 'available'::truck_status
+    ELSE trucks.status
   END
   WHERE id = v_movement.truck_id;
 
