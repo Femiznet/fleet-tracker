@@ -45,12 +45,19 @@ const STATUS_TAG_CLASSES: Record<YardAuditSkid['status'], string> = {
 };
 const AUDIT_PAGE_SIZE = 5;
 const CONFIRMED_ROW_VISIBLE_MS = 30_000;
+const SEARCH_DEBOUNCE_MS = 300;
 
 function isConfirmedInPlant(skid: YardAuditSkid) {
   return (
     !skid.isInTransit &&
     skid.locationVerificationStatus === 'in_plant' &&
     skid.currentLoc.trim().toUpperCase() === 'GASTECH PLANT'
+  );
+}
+
+function matchesSkidSearch(skid: YardAuditSkid, query: string) {
+  return [skid.skidNum, skid.status, skid.currentLoc].some((value) =>
+    value.toLowerCase().includes(query),
   );
 }
 
@@ -173,24 +180,39 @@ export default function YardAuditClient() {
       setConfirmedPage(1);
       setInTransitPage(1);
       setDebouncedQuery(query);
-    }, 150);
+    }, SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(timeout);
   }, [query]);
 
+  const normalizedQuery = query.trim().toLowerCase();
+  const debouncedNormalizedQuery = debouncedQuery.trim().toLowerCase();
+  const activeConfirmedSkids = confirmedSkids.filter(
+    (skid) => !autoHiddenConfirmedSkidIds.has(skid.id),
+  );
+  const shouldLoadDatabase =
+    debouncedNormalizedQuery === normalizedQuery &&
+    (!normalizedQuery ||
+      ![...pendingSkids, ...activeConfirmedSkids, ...inTransitSkids].some(
+        (skid) => matchesSkidSearch(skid, normalizedQuery),
+      ));
+
   useEffect(() => {
+    if (!shouldLoadDatabase) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadSection('pending', pendingPage, debouncedQuery);
-  }, [loadSection, pendingPage, debouncedQuery]);
+  }, [debouncedQuery, loadSection, pendingPage, shouldLoadDatabase]);
 
   useEffect(() => {
+    if (!shouldLoadDatabase) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadSection('confirmed', confirmedPage, debouncedQuery);
-  }, [confirmedPage, loadSection, debouncedQuery]);
+  }, [confirmedPage, debouncedQuery, loadSection, shouldLoadDatabase]);
 
   useEffect(() => {
+    if (!shouldLoadDatabase) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadSection('in_transit', inTransitPage, debouncedQuery);
-  }, [inTransitPage, loadSection, debouncedQuery]);
+  }, [debouncedQuery, inTransitPage, loadSection, shouldLoadDatabase]);
 
   useEffect(
     () => () => {
@@ -227,18 +249,58 @@ export default function YardAuditClient() {
   ]);
 
   const groups = {
-    confirmed: confirmedSkids.filter(
-      (skid) => !autoHiddenConfirmedSkidIds.has(skid.id),
-    ),
+    confirmed: activeConfirmedSkids,
     pending: pendingSkids,
     inTransit: inTransitSkids,
   };
-  const currentPendingPage = Math.min(pendingPage, pendingPageCount);
-  const pendingPageSkids = pendingSkids;
-  const currentConfirmedPage = Math.min(confirmedPage, confirmedPageCount);
-  const confirmedPageSkids = groups.confirmed;
-  const currentInTransitPage = Math.min(inTransitPage, inTransitPageCount);
-  const inTransitPageSkids = inTransitSkids;
+  const hasActiveListMatch =
+    normalizedQuery !== '' &&
+    [...groups.pending, ...groups.confirmed, ...groups.inTransit].some((skid) =>
+      matchesSkidSearch(skid, normalizedQuery),
+    );
+  const pendingPageSkids =
+    normalizedQuery && !hasActiveListMatch
+      ? []
+      : groups.pending.filter((skid) =>
+          matchesSkidSearch(skid, normalizedQuery),
+        );
+  const confirmedPageSkids =
+    normalizedQuery && !hasActiveListMatch
+      ? []
+      : groups.confirmed.filter((skid) =>
+          matchesSkidSearch(skid, normalizedQuery),
+        );
+  const inTransitPageSkids =
+    normalizedQuery && !hasActiveListMatch
+      ? []
+      : groups.inTransit.filter((skid) =>
+          matchesSkidSearch(skid, normalizedQuery),
+        );
+  const displayPendingTotal = normalizedQuery
+    ? pendingPageSkids.length
+    : pendingTotal;
+  const displayConfirmedTotal = normalizedQuery
+    ? confirmedPageSkids.length
+    : confirmedTotal;
+  const displayInTransitTotal = normalizedQuery
+    ? inTransitPageSkids.length
+    : inTransitTotal;
+  const displayPendingPageCount = normalizedQuery ? 1 : pendingPageCount;
+  const displayConfirmedPageCount = normalizedQuery ? 1 : confirmedPageCount;
+  const displayInTransitPageCount = normalizedQuery ? 1 : inTransitPageCount;
+  const currentPendingPage = Math.min(pendingPage, displayPendingPageCount);
+  const currentConfirmedPage = Math.min(
+    confirmedPage,
+    displayConfirmedPageCount,
+  );
+  const currentInTransitPage = Math.min(
+    inTransitPage,
+    displayInTransitPageCount,
+  );
+  const isDebouncingSearch =
+    normalizedQuery !== '' &&
+    !hasActiveListMatch &&
+    debouncedNormalizedQuery !== normalizedQuery;
 
   const allNonTransit = summary?.allNonTransit ?? 0;
   const confirmedCount = summary?.confirmed ?? 0;
@@ -452,12 +514,7 @@ export default function YardAuditClient() {
           <span className="sr-only">Search by skid number or status</span>
           <input
             value={query}
-            onChange={(event) => {
-              setQuery(event.target.value);
-              setPendingPage(1);
-              setConfirmedPage(1);
-              setInTransitPage(1);
-            }}
+            onChange={(event) => setQuery(event.target.value)}
             placeholder="Search by skid ID or status"
             className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[var(--muted)]"
           />
@@ -467,9 +524,6 @@ export default function YardAuditClient() {
               aria-label="Clear search"
               onClick={() => {
                 setQuery('');
-                setPendingPage(1);
-                setConfirmedPage(1);
-                setInTransitPage(1);
               }}
               className="grid size-8 shrink-0 place-items-center rounded-lg text-[var(--muted)] hover:bg-[var(--surface)]"
             >
@@ -489,19 +543,19 @@ export default function YardAuditClient() {
         <>
           <SkidSection
             title="Pending verification"
-            count={pendingTotal}
+            count={displayPendingTotal}
             description="Confirm each skid only after you physically see it in the plant."
             emptyMessage="No pending skids match your search."
-            isLoading={sectionLoading.pending}
+            isLoading={sectionLoading.pending || isDebouncingSearch}
             error={sectionErrors.pending}
             onRetry={() => loadSection('pending', currentPendingPage)}
             footer={
-              pendingTotal > AUDIT_PAGE_SIZE ? (
+              displayPendingTotal > AUDIT_PAGE_SIZE ? (
                 <SkidPagination
                   label="Pending verification pages"
                   page={currentPendingPage}
                   pageCount={pendingPageCount}
-                  totalCount={pendingTotal}
+                  totalCount={displayPendingTotal}
                   onPageChange={setPendingPage}
                 />
               ) : null
@@ -536,19 +590,19 @@ export default function YardAuditClient() {
 
           <SkidSection
             title="Confirmed in plant"
-            count={confirmedTotal}
+            count={displayConfirmedTotal}
             description="These locations were confirmed during this audit."
             emptyMessage="No confirmed skids match your search."
-            isLoading={sectionLoading.confirmed}
+            isLoading={sectionLoading.confirmed || isDebouncingSearch}
             error={sectionErrors.confirmed}
             onRetry={() => loadSection('confirmed', currentConfirmedPage)}
             footer={
-              confirmedTotal > AUDIT_PAGE_SIZE ? (
+              displayConfirmedTotal > AUDIT_PAGE_SIZE ? (
                 <SkidPagination
                   label="Confirmed in plant pages"
                   page={currentConfirmedPage}
                   pageCount={confirmedPageCount}
-                  totalCount={confirmedTotal}
+                  totalCount={displayConfirmedTotal}
                   onPageChange={setConfirmedPage}
                 />
               ) : null
@@ -581,19 +635,19 @@ export default function YardAuditClient() {
 
           <SkidSection
             title="In transit"
-            count={inTransitTotal}
+            count={displayInTransitTotal}
             description="Active trips are protected from the normal reset and cannot be yard-confirmed."
             emptyMessage="No in-transit skids match your search."
-            isLoading={sectionLoading.inTransit}
+            isLoading={sectionLoading.inTransit || isDebouncingSearch}
             error={sectionErrors.inTransit}
             onRetry={() => loadSection('in_transit', currentInTransitPage)}
             footer={
-              inTransitTotal > AUDIT_PAGE_SIZE ? (
+              displayInTransitTotal > AUDIT_PAGE_SIZE ? (
                 <SkidPagination
                   label="In-transit skid pages"
                   page={currentInTransitPage}
                   pageCount={inTransitPageCount}
-                  totalCount={inTransitTotal}
+                  totalCount={displayInTransitTotal}
                   onPageChange={setInTransitPage}
                 />
               ) : null
