@@ -1,5 +1,5 @@
 {
-  "id": "3d9f187d-9835-414e-96db-1d107f669d0b",
+  "id": "96c9ffa6-f347-47d2-beb5-ed0e3f12c95d",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -2246,6 +2246,273 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.truck_current_locations": {
+      "name": "truck_current_locations",
+      "schema": "",
+      "columns": {
+        "truck_id": {
+          "name": "truck_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "observation_id": {
+          "name": "observation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "effective_location": {
+          "name": "effective_location",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "effective_lat": {
+          "name": "effective_lat",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "effective_lon": {
+          "name": "effective_lon",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "effective_source": {
+          "name": "effective_source",
+          "type": "truck_location_source",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "effective_at": {
+          "name": "effective_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "truck_current_locations_effective_source_idx": {
+          "name": "truck_current_locations_effective_source_idx",
+          "columns": [
+            {
+              "expression": "effective_source",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "truck_current_locations_truck_id_trucks_id_fk": {
+          "name": "truck_current_locations_truck_id_trucks_id_fk",
+          "tableFrom": "truck_current_locations",
+          "tableTo": "trucks",
+          "columnsFrom": [
+            "truck_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "truck_current_locations_observation_id_truck_location_observations_id_fk": {
+          "name": "truck_current_locations_observation_id_truck_location_observations_id_fk",
+          "tableFrom": "truck_current_locations",
+          "tableTo": "truck_location_observations",
+          "columnsFrom": [
+            "observation_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "truck_current_locations_observation_id_unique": {
+          "name": "truck_current_locations_observation_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "observation_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.truck_location_observations": {
+      "name": "truck_location_observations",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "truck_id": {
+          "name": "truck_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "movement_id": {
+          "name": "movement_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "source": {
+          "name": "source",
+          "type": "truck_location_source",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "observed_at": {
+          "name": "observed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "received_at": {
+          "name": "received_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "lat": {
+          "name": "lat",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "lon": {
+          "name": "lon",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "resolved_location": {
+          "name": "resolved_location",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "geofence_zone_id": {
+          "name": "geofence_zone_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "resolution_method": {
+          "name": "resolution_method",
+          "type": "truck_location_resolution_method",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "truck_location_observations_truck_observed_at_idx": {
+          "name": "truck_location_observations_truck_observed_at_idx",
+          "columns": [
+            {
+              "expression": "truck_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "observed_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "truck_location_observations_movement_idx": {
+          "name": "truck_location_observations_movement_idx",
+          "columns": [
+            {
+              "expression": "movement_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "truck_location_observations_truck_id_trucks_id_fk": {
+          "name": "truck_location_observations_truck_id_trucks_id_fk",
+          "tableFrom": "truck_location_observations",
+          "tableTo": "trucks",
+          "columnsFrom": [
+            "truck_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "truck_location_observations_movement_id_movements_id_fk": {
+          "name": "truck_location_observations_movement_id_movements_id_fk",
+          "tableFrom": "truck_location_observations",
+          "tableTo": "movements",
+          "columnsFrom": [
+            "movement_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "truck_location_observations_geofence_zone_id_geofence_zones_id_fk": {
+          "name": "truck_location_observations_geofence_zone_id_geofence_zones_id_fk",
+          "tableFrom": "truck_location_observations",
+          "tableTo": "geofence_zones",
+          "columnsFrom": [
+            "geofence_zone_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.trucks": {
       "name": "trucks",
       "schema": "",
@@ -2326,6 +2593,14 @@
           "primaryKey": false,
           "notNull": true
         },
+        "operational_state": {
+          "name": "operational_state",
+          "type": "truck_operational_state",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'available'"
+        },
         "status": {
           "name": "status",
           "type": "truck_status",
@@ -2347,6 +2622,21 @@
           "columns": [
             {
               "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "trucks_operational_state_idx": {
+          "name": "trucks_operational_state_idx",
+          "columns": [
+            {
+              "expression": "operational_state",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -3066,12 +3356,32 @@
         "cancelled"
       ]
     },
+    "public.truck_location_resolution_method": {
+      "name": "truck_location_resolution_method",
+      "schema": "public",
+      "values": [
+        "geofence",
+        "address",
+        "manual",
+        "previous",
+        "unknown"
+      ]
+    },
     "public.truck_location_source": {
       "name": "truck_location_source",
       "schema": "public",
       "values": [
         "gps",
         "manual"
+      ]
+    },
+    "public.truck_operational_state": {
+      "name": "truck_operational_state",
+      "schema": "public",
+      "values": [
+        "available",
+        "standby",
+        "maintenance"
       ]
     },
     "public.truck_status": {

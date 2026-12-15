@@ -237,7 +237,7 @@ async function assignWaybillResourcesInTransaction(
   }
 
   const [truck] = await conn
-    .select({ id: trucks.id, status: trucks.status })
+    .select({ id: trucks.id, status: trucks.operationalState })
     .from(trucks)
     .where(eq(trucks.id, input.truck_id))
     .for('update');
@@ -246,7 +246,7 @@ async function assignWaybillResourcesInTransaction(
     throw new AssignmentError('Truck not found', 'TRUCK_NOT_FOUND');
   }
 
-  if (truck.status === 'in_transit' || truck.status === 'maintenance') {
+  if (truck.status === 'maintenance') {
     throw new AssignmentError(
       'Truck is in transit or maintenance',
       'TRUCK_UNAVAILABLE',

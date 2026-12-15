@@ -21,6 +21,7 @@ import { db } from '@fleet/database';
 import {
   geofenceZones,
   movements,
+  truckCurrentLocations,
   trucks,
   type Truck,
 } from '@fleet/database/schema';
@@ -46,7 +47,7 @@ const plantTruckStatusSchema = z
 export type PlantStatusTruckOption = {
   id: string;
   truckNum: string;
-  status: Truck['status'];
+  status: Truck['operationalState'];
   maintenanceNote: string | null;
 };
 
@@ -162,8 +163,12 @@ export async function listDispatchTrucksAction(): Promise<
       })
       .from(trucks)
       .leftJoin(
+        truckCurrentLocations,
+        eq(truckCurrentLocations.truckId, trucks.id),
+      )
+      .leftJoin(
         geofenceZones,
-        sql`UPPER(TRIM(${trucks.currentLoc})) = UPPER(TRIM(${geofenceZones.geofenceName}))`,
+        sql`UPPER(TRIM(COALESCE(${truckCurrentLocations.effectiveLocation}, ${trucks.currentLoc}))) = UPPER(TRIM(${geofenceZones.geofenceName}))`,
       )
       .leftJoin(
         movements,
@@ -172,13 +177,16 @@ export async function listDispatchTrucksAction(): Promise<
           eq(movements.status, 'in_progress'),
         ),
       )
-      .where(and(ne(trucks.status, 'maintenance'), isNull(movements.id)))
+      .where(
+        and(ne(trucks.operationalState, 'maintenance'), isNull(movements.id)),
+      )
       .orderBy(desc(trucks.truckNum));
 
     return {
       success: true,
       data: rows.map((row) => ({
         ...row.truck,
+        status: row.truck.operationalState,
         isAtPlant: row.isAtPlant,
         geofenceType: row.geofenceType,
       })),
@@ -206,10 +214,18 @@ export async function listMaintenanceTrucksAction(): Promise<
           eq(movements.status, 'in_progress'),
         ),
       )
-      .where(and(eq(trucks.status, 'maintenance'), isNull(movements.id)))
+      .where(
+        and(eq(trucks.operationalState, 'maintenance'), isNull(movements.id)),
+      )
       .orderBy(desc(trucks.truckNum));
 
-    return { success: true, data: rows.map((row) => row.truck) };
+    return {
+      success: true,
+      data: rows.map((row) => ({
+        ...row.truck,
+        status: row.truck.operationalState,
+      })),
+    };
   } catch (error) {
     return {
       success: false,
@@ -232,13 +248,17 @@ export async function searchPlantStatusTrucksAction(
       .select({
         id: trucks.id,
         truckNum: trucks.truckNum,
-        status: trucks.status,
+        status: trucks.operationalState,
         maintenanceNote: trucks.maintenanceNote,
       })
       .from(trucks)
+      .leftJoin(
+        truckCurrentLocations,
+        eq(truckCurrentLocations.truckId, trucks.id),
+      )
       .innerJoin(
         geofenceZones,
-        sql`UPPER(TRIM(${trucks.currentLoc})) = UPPER(TRIM(${geofenceZones.geofenceName}))`,
+        sql`UPPER(TRIM(COALESCE(${truckCurrentLocations.effectiveLocation}, ${trucks.currentLoc}))) = UPPER(TRIM(${geofenceZones.geofenceName}))`,
       )
       .leftJoin(
         movements,
@@ -252,7 +272,11 @@ export async function searchPlantStatusTrucksAction(
           ilike(trucks.truckNum, `%${parsed.data}%`),
           eq(geofenceZones.type, 'plant'),
           sql`UPPER(TRIM(${geofenceZones.geofenceName})) = 'GASTECH PLANT'`,
-          inArray(trucks.status, ['available', 'standby', 'maintenance']),
+          inArray(trucks.operationalState, [
+            'available',
+            'standby',
+            'maintenance',
+          ]),
           isNull(movements.id),
         ),
       )
@@ -340,7 +364,7 @@ export async function updatePlantStatusTruckAction(
       const [updated] = await tx
         .update(trucks)
         .set({
-          status: parsed.data.status,
+          operationalState: parsed.data.status,
           maintenanceNote:
             parsed.data.status === 'maintenance'
               ? (parsed.data.maintenanceNote?.trim() ?? null)
@@ -350,7 +374,7 @@ export async function updatePlantStatusTruckAction(
         .returning({
           id: trucks.id,
           truckNum: trucks.truckNum,
-          status: trucks.status,
+          status: trucks.operationalState,
           maintenanceNote: trucks.maintenanceNote,
         });
 

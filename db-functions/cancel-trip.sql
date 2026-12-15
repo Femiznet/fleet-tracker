@@ -101,7 +101,8 @@ BEGIN
           WHEN v_movement.tracking_mode = 'manual' THEN lon
           ELSE gps_location_lon
         END,
-        status = 'available'
+        status = 'available',
+        operational_state = 'available'::truck_operational_state
     WHERE id = v_movement.truck_id;
 
     PERFORM set_config('app.trip_cancellation_location_update', 'false', TRUE);
@@ -142,7 +143,8 @@ BEGIN
           WHEN v_movement.tracking_mode = 'manual' THEN lon
           ELSE gps_location_lon
         END,
-        status = 'at_customer'
+        status = 'at_customer',
+        operational_state = 'available'::truck_operational_state
     WHERE id = v_movement.truck_id;
 
     PERFORM set_config('app.trip_cancellation_location_update', 'false', TRUE);

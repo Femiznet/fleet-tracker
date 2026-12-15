@@ -8,7 +8,11 @@ import {
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
-import { truckLocationSourceEnum, truckStatusEnum } from './enums';
+import {
+  truckLocationSourceEnum,
+  truckOperationalStateEnum,
+  truckStatusEnum,
+} from './enums';
 
 export const trucks = pgTable(
   'trucks',
@@ -29,10 +33,16 @@ export const trucks = pgTable(
     gpsLocationLon: doublePrecision('gps_location_lon'),
     locationUpdatedAt: timestamp('location_updated_at', { withTimezone: true }),
     speed: integer('speed').notNull(),
+    operationalState: truckOperationalStateEnum('operational_state')
+      .notNull()
+      .default('available'),
     status: truckStatusEnum('status').notNull().default('available'),
     maintenanceNote: text('maintenance_note'),
   },
-  (table) => [index('trucks_status_idx').on(table.status)],
+  (table) => [
+    index('trucks_status_idx').on(table.status),
+    index('trucks_operational_state_idx').on(table.operationalState),
+  ],
 );
 
 export type Truck = typeof trucks.$inferSelect;

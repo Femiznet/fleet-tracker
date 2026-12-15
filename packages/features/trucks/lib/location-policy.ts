@@ -29,12 +29,13 @@ export function resolveCurrentLocation(input: {
   currentLocationSource: TruckLocationSource;
   gpsLocation: string | null;
   gpsLocationConfirmed: boolean;
-  hasActiveMovement?: boolean;
+  activeTrackingMode?: 'live' | 'manual';
 }): { location: string; source: TruckLocationSource } {
   if (
     input.currentLocationSource === 'manual' &&
-    input.hasActiveMovement !== false &&
-    !input.gpsLocationConfirmed
+    (input.activeTrackingMode !== 'live' ||
+      !input.gpsLocationConfirmed ||
+      input.gpsLocation === null)
   ) {
     return {
       location: input.currentLocation,

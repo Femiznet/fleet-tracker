@@ -14,6 +14,8 @@ export {
   tripDirectionEnum,
   tripStatusEnum,
   truckLocationSourceEnum,
+  truckLocationResolutionMethodEnum,
+  truckOperationalStateEnum,
   truckStatusEnum,
   waybillAssignmentEndReasonEnum,
   waybillStageLogTypeEnum,
@@ -70,6 +72,14 @@ export {
   type SkidState,
 } from './plant-status';
 export { trucks, type Truck, type NewTruck } from './trucks';
+export {
+  truckLocationObservations,
+  truckCurrentLocations,
+  type TruckLocationObservation,
+  type NewTruckLocationObservation,
+  type TruckCurrentLocation,
+  type NewTruckCurrentLocation,
+} from './truck-locations';
 export type {
   AvailableTrucks,
   CustomerUpdateMessage,

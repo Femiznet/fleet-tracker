@@ -72,7 +72,7 @@ export async function listLogisticsOptions(): Promise<LogisticsOptions> {
         truckNum: trucks.truckNum,
       })
       .from(trucks)
-      .where(ne(trucks.status, 'maintenance'))
+      .where(ne(trucks.operationalState, 'maintenance'))
       .orderBy(asc(trucks.truckNum)),
     db
       .select({ id: motormates.id, name: motormates.name })

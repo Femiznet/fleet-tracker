@@ -13,7 +13,9 @@ CREATE TYPE "public"."skid_status" AS ENUM('available', 'in_transit', 'at_custom
 CREATE TYPE "public"."tracking_mode" AS ENUM('live', 'manual');--> statement-breakpoint
 CREATE TYPE "public"."direction" AS ENUM('outbound', 'inbound');--> statement-breakpoint
 CREATE TYPE "public"."trip_status" AS ENUM('in_transit', 'arrived', 'cancelled');--> statement-breakpoint
+CREATE TYPE "public"."truck_location_resolution_method" AS ENUM('geofence', 'address', 'manual', 'previous', 'unknown');--> statement-breakpoint
 CREATE TYPE "public"."truck_location_source" AS ENUM('gps', 'manual');--> statement-breakpoint
+CREATE TYPE "public"."truck_operational_state" AS ENUM('available', 'standby', 'maintenance');--> statement-breakpoint
 CREATE TYPE "public"."truck_status" AS ENUM('available', 'in_transit', 'standby', 'at_customer', 'maintenance');--> statement-breakpoint
 CREATE TYPE "public"."waybill_assignment_end_reason" AS ENUM('trip_completed', 'reassigned', 'legacy_import');--> statement-breakpoint
 CREATE TYPE "public"."waybill_stage_log_type" AS ENUM('SKID_LOADING_TIME', 'OPERATION_TO_LOG', 'LOGISTICS_TO_ERP', 'ERP_TO_LOGISTICS', 'GATE_OUT_TIME');--> statement-breakpoint
@@ -266,6 +268,31 @@ CREATE TABLE "trips" (
 	"gps_arrived_at" timestamp with time zone
 );
 --> statement-breakpoint
+CREATE TABLE "truck_current_locations" (
+	"truck_id" uuid PRIMARY KEY NOT NULL,
+	"observation_id" uuid NOT NULL,
+	"effective_location" varchar(255) NOT NULL,
+	"effective_lat" double precision NOT NULL,
+	"effective_lon" double precision NOT NULL,
+	"effective_source" "truck_location_source" NOT NULL,
+	"effective_at" timestamp with time zone NOT NULL,
+	CONSTRAINT "truck_current_locations_observation_id_unique" UNIQUE("observation_id")
+);
+--> statement-breakpoint
+CREATE TABLE "truck_location_observations" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"truck_id" uuid NOT NULL,
+	"movement_id" uuid,
+	"source" "truck_location_source" NOT NULL,
+	"observed_at" timestamp with time zone NOT NULL,
+	"received_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"lat" double precision NOT NULL,
+	"lon" double precision NOT NULL,
+	"resolved_location" varchar(255) NOT NULL,
+	"geofence_zone_id" uuid,
+	"resolution_method" "truck_location_resolution_method" NOT NULL
+);
+--> statement-breakpoint
 CREATE TABLE "trucks" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"truck_num" varchar(100) NOT NULL,
@@ -279,6 +306,7 @@ CREATE TABLE "trucks" (
 	"gps_location_lon" double precision,
 	"location_updated_at" timestamp with time zone,
 	"speed" integer NOT NULL,
+	"operational_state" "truck_operational_state" DEFAULT 'available' NOT NULL,
 	"status" "truck_status" DEFAULT 'available' NOT NULL,
 	"maintenance_note" text,
 	CONSTRAINT "trucks_truck_num_unique" UNIQUE("truck_num"),
@@ -361,6 +389,11 @@ ALTER TABLE "skid_fillings" ADD CONSTRAINT "skid_fillings_skid_id_skids_id_fk" F
 ALTER TABLE "skid_fillings" ADD CONSTRAINT "skid_fillings_dispenser_id_dispensers_id_fk" FOREIGN KEY ("dispenser_id") REFERENCES "public"."dispensers"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "skids" ADD CONSTRAINT "skids_customer_id_customers_id_fk" FOREIGN KEY ("customer_id") REFERENCES "public"."customers"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "trips" ADD CONSTRAINT "trips_movement_id_movements_id_fk" FOREIGN KEY ("movement_id") REFERENCES "public"."movements"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "truck_current_locations" ADD CONSTRAINT "truck_current_locations_truck_id_trucks_id_fk" FOREIGN KEY ("truck_id") REFERENCES "public"."trucks"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "truck_current_locations" ADD CONSTRAINT "truck_current_locations_observation_id_truck_location_observations_id_fk" FOREIGN KEY ("observation_id") REFERENCES "public"."truck_location_observations"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "truck_location_observations" ADD CONSTRAINT "truck_location_observations_truck_id_trucks_id_fk" FOREIGN KEY ("truck_id") REFERENCES "public"."trucks"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "truck_location_observations" ADD CONSTRAINT "truck_location_observations_movement_id_movements_id_fk" FOREIGN KEY ("movement_id") REFERENCES "public"."movements"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "truck_location_observations" ADD CONSTRAINT "truck_location_observations_geofence_zone_id_geofence_zones_id_fk" FOREIGN KEY ("geofence_zone_id") REFERENCES "public"."geofence_zones"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "waybill_assignments" ADD CONSTRAINT "waybill_assignments_waybill_id_waybills_id_fk" FOREIGN KEY ("waybill_id") REFERENCES "public"."waybills"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "waybill_assignments" ADD CONSTRAINT "waybill_assignments_driver_id_drivers_id_fk" FOREIGN KEY ("driver_id") REFERENCES "public"."drivers"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "waybill_assignments" ADD CONSTRAINT "waybill_assignments_truck_id_trucks_id_fk" FOREIGN KEY ("truck_id") REFERENCES "public"."trucks"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
@@ -394,7 +427,11 @@ CREATE INDEX "skids_location_verification_status_status_idx" ON "skids" USING bt
 CREATE UNIQUE INDEX "unq_skid_num_normalized" ON "skids" USING btree (UPPER(TRIM("skid_num")));--> statement-breakpoint
 CREATE INDEX "trips_movement_status_direction_idx" ON "trips" USING btree ("movement_id","status","direction");--> statement-breakpoint
 CREATE UNIQUE INDEX "unq_active_movement_direction" ON "trips" USING btree ("movement_id","direction") WHERE "trips"."status" != 'cancelled';--> statement-breakpoint
+CREATE INDEX "truck_current_locations_effective_source_idx" ON "truck_current_locations" USING btree ("effective_source");--> statement-breakpoint
+CREATE INDEX "truck_location_observations_truck_observed_at_idx" ON "truck_location_observations" USING btree ("truck_id","observed_at");--> statement-breakpoint
+CREATE INDEX "truck_location_observations_movement_idx" ON "truck_location_observations" USING btree ("movement_id");--> statement-breakpoint
 CREATE INDEX "trucks_status_idx" ON "trucks" USING btree ("status");--> statement-breakpoint
+CREATE INDEX "trucks_operational_state_idx" ON "trucks" USING btree ("operational_state");--> statement-breakpoint
 CREATE INDEX "waybill_assignments_waybill_id_idx" ON "waybill_assignments" USING btree ("waybill_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "waybill_assignments_active_waybill_unique" ON "waybill_assignments" USING btree ("waybill_id") WHERE "waybill_assignments"."ended_at" IS NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "waybill_assignments_active_driver_unique" ON "waybill_assignments" USING btree ("driver_id") WHERE "waybill_assignments"."ended_at" IS NULL;--> statement-breakpoint
@@ -538,7 +575,12 @@ BEGIN
         AND UPPER(TRIM(geofence_name)) = UPPER(TRIM(v_truck_loc))
     ) THEN 'available'::truck_status
     ELSE trucks.status
-  END
+  END,
+      operational_state = CASE
+        WHEN trucks.operational_state IN ('maintenance', 'standby')
+          THEN trucks.operational_state
+        ELSE 'available'::truck_operational_state
+      END
   WHERE id = v_movement.truck_id;
 
   UPDATE skids
@@ -672,7 +714,8 @@ BEGIN
           WHEN v_movement.tracking_mode = 'manual' THEN lon
           ELSE gps_location_lon
         END,
-        status = 'available'
+        status = 'available',
+        operational_state = 'available'::truck_operational_state
     WHERE id = v_movement.truck_id;
 
     PERFORM set_config('app.trip_cancellation_location_update', 'false', TRUE);
@@ -713,7 +756,8 @@ BEGIN
           WHEN v_movement.tracking_mode = 'manual' THEN lon
           ELSE gps_location_lon
         END,
-        status = 'at_customer'
+        status = 'at_customer',
+        operational_state = 'available'::truck_operational_state
     WHERE id = v_movement.truck_id;
 
     PERFORM set_config('app.trip_cancellation_location_update', 'false', TRUE);
@@ -1082,7 +1126,8 @@ BEGIN
   WHERE id = p_movement_id;
 
   UPDATE trucks
-  SET status = 'available'
+  SET status = 'available',
+      operational_state = 'available'::truck_operational_state
   WHERE id = v_movement.truck_id;
 END;
 $$;

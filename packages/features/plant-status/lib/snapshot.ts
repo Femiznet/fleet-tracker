@@ -8,6 +8,7 @@ import {
   movements,
   skids,
   trips,
+  truckCurrentLocations,
   trucks,
   type PlantFleetSnapshot,
 } from '@fleet/database/schema';
@@ -63,12 +64,27 @@ export async function getLivePlantFleetSnapshot(
           id: trucks.id,
           truckNum: trucks.truckNum,
           slugNum: trucks.slugNum,
-          status: trucks.status,
-          currentLoc: trucks.currentLoc,
+          status: trucks.operationalState,
+          currentLoc: sql<string>`
+            COALESCE(
+              ${truckCurrentLocations.effectiveLocation},
+              ${trucks.currentLoc}
+            )
+          `,
           maintenanceNote: trucks.maintenanceNote,
         })
         .from(trucks)
-        .where(inArray(trucks.status, ['available', 'standby', 'maintenance'])),
+        .leftJoin(
+          truckCurrentLocations,
+          eq(truckCurrentLocations.truckId, trucks.id),
+        )
+        .where(
+          inArray(trucks.operationalState, [
+            'available',
+            'standby',
+            'maintenance',
+          ]),
+        ),
 
       conn
         .select({

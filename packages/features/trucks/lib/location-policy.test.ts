@@ -66,11 +66,11 @@ test('keeps the manual location until GPS confirms a change', () => {
   );
 });
 
-test('resumes GPS as the location source after a confirmed change', () => {
+test('uses GPS location when the current source is GPS', () => {
   assert.deepEqual(
     resolveCurrentLocation({
       currentLocation: 'GASTECH PLANT',
-      currentLocationSource: 'manual',
+      currentLocationSource: 'gps',
       gpsLocation: 'Customer Site',
       gpsLocationConfirmed: true,
     }),
@@ -78,27 +78,52 @@ test('resumes GPS as the location source after a confirmed change', () => {
   );
 });
 
-test('resumes GPS after a manual movement is no longer active', () => {
+test('keeps a confirmed manual location after a manual movement ends', () => {
   assert.deepEqual(
     resolveCurrentLocation({
       currentLocation: 'GASTECH PLANT',
       currentLocationSource: 'manual',
       gpsLocation: 'Customer Site',
-      gpsLocationConfirmed: false,
-      hasActiveMovement: false,
+      gpsLocationConfirmed: true,
     }),
-    { location: 'Customer Site', source: 'gps' },
+    { location: 'GASTECH PLANT', source: 'manual' },
   );
 });
 
-test('keeps manual location while the movement is active', () => {
+test('allows GPS to override manual location during an active live movement', () => {
+  assert.deepEqual(
+    resolveCurrentLocation({
+      currentLocation: 'Customer Site',
+      currentLocationSource: 'manual',
+      gpsLocation: 'Nearby Address',
+      gpsLocationConfirmed: true,
+      activeTrackingMode: 'live',
+    }),
+    { location: 'Nearby Address', source: 'gps' },
+  );
+});
+
+test('keeps manual location during an active manual movement', () => {
+  assert.deepEqual(
+    resolveCurrentLocation({
+      currentLocation: 'Customer Site',
+      currentLocationSource: 'manual',
+      gpsLocation: 'Nearby Address',
+      gpsLocationConfirmed: true,
+      activeTrackingMode: 'manual',
+    }),
+    { location: 'Customer Site', source: 'manual' },
+  );
+});
+
+test('keeps manual location when live GPS is not confirmed', () => {
   assert.deepEqual(
     resolveCurrentLocation({
       currentLocation: 'Customer Site',
       currentLocationSource: 'manual',
       gpsLocation: 'Nearby Address',
       gpsLocationConfirmed: false,
-      hasActiveMovement: true,
+      activeTrackingMode: 'live',
     }),
     { location: 'Customer Site', source: 'manual' },
   );

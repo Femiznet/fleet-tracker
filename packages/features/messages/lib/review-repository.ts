@@ -181,7 +181,9 @@ export async function listDispatchMessagesForReview(
           eq(movements.status, 'in_progress'),
         ),
       )
-      .where(and(ne(trucks.status, 'maintenance'), isNull(movements.id)))
+      .where(
+        and(ne(trucks.operationalState, 'maintenance'), isNull(movements.id)),
+      )
       .orderBy(asc(trucks.truckNum)),
     db
       .select({

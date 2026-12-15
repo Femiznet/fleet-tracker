@@ -37,6 +37,17 @@ export const truckLocationSourceEnum = pgEnum('truck_location_source', [
   'gps',
   'manual',
 ]);
+
+export const truckLocationResolutionMethodEnum = pgEnum(
+  'truck_location_resolution_method',
+  ['geofence', 'address', 'manual', 'previous', 'unknown'],
+);
+
+export const truckOperationalStateEnum = pgEnum('truck_operational_state', [
+  'available',
+  'standby',
+  'maintenance',
+]);
 export const movementStatusEnum = pgEnum('movement_status', [
   'in_progress',
   'completed',

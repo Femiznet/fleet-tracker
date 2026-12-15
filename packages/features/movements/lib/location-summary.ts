@@ -1,6 +1,11 @@
-import { and, asc, count, sql } from 'drizzle-orm';
+import { and, asc, count, eq, sql, type SQL } from 'drizzle-orm';
 import { db } from '@fleet/database';
-import { geofenceZones, skids, trucks } from '@fleet/database/schema';
+import {
+  geofenceZones,
+  skids,
+  truckCurrentLocations,
+  trucks,
+} from '@fleet/database/schema';
 
 type GeofenceType = (typeof geofenceZones.$inferSelect)['type'];
 export type MovementLocationCategory = 'plant' | 'customer' | 'outside_plant';
@@ -24,6 +29,10 @@ type SearchLocationRow = {
   geofenceName: string | null;
   geofenceType: GeofenceType | null;
 };
+
+const truckEffectiveLocation = sql<string>`
+  COALESCE(${truckCurrentLocations.effectiveLocation}, ${trucks.currentLoc})
+`;
 
 export type MovementLocationFilters = {
   searchTerm: string;
@@ -181,7 +190,7 @@ function createAssetConditions(
   filters: MovementLocationFilters,
   assetType: 'truck' | 'skid',
   assetNumber: typeof trucks.truckNum | typeof skids.skidNum,
-  currentLoc: typeof trucks.currentLoc | typeof skids.currentLoc,
+  currentLoc: SQL | typeof trucks.currentLoc | typeof skids.currentLoc,
 ) {
   const conditions = [sql`TRUE`];
   const searchTerm = filters.searchTerm.trim();
@@ -246,9 +255,13 @@ export async function getMovementLocationDashboard(
   const [truckLocations, skidLocations, geofences, truckMatches, skidMatches] =
     await Promise.all([
       db
-        .select({ currentLoc: trucks.currentLoc, count: count() })
+        .select({ currentLoc: truckEffectiveLocation, count: count() })
         .from(trucks)
-        .groupBy(trucks.currentLoc),
+        .leftJoin(
+          truckCurrentLocations,
+          eq(truckCurrentLocations.truckId, trucks.id),
+        )
+        .groupBy(truckEffectiveLocation),
       db
         .select({ currentLoc: skids.currentLoc, count: count() })
         .from(skids)
@@ -264,14 +277,18 @@ export async function getMovementLocationDashboard(
         .select({
           id: trucks.id,
           assetNumber: trucks.truckNum,
-          currentLoc: trucks.currentLoc,
+          currentLoc: truckEffectiveLocation,
           geofenceName: geofenceZones.geofenceName,
           geofenceType: geofenceZones.type,
         })
         .from(trucks)
         .leftJoin(
+          truckCurrentLocations,
+          eq(truckCurrentLocations.truckId, trucks.id),
+        )
+        .leftJoin(
           geofenceZones,
-          sql`UPPER(TRIM(${trucks.currentLoc})) = UPPER(TRIM(${geofenceZones.geofenceName}))`,
+          sql`UPPER(TRIM(${truckEffectiveLocation})) = UPPER(TRIM(${geofenceZones.geofenceName}))`,
         )
         .where(
           and(
@@ -279,7 +296,7 @@ export async function getMovementLocationDashboard(
               filters,
               'truck',
               trucks.truckNum,
-              trucks.currentLoc,
+              truckEffectiveLocation,
             ),
           ),
         )
@@ -346,9 +363,13 @@ export async function getMovementLocationSummary(): Promise<
 > {
   const [truckLocations, skidLocations, geofences] = await Promise.all([
     db
-      .select({ currentLoc: trucks.currentLoc, count: count() })
+      .select({ currentLoc: truckEffectiveLocation, count: count() })
       .from(trucks)
-      .groupBy(trucks.currentLoc),
+      .leftJoin(
+        truckCurrentLocations,
+        eq(truckCurrentLocations.truckId, trucks.id),
+      )
+      .groupBy(truckEffectiveLocation),
     db
       .select({ currentLoc: skids.currentLoc, count: count() })
       .from(skids)
@@ -402,8 +423,12 @@ export async function getMovementLocationResults(
       .select({ value: count() })
       .from(trucks)
       .leftJoin(
+        truckCurrentLocations,
+        eq(truckCurrentLocations.truckId, trucks.id),
+      )
+      .leftJoin(
         geofenceZones,
-        sql`UPPER(TRIM(${trucks.currentLoc})) = UPPER(TRIM(${geofenceZones.geofenceName}))`,
+        sql`UPPER(TRIM(${truckEffectiveLocation})) = UPPER(TRIM(${geofenceZones.geofenceName}))`,
       )
       .where(
         and(
@@ -411,7 +436,7 @@ export async function getMovementLocationResults(
             filters,
             'truck',
             trucks.truckNum,
-            trucks.currentLoc,
+            truckEffectiveLocation,
           ),
         ),
       ),
@@ -464,14 +489,18 @@ export async function getMovementLocationResults(
           .select({
             id: trucks.id,
             assetNumber: trucks.truckNum,
-            currentLoc: trucks.currentLoc,
+            currentLoc: truckEffectiveLocation,
             geofenceName: geofenceZones.geofenceName,
             geofenceType: geofenceZones.type,
           })
           .from(trucks)
           .leftJoin(
+            truckCurrentLocations,
+            eq(truckCurrentLocations.truckId, trucks.id),
+          )
+          .leftJoin(
             geofenceZones,
-            sql`UPPER(TRIM(${trucks.currentLoc})) = UPPER(TRIM(${geofenceZones.geofenceName}))`,
+            sql`UPPER(TRIM(${truckEffectiveLocation})) = UPPER(TRIM(${geofenceZones.geofenceName}))`,
           )
           .where(
             and(
@@ -479,7 +508,7 @@ export async function getMovementLocationResults(
                 filters,
                 'truck',
                 trucks.truckNum,
-                trucks.currentLoc,
+                truckEffectiveLocation,
               ),
             ),
           )

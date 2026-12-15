@@ -88,7 +88,12 @@ BEGIN
         AND UPPER(TRIM(geofence_name)) = UPPER(TRIM(v_truck_loc))
     ) THEN 'available'::truck_status
     ELSE trucks.status
-  END
+  END,
+      operational_state = CASE
+        WHEN trucks.operational_state IN ('maintenance', 'standby')
+          THEN trucks.operational_state
+        ELSE 'available'::truck_operational_state
+      END
   WHERE id = v_movement.truck_id;
 
   UPDATE skids

@@ -351,7 +351,8 @@ BEGIN
   WHERE id = p_movement_id;
 
   UPDATE trucks
-  SET status = 'available'
+  SET status = 'available',
+      operational_state = 'available'::truck_operational_state
   WHERE id = v_movement.truck_id;
 END;
 $$;

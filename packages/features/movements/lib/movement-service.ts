@@ -18,6 +18,7 @@ import {
   geofenceZones,
   movements,
   skids,
+  truckCurrentLocations,
   trips,
   trucks,
 } from '@fleet/database/schema';
@@ -309,6 +310,9 @@ export async function changeDispatchDestination(
 }
 
 function movementProgressCondition(status: MovementProgressStatus): SQL {
+  const truckEffectiveLocation = sql<string>`
+    COALESCE(${truckCurrentLocations.effectiveLocation}, ${trucks.currentLoc})
+  `;
   const hasInTransitTrip = sql`EXISTS (
     SELECT 1
     FROM ${trips}
@@ -321,7 +325,7 @@ function movementProgressCondition(status: MovementProgressStatus): SQL {
     FROM ${trips}
     WHERE ${trips.movementId} = ${movements.id}
       AND ${trips.status} = 'in_transit'
-      AND UPPER(TRIM(${trips.destination})) = UPPER(TRIM(${trucks.currentLoc}))
+      AND UPPER(TRIM(${trips.destination})) = UPPER(TRIM(${truckEffectiveLocation}))
   )`;
 
   const arrivedDestinationMatch = sql`(
@@ -331,7 +335,7 @@ function movementProgressCondition(status: MovementProgressStatus): SQL {
       WHERE ${trips.movementId} = ${movements.id}
         AND ${trips.direction} = 'inbound'
         AND ${trips.status} = 'arrived'
-        AND UPPER(TRIM(${trips.destination})) = UPPER(TRIM(${trucks.currentLoc}))
+        AND UPPER(TRIM(${trips.destination})) = UPPER(TRIM(${truckEffectiveLocation}))
     )
     OR (
       NOT EXISTS (
@@ -347,12 +351,12 @@ function movementProgressCondition(status: MovementProgressStatus): SQL {
         WHERE ${trips.movementId} = ${movements.id}
           AND ${trips.direction} = 'outbound'
           AND ${trips.status} = 'arrived'
-          AND UPPER(TRIM(${trips.destination})) = UPPER(TRIM(${trucks.currentLoc}))
+          AND UPPER(TRIM(${trips.destination})) = UPPER(TRIM(${truckEffectiveLocation}))
       )
     )
   )`;
 
-  const atPlant = sql`UPPER(TRIM(${trucks.currentLoc})) = 'GASTECH PLANT'`;
+  const atPlant = sql`UPPER(TRIM(${truckEffectiveLocation})) = 'GASTECH PLANT'`;
   const atDestination = sql`(
     ${activeDestinationMatch}
     OR (NOT ${hasInTransitTrip} AND ${arrivedDestinationMatch})
@@ -409,7 +413,12 @@ async function queryMovementPage(
         truckId: trucks.id,
         truckNum: trucks.truckNum,
         truckStatus: trucks.status,
-        truckCurrentLoc: trucks.currentLoc,
+        truckCurrentLoc: sql<string>`
+          COALESCE(
+            ${truckCurrentLocations.effectiveLocation},
+            ${trucks.currentLoc}
+          )
+        `,
         customerId: customers.id,
         customerName: customers.name,
         skidOutId: outgoingSkids.id,
@@ -420,6 +429,10 @@ async function queryMovementPage(
       })
       .from(movements)
       .innerJoin(trucks, eq(movements.truckId, trucks.id))
+      .leftJoin(
+        truckCurrentLocations,
+        eq(truckCurrentLocations.truckId, trucks.id),
+      )
       .leftJoin(customers, eq(movements.customerId, customers.id))
       .leftJoin(outgoingSkids, eq(movements.skidIdOut, outgoingSkids.id))
       .leftJoin(incomingSkids, eq(movements.skidIdIn, incomingSkids.id))
@@ -535,7 +548,12 @@ async function getActiveMovementsForBulkClose() {
       type: movements.type,
       trackingMode: movements.trackingMode,
       truckNum: trucks.truckNum,
-      currentLocation: trucks.currentLoc,
+      currentLocation: sql<string>`
+        COALESCE(
+          ${truckCurrentLocations.effectiveLocation},
+          ${trucks.currentLoc}
+        )
+      `,
       gpsCurrentLocation: trucks.gpsCurrentLoc,
       gpsLocationUpdatedAt: trucks.locationUpdatedAt,
       incomingSkidId: movements.skidIdIn,
@@ -543,6 +561,10 @@ async function getActiveMovementsForBulkClose() {
     })
     .from(movements)
     .innerJoin(trucks, eq(movements.truckId, trucks.id))
+    .leftJoin(
+      truckCurrentLocations,
+      eq(truckCurrentLocations.truckId, trucks.id),
+    )
     .leftJoin(incomingSkids, eq(movements.skidIdIn, incomingSkids.id))
     .where(eq(movements.status, 'in_progress'))
     .orderBy(asc(trucks.truckNum), asc(movements.id));

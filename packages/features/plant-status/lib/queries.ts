@@ -18,6 +18,7 @@ import {
   plantStatus,
   skids,
   trips,
+  truckCurrentLocations,
   trucks,
   type PlantStatus as PlantStatusRecord,
 } from '@fleet/database/schema';
@@ -131,19 +132,23 @@ export async function getPlantStatusDashboard(date?: string) {
       .select({
         id: trucks.id,
         truckNum: trucks.truckNum,
-        status: trucks.status,
+        status: trucks.operationalState,
         maintenanceNote: trucks.maintenanceNote,
       })
       .from(trucks)
+      .leftJoin(
+        truckCurrentLocations,
+        eq(truckCurrentLocations.truckId, trucks.id),
+      )
       .innerJoin(
         geofenceZones,
-        sql`UPPER(TRIM(${trucks.currentLoc})) = UPPER(TRIM(${geofenceZones.geofenceName}))`,
+        sql`UPPER(TRIM(COALESCE(${truckCurrentLocations.effectiveLocation}, ${trucks.currentLoc}))) = UPPER(TRIM(${geofenceZones.geofenceName}))`,
       )
       .where(
         and(
           eq(geofenceZones.type, 'plant'),
           sql`UPPER(TRIM(${geofenceZones.geofenceName})) = 'GASTECH PLANT'`,
-          sql`${trucks.status} IN ('available', 'standby', 'maintenance')`,
+          sql`${trucks.operationalState} IN ('available', 'standby', 'maintenance')`,
         ),
       ),
 
