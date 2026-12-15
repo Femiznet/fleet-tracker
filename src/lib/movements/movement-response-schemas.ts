@@ -8,13 +8,6 @@ import { z } from 'zod';
 const movementTypes = ['dispatch', 'service', 'others', 'pickup'] as const;
 const movementStatuses = ['in_progress', 'completed', 'cancelled'] as const;
 const trackingModes = ['live', 'manual'] as const;
-const truckStatuses = [
-  'available',
-  'in_transit',
-  'standby',
-  'at_customer',
-  'maintenance',
-] as const;
 const skidStates = ['empty', 'loading', 'loaded', 'on_hold'] as const;
 const tripDirections = ['outbound', 'inbound'] as const;
 const tripStatuses = ['in_transit', 'arrived', 'cancelled'] as const;
@@ -32,8 +25,9 @@ const movementListItemResponseSchema: z.ZodType<MovementListItem> = z.object({
   truck: z.object({
     id: z.string(),
     truckNum: z.string(),
-    status: z.enum(truckStatuses),
     currentLoc: z.string(),
+    locationSource: z.enum(['gps', 'manual']),
+    locationUpdatedAt: z.coerce.date().nullable(),
   }),
   customer: z.object({ id: z.string(), name: z.string() }).nullable(),
   skidOut: z.object({ id: z.string(), skidNum: z.string() }).nullable(),

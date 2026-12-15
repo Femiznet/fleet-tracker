@@ -28,6 +28,8 @@ type SearchLocationRow = {
   currentLoc: string;
   geofenceName: string | null;
   geofenceType: GeofenceType | null;
+  locationSource?: 'gps' | 'manual' | null;
+  locationUpdatedAt?: Date | null;
 };
 
 const truckEffectiveLocation = sql<string>`
@@ -58,6 +60,8 @@ export type MovementLocationSearchResult = {
   assetNumber: string;
   category: MovementLocationCategory;
   locationName: string;
+  locationSource: 'gps' | 'manual' | null;
+  locationUpdatedAt: Date | null;
 };
 
 export type MovementLocationDashboard = {
@@ -246,6 +250,8 @@ function mapSearchResult(
       !normalized || normalized === 'PENDING'
         ? 'Location unavailable'
         : (row.geofenceName?.trim() ?? row.currentLoc.trim()),
+    locationSource: row.locationSource ?? null,
+    locationUpdatedAt: row.locationUpdatedAt ?? null,
   };
 }
 
@@ -280,6 +286,18 @@ export async function getMovementLocationDashboard(
           currentLoc: truckEffectiveLocation,
           geofenceName: geofenceZones.geofenceName,
           geofenceType: geofenceZones.type,
+          locationSource: sql<'gps' | 'manual'>`
+            COALESCE(
+              ${truckCurrentLocations.effectiveSource},
+              ${trucks.currentLocSource}
+            )
+          `,
+          locationUpdatedAt: sql<Date | null>`
+            COALESCE(
+              ${truckCurrentLocations.effectiveAt},
+              ${trucks.locationUpdatedAt}
+            )
+          `,
         })
         .from(trucks)
         .leftJoin(
@@ -492,6 +510,18 @@ export async function getMovementLocationResults(
             currentLoc: truckEffectiveLocation,
             geofenceName: geofenceZones.geofenceName,
             geofenceType: geofenceZones.type,
+            locationSource: sql<'gps' | 'manual'>`
+              COALESCE(
+                ${truckCurrentLocations.effectiveSource},
+                ${trucks.currentLocSource}
+              )
+            `,
+            locationUpdatedAt: sql<Date | null>`
+              COALESCE(
+                ${truckCurrentLocations.effectiveAt},
+                ${trucks.locationUpdatedAt}
+              )
+            `,
           })
           .from(trucks)
           .leftJoin(

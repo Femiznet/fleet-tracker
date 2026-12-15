@@ -13,6 +13,7 @@ import {
 } from '@/actions/movements';
 import type { ActionResult } from '@/actions/action-result';
 import { ClearFieldButton } from '@/components/ClearFieldButton';
+import { LocationFreshness } from '@/components/LocationFreshness';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SafePackage } from '@/components/ui/safe-package';
 import { listReturnableSkidsAction } from '@/actions/skids';
@@ -669,7 +670,6 @@ export function ActiveMovementsView({
             truck: {
               ...movement.truck,
               currentLoc: outboundTrip.destination,
-              status: 'at_customer',
             },
             trips: movement.trips.map((trip) =>
               trip.id === outboundTrip.id
@@ -684,7 +684,6 @@ export function ActiveMovementsView({
           }
         : {
             ...movement,
-            truck: { ...movement.truck, status: 'in_transit' },
             trips: [
               ...movement.trips,
               {
@@ -736,7 +735,6 @@ export function ActiveMovementsView({
             truck: {
               ...movement.truck,
               currentLoc: trip.origin,
-              status: 'at_customer',
             },
             trips: movement.trips.map((item) =>
               item.id === trip.id ? { ...item, status: 'cancelled' } : item,
@@ -796,7 +794,6 @@ export function ActiveMovementsView({
 
     const updatedMovement: MovementListItem = {
       ...movement,
-      truck: { ...movement.truck, status: 'in_transit' },
       trips: movement.trips.map((trip) =>
         trip.id === previousTrip.id
           ? {
@@ -1586,6 +1583,12 @@ export function ActiveMovementsView({
                               {movement.truck.currentLoc ||
                                 'Location not available'}
                             </dd>
+                            <LocationFreshness
+                              source={movement.truck.locationSource}
+                              updatedAt={
+                                movement.truck.locationUpdatedAt
+                              }
+                            />
                           </div>
                           <div className="rounded-xl border border-[var(--border)] bg-[var(--card)] p-3">
                             <dt className="text-xs font-medium uppercase tracking-wide text-[var(--muted)]">

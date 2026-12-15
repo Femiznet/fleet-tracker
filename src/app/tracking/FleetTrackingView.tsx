@@ -16,6 +16,7 @@ import type {
   MovementLocationSummary,
 } from '@fleet/movements';
 import { Spinner } from '@/components/ui/spinner';
+import { LocationFreshness } from '@/components/LocationFreshness';
 
 const RESULTS_PER_PAGE = 10;
 const FLEET_DATA_REFRESH_INTERVAL_MS = 30_000;
@@ -87,7 +88,12 @@ function isMovementLocationResultsPayload(
         (item.assetType === 'truck' || item.assetType === 'skid') &&
         typeof item.assetNumber === 'string' &&
         isMovementLocationCategory(item.category) &&
-        typeof item.locationName === 'string',
+        typeof item.locationName === 'string' &&
+        (item.locationSource === null ||
+          item.locationSource === 'gps' ||
+          item.locationSource === 'manual') &&
+        (item.locationUpdatedAt === null ||
+          typeof item.locationUpdatedAt === 'string'),
     ) &&
     typeof value.total === 'number' &&
     Number.isFinite(value.total) &&
@@ -667,6 +673,10 @@ export function FleetTrackingView() {
                           <p className="mt-0.5 text-xs text-[var(--muted)]">
                             {categoryDescription(result.category)}
                           </p>
+                          <LocationFreshness
+                            source={result.locationSource}
+                            updatedAt={result.locationUpdatedAt}
+                          />
                         </div>
                       </div>
                     </li>

@@ -129,8 +129,9 @@ export interface MovementListItem {
   truck: {
     id: string;
     truckNum: string;
-    status: (typeof trucks.$inferSelect)['status'];
     currentLoc: string;
+    locationSource: 'gps' | 'manual';
+    locationUpdatedAt: Date | null;
   };
   customer: { id: string; name: string } | null;
   skidOut: { id: string; skidNum: string } | null;
@@ -412,11 +413,22 @@ async function queryMovementPage(
         cancellationReason: movements.cancellationReason,
         truckId: trucks.id,
         truckNum: trucks.truckNum,
-        truckStatus: trucks.status,
         truckCurrentLoc: sql<string>`
           COALESCE(
             ${truckCurrentLocations.effectiveLocation},
             ${trucks.currentLoc}
+          )
+        `,
+        truckLocationSource: sql<'gps' | 'manual'>`
+          COALESCE(
+            ${truckCurrentLocations.effectiveSource},
+            ${trucks.currentLocSource}
+          )
+        `,
+        truckLocationUpdatedAt: sql<Date | null>`
+          COALESCE(
+            ${truckCurrentLocations.effectiveAt},
+            ${trucks.locationUpdatedAt}
           )
         `,
         customerId: customers.id,
@@ -492,8 +504,9 @@ async function queryMovementPage(
         truck: {
           id: row.truckId,
           truckNum: row.truckNum,
-          status: row.truckStatus,
           currentLoc: row.truckCurrentLoc,
+          locationSource: row.truckLocationSource,
+          locationUpdatedAt: row.truckLocationUpdatedAt,
         },
         customer:
           row.customerId && row.customerName

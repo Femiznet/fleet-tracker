@@ -158,6 +158,7 @@ export async function listDispatchTrucksAction(): Promise<
     const rows = await db
       .select({
         truck: trucks,
+        effectiveLocation: truckCurrentLocations.effectiveLocation,
         geofenceType: geofenceZones.type,
         isAtPlant: sql<boolean>`COALESCE(${geofenceZones.type} = 'plant', false)`,
       })
@@ -186,6 +187,7 @@ export async function listDispatchTrucksAction(): Promise<
       success: true,
       data: rows.map((row) => ({
         ...row.truck,
+        currentLoc: row.effectiveLocation ?? row.truck.currentLoc,
         status: row.truck.operationalState,
         isAtPlant: row.isAtPlant,
         geofenceType: row.geofenceType,
