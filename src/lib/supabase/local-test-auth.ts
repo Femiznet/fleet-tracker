@@ -126,8 +126,7 @@ export async function signInWithLocalTestAccount(
   email: string,
   password: string,
 ): Promise<'disabled' | 'invalid' | 'signed-in'> {
-  const requestHeaders = await headers();
-
+  // ✅ Exit immediately if disabled—don't touch headers() or cookies()
   const config = getLocalTestAuthConfig();
   if (!config) return 'disabled';
 
@@ -138,6 +137,13 @@ export async function signInWithLocalTestAccount(
     return 'invalid';
   }
 
+  // ✅ Resolve both headers() and cookies() simultaneously with Promise.all
+  // so the second call doesn't run after an await drops AsyncLocalStorage
+  const [requestHeaders, cookieStore] = await Promise.all([
+    headers(),
+    cookies(),
+  ]);
+
   const payload = Buffer.from(
     JSON.stringify({
       email: config.email,
@@ -145,12 +151,13 @@ export async function signInWithLocalTestAccount(
     }),
   ).toString('base64url');
   const token = `${payload}.${signPayload(payload, config.secret)}`;
-  const cookieStore = await cookies();
+
   const forwardedProto = requestHeaders
     .get('x-forwarded-proto')
     ?.split(',')[0]
     .trim()
     .toLowerCase();
+
   cookieStore.set(COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: 'lax',
@@ -161,6 +168,7 @@ export async function signInWithLocalTestAccount(
 
   return 'signed-in';
 }
+
 
 export async function signOutLocalTestAccount(): Promise<boolean> {
   const cookieStore = await cookies();

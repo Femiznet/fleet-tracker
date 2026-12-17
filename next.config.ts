@@ -1,11 +1,15 @@
 import type { NextConfig } from 'next';
 import { initOpenNextCloudflareForDev } from '@opennextjs/cloudflare';
 
-initOpenNextCloudflareForDev();
+if (
+  process.env.NODE_ENV === 'development' &&
+  !process.versions?.webcontainer
+) {
+  initOpenNextCloudflareForDev();
+}
 
 const nextConfig: NextConfig = {
   transpilePackages: ['@fleet/database', '@fleet/movements'],
-  /* config options here */
   experimental: {
     agentFeedback: false,
   },
