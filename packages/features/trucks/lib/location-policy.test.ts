@@ -3,7 +3,8 @@ import test from 'node:test';
 import {
   isConfirmedGpsLocationChange,
   resolveCurrentLocation,
-  resolveIdleTruckStatus,
+  resolveTruckZone,
+  resolveTruckOperationalStatus,
 } from './location-policy';
 
 test('does not treat the first GPS fix as a confirmed location change', () => {
@@ -129,62 +130,77 @@ test('keeps manual location when live GPS is not confirmed', () => {
   );
 });
 
-test('reconciles an idle truck status from its resolved geofence', () => {
+test('resolves physical zone from geofence type', () => {
   const geofences = [
     { geofenceName: 'GASTECH PLANT', type: 'plant' as const },
     { geofenceName: 'Customer Site', type: 'customer' as const },
   ];
 
   assert.equal(
-    resolveIdleTruckStatus({
-      currentStatus: 'standby',
-      currentLocation: ' customer site ',
-      geofences,
-    }),
-    'at_customer',
+    resolveTruckZone({ currentLocation: ' Gastech Plant ', geofences }),
+    'in_plant',
   );
   assert.equal(
-    resolveIdleTruckStatus({
-      currentStatus: 'at_customer',
-      currentLocation: 'Gastech Plant',
-      geofences,
-    }),
-    'available',
+    resolveTruckZone({ currentLocation: ' customer site ', geofences }),
+    'at_destination',
   );
   assert.equal(
-    resolveIdleTruckStatus({
+    resolveTruckZone({ currentLocation: 'Unknown Road', geofences }),
+    'in_transit',
+  );
+  assert.equal(
+    resolveTruckZone({ currentLocation: 'pending', geofences }),
+    'unknown',
+  );
+});
+
+test('resolves operational status from zone, current status, and active movement', () => {
+  // 1. Maintenance is always locked
+  assert.equal(
+    resolveTruckOperationalStatus({
       currentStatus: 'maintenance',
-      currentLocation: 'GASTECH PLANT',
-      geofences,
+      zone: 'in_plant',
+      hasActiveMovement: false,
     }),
     'maintenance',
   );
 
+  // 2. Active movement always sets status to dispatched (unless in maintenance)
   assert.equal(
-    resolveIdleTruckStatus({
+    resolveTruckOperationalStatus({
+      currentStatus: 'available',
+      zone: 'at_destination',
+      hasActiveMovement: true,
+    }),
+    'dispatched',
+  );
+
+  // 3. Inside plant: standby stays standby, others become available
+  assert.equal(
+    resolveTruckOperationalStatus({
       currentStatus: 'standby',
-      currentLocation: ' GASTECH PLANT ',
-      geofences,
+      zone: 'in_plant',
+      hasActiveMovement: false,
     }),
     'standby',
   );
-
   assert.equal(
-    resolveIdleTruckStatus({
-      currentStatus: 'available',
-      currentLocation: 'Unknown Location',
-      geofences,
+    resolveTruckOperationalStatus({
+      currentStatus: 'dispatched',
+      zone: 'in_plant',
+      hasActiveMovement: false,
     }),
-    'in_transit',
+    'available',
   );
 
+  // 4. Outside plant with no active movement: dispatched falls back to standby
   assert.equal(
-    resolveIdleTruckStatus({
-      currentStatus: 'at_customer',
-      currentLocation: 'Customer Site',
-      hasActiveMovement: true,
-      geofences,
+    resolveTruckOperationalStatus({
+      currentStatus: 'dispatched',
+      zone: 'at_destination',
+      hasActiveMovement: false,
     }),
-    'in_transit',
+    'standby',
   );
 });
+

@@ -16,7 +16,8 @@ CREATE TYPE "public"."trip_status" AS ENUM('in_transit', 'arrived', 'cancelled')
 CREATE TYPE "public"."truck_location_resolution_method" AS ENUM('geofence', 'address', 'manual', 'previous', 'unknown');--> statement-breakpoint
 CREATE TYPE "public"."truck_location_source" AS ENUM('gps', 'manual');--> statement-breakpoint
 CREATE TYPE "public"."truck_operational_state" AS ENUM('available', 'standby', 'maintenance');--> statement-breakpoint
-CREATE TYPE "public"."truck_status" AS ENUM('available', 'in_transit', 'standby', 'at_customer', 'maintenance');--> statement-breakpoint
+CREATE TYPE "public"."truck_status" AS ENUM('available', 'standby', 'dispatched', 'maintenance');--> statement-breakpoint
+CREATE TYPE "public"."truck_zone" AS ENUM('in_plant', 'in_transit', 'at_destination', 'at_customer', 'unknown');--> statement-breakpoint
 CREATE TYPE "public"."waybill_assignment_end_reason" AS ENUM('trip_completed', 'reassigned', 'legacy_import');--> statement-breakpoint
 CREATE TYPE "public"."waybill_stage_log_type" AS ENUM('SKID_LOADING_TIME', 'OPERATION_TO_LOG', 'LOGISTICS_TO_ERP', 'ERP_TO_LOGISTICS', 'GATE_OUT_TIME');--> statement-breakpoint
 CREATE TYPE "public"."waybill_status" AS ENUM('operations', 'logistics', 'erp', 'delivery');--> statement-breakpoint
@@ -299,7 +300,10 @@ CREATE TABLE "trucks" (
 	"slug_num" varchar(100),
 	"lat" double precision NOT NULL,
 	"lon" double precision NOT NULL,
+	"zone" "truck_zone" DEFAULT 'unknown' NOT NULL,
 	"current_loc" varchar(255) DEFAULT 'pending' NOT NULL,
+	"previous_status" "truck_status",
+	"version" integer DEFAULT 1 NOT NULL,
 	"current_loc_source" "truck_location_source" DEFAULT 'gps' NOT NULL,
 	"gps_current_loc" varchar(255),
 	"gps_location_lat" double precision,
@@ -773,31 +777,19 @@ BEGIN
 END;
 $$;
 --> statement-breakpoint
-DROP FUNCTION IF EXISTS complete_dispatch(UUID, UUID, TEXT, BOOLEAN);
-
-CREATE OR REPLACE FUNCTION complete_dispatch(
+CREATE OR REPLACE FUNCTION _validate_and_lock_movement_for_completion(
   p_movement_id UUID,
-  p_skid_id_in UUID DEFAULT NULL,
-  p_note TEXT DEFAULT NULL,
-  skid_in_state skid_state DEFAULT 'empty'
+  p_skid_id_in UUID,
+  p_note TEXT
 )
-RETURNS VOID
+RETURNS movements
 LANGUAGE plpgsql
 AS $$
 DECLARE
   v_movement movements%ROWTYPE;
-  v_truck_loc VARCHAR;
-  v_truck_gps_loc VARCHAR;
-  v_customer_geofence VARCHAR;
   v_skid_in_id UUID;
-  v_skid_in_status skid_status;
-  v_skid_in_loc VARCHAR;
-  v_skid_in_location_verification skid_location_verification_status;
-  v_inbound_origin VARCHAR;
   v_final_note TEXT;
-  v_inbound_status trip_status;
 BEGIN
-  -- 1. Lock and fetch the movement
   SELECT * INTO v_movement
   FROM movements
   WHERE id = p_movement_id
@@ -815,7 +807,6 @@ BEGIN
     RAISE EXCEPTION 'Movement is already %', v_movement.status;
   END IF;
 
-  -- Use newly passed skid_id_in, or fallback to one already set on create_pickup
   v_skid_in_id := COALESCE(p_skid_id_in, v_movement.skid_id_in);
   v_final_note := COALESCE(
     NULLIF(TRIM(p_note), ''),
@@ -835,150 +826,110 @@ BEGIN
     END IF;
   END IF;
 
-  -- 3. Validate the return arrival. Manual tracking records it at completion;
-  -- live tracking must already have recorded it from truck telemetry.
-  SELECT current_loc, gps_current_loc
-  INTO v_truck_loc, v_truck_gps_loc
+  -- Attach resolved values onto the in-memory record so downstream helpers can use them
+  v_movement.skid_id_in := v_skid_in_id;
+  v_movement.completion_note := v_final_note;
+
+  RETURN v_movement;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION _confirm_and_record_plant_arrival(
+  p_movement movements
+)
+RETURNS VARCHAR
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  v_truck_gps_loc VARCHAR;
+  v_inbound_status trip_status;
+  v_inbound_origin VARCHAR;
+BEGIN
+  SELECT gps_current_loc INTO v_truck_gps_loc
   FROM trucks
-  WHERE id = v_movement.truck_id
+  WHERE id = p_movement.truck_id
   FOR UPDATE;
 
-  IF v_movement.type = 'dispatch' THEN
-    IF v_movement.tracking_mode = 'manual' THEN
-      IF NOT EXISTS (
-        SELECT 1
-        FROM geofence_zones
-        WHERE type = 'plant'
-          AND UPPER(TRIM(geofence_name)) = 'GASTECH PLANT'
-      ) THEN
-        RAISE EXCEPTION 'GASTECH PLANT must be classified as a plant geofence';
-      END IF;
-
-      IF NOT EXISTS (
-        SELECT 1
-        FROM trips
-        WHERE movement_id = p_movement_id
-          AND direction = 'outbound'
-          AND status = 'arrived'
-      ) THEN
-        RAISE EXCEPTION 'Truck must arrive at the customer before completing the dispatch';
-      END IF;
-
-      SELECT status INTO v_inbound_status
-      FROM trips
-      WHERE movement_id = p_movement_id
-        AND direction = 'inbound'
-        AND status != 'cancelled'
-      FOR UPDATE;
-
-      IF NOT FOUND OR v_inbound_status != 'in_transit' THEN
-        RAISE EXCEPTION 'Return trip is not in transit';
-      END IF;
-
-      PERFORM set_config('app.manual_dispatch_location_update', 'true', TRUE);
-
-      UPDATE trucks
-      SET current_loc = 'GASTECH PLANT',
-          current_loc_source = 'manual',
-          gps_location_lat = lat,
-          gps_location_lon = lon
-      WHERE id = v_movement.truck_id;
-
-      PERFORM set_config('app.manual_dispatch_location_update', 'false', TRUE);
-
-      UPDATE trips
-      SET status = 'arrived',
-          arrived = TRUE,
-          arrived_at = COALESCE(arrived_at, NOW())
-      WHERE movement_id = p_movement_id
-        AND direction = 'inbound'
-        AND status = 'in_transit';
-    ELSE
-      IF UPPER(TRIM(COALESCE(v_truck_gps_loc, ''))) != 'GASTECH PLANT' THEN
-        RAISE EXCEPTION 'Truck GPS must confirm arrival at GASTECH PLANT to complete this movement (Current GPS location: %)', v_truck_gps_loc;
-      END IF;
-
-      IF NOT EXISTS (
-        SELECT 1
-        FROM trips
-        WHERE movement_id = p_movement_id
-          AND direction = 'inbound'
-          AND status = 'arrived'
-      ) THEN
-        RAISE EXCEPTION 'Return trip has not arrived at GASTECH PLANT';
-      END IF;
-
-      UPDATE trucks
-      SET current_loc = v_truck_gps_loc,
-          current_loc_source = 'gps'
-      WHERE id = v_movement.truck_id;
-    END IF;
-  ELSE
-    IF v_movement.tracking_mode = 'manual' THEN
-      IF NOT EXISTS (
-        SELECT 1
-        FROM geofence_zones
-        WHERE type = 'plant'
-          AND UPPER(TRIM(geofence_name)) = 'GASTECH PLANT'
-      ) THEN
-        RAISE EXCEPTION 'GASTECH PLANT must be classified as a plant geofence';
-      END IF;
-
-      SELECT status INTO v_inbound_status
-      FROM trips
-      WHERE movement_id = p_movement_id
-        AND direction = 'inbound'
-        AND status != 'cancelled'
-      FOR UPDATE;
-
-      IF NOT FOUND OR v_inbound_status NOT IN ('in_transit', 'arrived') THEN
-        RAISE EXCEPTION 'Return trip is not active';
-      END IF;
-
-      PERFORM set_config('app.manual_dispatch_location_update', 'true', TRUE);
-
-      UPDATE trucks
-      SET current_loc = 'GASTECH PLANT',
-          current_loc_source = 'manual',
-          gps_location_lat = lat,
-          gps_location_lon = lon
-      WHERE id = v_movement.truck_id;
-
-      PERFORM set_config('app.manual_dispatch_location_update', 'false', TRUE);
-
-      UPDATE trips
-      SET status = 'arrived',
-          arrived = TRUE,
-          arrived_at = COALESCE(arrived_at, NOW())
-      WHERE movement_id = p_movement_id
-        AND direction = 'inbound'
-        AND status = 'in_transit';
-    ELSE
-      IF NOT EXISTS (
-        SELECT 1
-        FROM trips
-        WHERE movement_id = p_movement_id
-          AND direction = 'inbound'
-          AND status = 'arrived'
-      ) THEN
-        RAISE EXCEPTION 'Inbound return trip has not arrived at GASTECH PLANT';
-      END IF;
-
-      IF UPPER(TRIM(COALESCE(v_truck_gps_loc, ''))) != 'GASTECH PLANT' THEN
-        RAISE EXCEPTION 'Truck GPS must confirm arrival at GASTECH PLANT to complete this movement (Current GPS location: %)', v_truck_gps_loc;
-      END IF;
-
-      UPDATE trucks
-      SET current_loc = v_truck_gps_loc,
-          current_loc_source = 'gps'
-      WHERE id = v_movement.truck_id;
-    END IF;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Truck not found';
   END IF;
 
-  SELECT origin
-  INTO v_inbound_origin
+  IF p_movement.tracking_mode = 'manual' THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM geofence_zones
+      WHERE type = 'plant' AND UPPER(TRIM(geofence_name)) = 'GASTECH PLANT'
+    ) THEN
+      RAISE EXCEPTION 'GASTECH PLANT must be classified as a plant geofence';
+    END IF;
+
+    IF p_movement.type = 'dispatch' AND NOT EXISTS (
+      SELECT 1 FROM trips
+      WHERE movement_id = p_movement.id AND direction = 'outbound' AND status = 'arrived'
+    ) THEN
+      RAISE EXCEPTION 'Truck must arrive at the customer before completing the dispatch';
+    END IF;
+
+    SELECT status INTO v_inbound_status
+    FROM trips
+    WHERE movement_id = p_movement.id
+      AND direction = 'inbound'
+      AND status != 'cancelled'
+    FOR UPDATE;
+
+    IF NOT FOUND
+      OR (p_movement.type = 'dispatch' AND v_inbound_status != 'in_transit')
+      OR (p_movement.type = 'pickup' AND v_inbound_status NOT IN ('in_transit', 'arrived'))
+    THEN
+      RAISE EXCEPTION '%', CASE
+        WHEN p_movement.type = 'dispatch' THEN 'Return trip is not in transit'
+        ELSE 'Return trip is not active'
+      END;
+    END IF;
+
+    PERFORM set_config('app.manual_dispatch_location_update', 'true', TRUE);
+
+    UPDATE trucks
+    SET current_loc = 'GASTECH PLANT',
+        current_loc_source = 'manual',
+        gps_location_lat = lat,
+        gps_location_lon = lon
+    WHERE id = p_movement.truck_id;
+
+    PERFORM set_config('app.manual_dispatch_location_update', 'false', TRUE);
+
+    UPDATE trips
+    SET status = 'arrived',
+        arrived = TRUE,
+        arrived_at = COALESCE(arrived_at, NOW())
+    WHERE movement_id = p_movement.id
+      AND direction = 'inbound'
+      AND status = 'in_transit';
+
+  ELSE
+    -- Live tracking mode
+    IF NOT EXISTS (
+      SELECT 1 FROM trips
+      WHERE movement_id = p_movement.id AND direction = 'inbound' AND status = 'arrived'
+    ) THEN
+      RAISE EXCEPTION '%', CASE
+        WHEN p_movement.type = 'dispatch' THEN 'Return trip has not arrived at GASTECH PLANT'
+        ELSE 'Inbound return trip has not arrived at GASTECH PLANT'
+      END;
+    END IF;
+
+    IF UPPER(TRIM(COALESCE(v_truck_gps_loc, ''))) != 'GASTECH PLANT' THEN
+      RAISE EXCEPTION 'Truck GPS must confirm arrival at GASTECH PLANT to complete this movement (Current GPS location: %)', v_truck_gps_loc;
+    END IF;
+
+    UPDATE trucks
+    SET current_loc = v_truck_gps_loc,
+        current_loc_source = 'gps'
+    WHERE id = p_movement.truck_id;
+  END IF;
+
+  SELECT origin INTO v_inbound_origin
   FROM trips
-  WHERE movement_id = p_movement_id
+  WHERE movement_id = p_movement.id
     AND direction = 'inbound'
     AND status = 'arrived'
   FOR UPDATE;
@@ -987,177 +938,202 @@ BEGIN
     RAISE EXCEPTION 'Return trip has not arrived at GASTECH PLANT';
   END IF;
 
-  -- 4. Fetch the customer's geofence name
-  SELECT geofence_name INTO v_customer_geofence
-  FROM customers
-  WHERE id = v_movement.customer_id;
+  RETURN v_inbound_origin;
+END;
+$$;
 
-  -- 5. Validate skid_id_in against the location where the return trip began.
-  IF v_skid_in_id IS NOT NULL THEN
-    SELECT status, current_loc, location_verification_status
-    INTO v_skid_in_status, v_skid_in_loc, v_skid_in_location_verification
-    FROM skids
-    WHERE id = v_skid_in_id
-    FOR UPDATE;
-
-    IF NOT FOUND THEN
-      RAISE EXCEPTION 'Returned skid not found';
-    END IF;
-
-    IF v_movement.type = 'dispatch' THEN
-      IF v_skid_in_status != 'at_customer'
-        AND NOT (
-          v_skid_in_status = 'in_transit'
-          AND v_skid_in_id = v_movement.skid_id_out
-        )
-        AND NOT (
-          v_skid_in_location_verification = 'in_plant'
-          AND UPPER(TRIM(v_skid_in_loc)) = 'GASTECH PLANT'
-        )
-        AND NOT (
-          v_skid_in_location_verification = 'pending'
-          AND v_skid_in_status != 'in_transit'
-        )
-      THEN
-        RAISE EXCEPTION 'Returned skid must be at a customer site (Current status: %, Location: %)', v_skid_in_status, v_skid_in_loc;
-      END IF;
-    ELSE
-      -- For a pickup, allow 'at_customer' OR 'in_transit' (only if already attached to this pickup)
-      IF v_skid_in_status NOT IN ('at_customer', 'in_transit')
-        AND NOT (
-          v_skid_in_location_verification = 'pending'
-          AND v_skid_in_status != 'in_transit'
-        )
-      THEN
-        RAISE EXCEPTION 'Returned skid must be at a customer site or in transit on this pickup (Current status: %, Location: %)', v_skid_in_status, v_skid_in_loc;
-      END IF;
-
-      IF v_skid_in_status = 'in_transit' AND v_movement.skid_id_in IS DISTINCT FROM v_skid_in_id THEN
-        RAISE EXCEPTION 'Returned skid is currently in transit on another movement';
-      END IF;
-    END IF;
-
-    IF (v_movement.type = 'dispatch' OR v_skid_in_status = 'at_customer')
-      AND UPPER(TRIM(v_skid_in_loc)) IS DISTINCT FROM UPPER(TRIM(v_inbound_origin))
-      AND NOT (
-        v_skid_in_location_verification = 'in_plant'
-        AND UPPER(TRIM(v_skid_in_loc)) = 'GASTECH PLANT'
-      )
-      AND NOT (
-        v_skid_in_location_verification = 'pending'
-        AND v_skid_in_status != 'in_transit'
-      )
-    THEN
-      RAISE EXCEPTION 'Returned skid is recorded at %, but the truck returned from %', v_skid_in_loc, v_inbound_origin;
-    END IF;
+CREATE OR REPLACE FUNCTION _validate_and_lock_returned_skid(
+  p_movement movements,
+  p_orig_movement_skid_id_in UUID,
+  p_inbound_origin VARCHAR
+)
+RETURNS VOID
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  v_skid_in_status skid_status;
+  v_skid_in_loc VARCHAR;
+  v_skid_in_verification skid_location_verification_status;
+BEGIN
+  IF p_movement.skid_id_in IS NULL THEN
+    RETURN;
   END IF;
 
+  SELECT status, current_loc, location_verification_status
+  INTO v_skid_in_status, v_skid_in_loc, v_skid_in_verification
+  FROM skids
+  WHERE id = p_movement.skid_id_in
+  FOR UPDATE;
 
-  -- 6. Update Skid Locations & Statuses
-  IF v_movement.type = 'dispatch' THEN
-    IF v_skid_in_id IS NOT NULL AND v_skid_in_id = v_movement.skid_id_out THEN
-      UPDATE skids
-      SET status = CASE
-            WHEN v_skid_in_location_verification = 'pending'
-              AND v_skid_in_status = 'maintenance'
-            THEN 'maintenance'::skid_status
-            ELSE 'available'::skid_status
-          END,
-          current_loc = 'GASTECH PLANT',
-          location_verification_status = 'in_plant'
-      WHERE id = v_movement.skid_id_out;
-    ELSE
-      UPDATE skids
-      SET status = 'at_customer',
-          current_loc = COALESCE(v_customer_geofence, 'AT CUSTOMER'),
-          location_verification_status = 'pending'
-      WHERE id = v_movement.skid_id_out;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Returned skid not found';
+  END IF;
 
-      IF v_skid_in_id IS NOT NULL THEN
-        UPDATE skids
-        SET status = CASE
-              WHEN v_skid_in_location_verification = 'pending'
-                AND v_skid_in_status = 'maintenance'
-              THEN 'maintenance'::skid_status
-              ELSE 'available'::skid_status
-            END,
-            current_loc = 'GASTECH PLANT',
-            location_verification_status = 'in_plant'
-        WHERE id = v_skid_in_id;
-      END IF;
+  IF p_movement.type = 'dispatch' THEN
+    IF v_skid_in_status != 'at_customer'
+      AND NOT (v_skid_in_status = 'in_transit' AND p_movement.skid_id_in = p_movement.skid_id_out)
+      AND NOT (v_skid_in_verification = 'in_plant' AND UPPER(TRIM(v_skid_in_loc)) = 'GASTECH PLANT')
+      AND NOT (v_skid_in_verification = 'pending' AND v_skid_in_status != 'in_transit')
+    THEN
+      RAISE EXCEPTION 'Returned skid must be at a customer site (Current status: %, Location: %)', v_skid_in_status, v_skid_in_loc;
     END IF;
   ELSE
-    -- Movement type is 'pickup': mark the picked-up skid available at GASTECH PLANT
-    IF v_skid_in_id IS NOT NULL THEN
-      UPDATE skids
-      SET status = CASE
-            WHEN v_skid_in_location_verification = 'pending'
-              AND v_skid_in_status = 'maintenance'
-            THEN 'maintenance'::skid_status
-            ELSE 'available'::skid_status
-          END,
-          current_loc = 'GASTECH PLANT',
-          location_verification_status = 'in_plant'
-      WHERE id = v_skid_in_id;
+    IF v_skid_in_status NOT IN ('at_customer', 'in_transit')
+      AND NOT (v_skid_in_verification = 'pending' AND v_skid_in_status != 'in_transit')
+    THEN
+      RAISE EXCEPTION 'Returned skid must be at a customer site or in transit on this pickup (Current status: %, Location: %)', v_skid_in_status, v_skid_in_loc;
+    END IF;
+
+    IF v_skid_in_status = 'in_transit' AND p_orig_movement_skid_id_in IS DISTINCT FROM p_movement.skid_id_in THEN
+      RAISE EXCEPTION 'Returned skid is currently in transit on another movement';
     END IF;
   END IF;
 
-  IF v_skid_in_id IS NOT NULL THEN
+  IF (p_movement.type = 'dispatch' OR v_skid_in_status = 'at_customer')
+    AND UPPER(TRIM(v_skid_in_loc)) IS DISTINCT FROM UPPER(TRIM(p_inbound_origin))
+    AND NOT (v_skid_in_verification = 'in_plant' AND UPPER(TRIM(v_skid_in_loc)) = 'GASTECH PLANT')
+    AND NOT (v_skid_in_verification = 'pending' AND v_skid_in_status != 'in_transit')
+  THEN
+    RAISE EXCEPTION 'Returned skid is recorded at %, but the truck returned from %', v_skid_in_loc, p_inbound_origin;
+  END IF;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION _apply_movement_completion_skid_updates(
+  p_movement movements,
+  p_customer_geofence VARCHAR,
+  p_skid_in_state skid_state
+)
+RETURNS VOID
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  -- 1. If dispatch left skid_id_out at the customer (i.e. it wasn't brought back), mark it at_customer
+  IF p_movement.type = 'dispatch'
+    AND (p_movement.skid_id_in IS NULL OR p_movement.skid_id_in != p_movement.skid_id_out)
+  THEN
     UPDATE skids
-    SET state = skid_in_state
-    WHERE id = v_skid_in_id;
+    SET status = 'at_customer',
+        current_loc = COALESCE(p_customer_geofence, 'AT CUSTOMER'),
+        location_verification_status = 'pending'
+    WHERE id = p_movement.skid_id_out;
   END IF;
 
-  -- 7. Close out any remaining in_transit trip legs
+  -- 2. Return skid_id_in (whether same skid or swapped skid) to GASTECH PLANT
+  IF p_movement.skid_id_in IS NOT NULL THEN
+    UPDATE skids
+    SET status = CASE
+          WHEN location_verification_status = 'pending' AND status = 'maintenance'
+            THEN 'maintenance'::skid_status
+          ELSE 'available'::skid_status
+        END,
+        current_loc = 'GASTECH PLANT',
+        location_verification_status = 'in_plant',
+        state = p_skid_in_state
+    WHERE id = p_movement.skid_id_in;
+  END IF;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION _finalize_movement_completion(
+  p_movement movements,
+  p_skid_in_state skid_state
+)
+RETURNS VOID
+LANGUAGE plpgsql
+AS $$
+BEGIN
   UPDATE trips
   SET status = 'arrived',
       arrived = TRUE,
       arrived_at = COALESCE(arrived_at, NOW())
-  WHERE movement_id = p_movement_id
+  WHERE movement_id = p_movement.id
     AND status = 'in_transit';
 
-  -- 8. Mark movement as completed and reset truck to available
   UPDATE movements
   SET status = 'completed',
       closed_at = NOW(),
-      skid_id_in = v_skid_in_id,
-      skid_in_state = CASE WHEN v_skid_in_id IS NOT NULL THEN $4 ELSE NULL END,
-      completion_note = v_final_note
-  WHERE id = p_movement_id;
+      skid_id_in = p_movement.skid_id_in,
+      skid_in_state = CASE WHEN p_movement.skid_id_in IS NOT NULL THEN p_skid_in_state ELSE NULL END,
+      completion_note = p_movement.completion_note
+  WHERE id = p_movement.id;
 
   UPDATE trucks
   SET status = 'available',
       operational_state = 'available'::truck_operational_state
-  WHERE id = v_movement.truck_id;
+  WHERE id = p_movement.truck_id;
+END;
+$$;
+
+DROP FUNCTION IF EXISTS complete_dispatch(UUID, UUID, TEXT, BOOLEAN);
+DROP FUNCTION IF EXISTS complete_dispatch(UUID, UUID, TEXT, skid_state);
+
+CREATE OR REPLACE FUNCTION complete_dispatch(
+  p_movement_id UUID,
+  p_skid_id_in UUID DEFAULT NULL,
+  p_note TEXT DEFAULT NULL,
+  skid_in_state skid_state DEFAULT 'empty'
+)
+RETURNS VOID
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  v_movement movements%ROWTYPE;
+  v_orig_skid_id_in UUID;
+  v_inbound_origin VARCHAR;
+  v_customer_geofence VARCHAR;
+BEGIN
+  -- Capture original skid_id_in before coalescing with p_skid_id_in
+  SELECT skid_id_in INTO v_orig_skid_id_in
+  FROM movements
+  WHERE id = p_movement_id;
+
+  -- 1. Validate & lock movement + check note/skid requirements
+  v_movement := _validate_and_lock_movement_for_completion(
+    p_movement_id,
+    p_skid_id_in,
+    p_note
+  );
+
+  -- 2. Confirm plant arrival & update truck/inbound trip
+  v_inbound_origin := _confirm_and_record_plant_arrival(v_movement);
+
+  -- 3. Fetch customer geofence (nullable for non-customer pickups)
+  SELECT geofence_name INTO v_customer_geofence
+  FROM customers
+  WHERE id = v_movement.customer_id;
+
+  -- 4. Validate & lock returned skid (if provided)
+  PERFORM _validate_and_lock_returned_skid(
+    v_movement,
+    v_orig_skid_id_in,
+    v_inbound_origin
+  );
+
+  -- 5. Update skid statuses & locations
+  PERFORM _apply_movement_completion_skid_updates(
+    v_movement,
+    v_customer_geofence,
+    skid_in_state
+  );
+
+  -- 6. Close trips, complete movement, and free truck
+  PERFORM _finalize_movement_completion(v_movement, skid_in_state);
 END;
 $$;
 --> statement-breakpoint
-DROP FUNCTION IF EXISTS create_dispatch(UUID, UUID, UUID, TEXT, BOOLEAN);
-DROP FUNCTION IF EXISTS create_dispatch(UUID, UUID, UUID, TEXT);
-
-CREATE OR REPLACE FUNCTION create_dispatch(
+CREATE OR REPLACE FUNCTION _validate_and_lock_truck_for_dispatch(
   p_truck_id UUID,
-  p_customer_id UUID,
-  p_skid_id_out UUID,
-  p_note TEXT DEFAULT NULL,
-  p_tracking_mode tracking_mode DEFAULT 'live'
+  p_tracking_mode tracking_mode
 )
-RETURNS UUID
+RETURNS VARCHAR
 LANGUAGE plpgsql
 AS $$
 DECLARE
   v_truck_status truck_status;
   v_truck_loc VARCHAR;
   v_truck_gps_loc VARCHAR;
-  v_skid_status skid_status;
-  v_skid_state skid_state;
-  v_skid_loc VARCHAR;
-  v_skid_customer_id UUID;
-  v_skid_location_verification skid_location_verification_status;
-  v_customer_geofence VARCHAR;
-  v_movement_id UUID;
 BEGIN
-  -- 1. Lock and validate the truck
   SELECT status, current_loc, gps_current_loc
   INTO v_truck_status, v_truck_loc, v_truck_gps_loc
   FROM trucks
@@ -1168,37 +1144,9 @@ BEGIN
     RAISE EXCEPTION 'Truck not found';
   END IF;
 
-  -- 2. Lock and validate the outgoing skid
-  SELECT status, state, current_loc, customer_id, location_verification_status
-  INTO v_skid_status, v_skid_state, v_skid_loc, v_skid_customer_id, v_skid_location_verification
-  FROM skids
-  WHERE id = p_skid_id_out
-  FOR UPDATE;
-
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'Outgoing skid not found';
-  END IF;
-
   IF EXISTS (
-    SELECT 1
-    FROM movements
-    WHERE type = 'dispatch'
-      AND status = 'in_progress'
-      AND skid_id_out = p_skid_id_out
-  ) THEN
-    RAISE EXCEPTION 'Skid is already assigned to an active dispatch';
-  END IF;
-
-  IF v_skid_customer_id IS NOT NULL THEN
-    RAISE EXCEPTION 'Customer-owned skids are not eligible for company dispatch';
-  END IF;
-
-  -- 3. Prevent reuse of a truck or skid in another active dispatch
-  IF EXISTS (
-    SELECT 1
-    FROM movements
-    WHERE status = 'in_progress'
-      AND truck_id = p_truck_id
+    SELECT 1 FROM movements
+    WHERE status = 'in_progress' AND truck_id = p_truck_id
   ) THEN
     RAISE EXCEPTION 'Truck is already assigned to an active dispatch';
   END IF;
@@ -1214,8 +1162,45 @@ BEGIN
     THEN
       RAISE EXCEPTION 'Truck GPS location is not available for live tracking (Current GPS location: %)', v_truck_gps_loc;
     END IF;
+    RETURN v_truck_gps_loc;
+  END IF;
 
-    v_truck_loc := v_truck_gps_loc;
+  RETURN v_truck_loc;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION _validate_and_lock_skid_for_dispatch(
+  p_skid_id UUID
+)
+RETURNS VARCHAR
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  v_skid_status skid_status;
+  v_skid_state skid_state;
+  v_skid_loc VARCHAR;
+  v_skid_customer_id UUID;
+  v_skid_location_verification skid_location_verification_status;
+BEGIN
+  SELECT status, state, current_loc, customer_id, location_verification_status
+  INTO v_skid_status, v_skid_state, v_skid_loc, v_skid_customer_id, v_skid_location_verification
+  FROM skids
+  WHERE id = p_skid_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Outgoing skid not found';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM movements
+    WHERE type = 'dispatch' AND status = 'in_progress' AND skid_id_out = p_skid_id
+  ) THEN
+    RAISE EXCEPTION 'Skid is already assigned to an active dispatch';
+  END IF;
+
+  IF v_skid_customer_id IS NOT NULL THEN
+    RAISE EXCEPTION 'Customer-owned skids are not eligible for company dispatch';
   END IF;
 
   IF v_skid_status = 'maintenance' THEN
@@ -1231,8 +1216,7 @@ BEGIN
   END IF;
 
   IF NOT EXISTS (
-    SELECT 1
-    FROM geofence_zones
+    SELECT 1 FROM geofence_zones
     WHERE type = 'plant'
       AND UPPER(TRIM(geofence_name)) = UPPER(TRIM(v_skid_loc))
   ) THEN
@@ -1243,7 +1227,19 @@ BEGIN
     RAISE EXCEPTION 'Skid location must be confirmed in the plant before dispatch';
   END IF;
 
-  -- 4. Fetch and validate the customer geofence for the outbound destination
+  RETURN v_skid_loc;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION _validate_customer_geofence(
+  p_customer_id UUID
+)
+RETURNS VARCHAR
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  v_customer_geofence VARCHAR;
+BEGIN
   SELECT geofence_name INTO v_customer_geofence
   FROM customers
   WHERE id = p_customer_id;
@@ -1253,91 +1249,102 @@ BEGIN
   END IF;
 
   IF v_customer_geofence IS NULL OR NOT EXISTS (
-    SELECT 1
-    FROM geofence_zones
+    SELECT 1 FROM geofence_zones
     WHERE type = 'customer'
       AND UPPER(TRIM(geofence_name)) = UPPER(TRIM(v_customer_geofence))
   ) THEN
     RAISE EXCEPTION 'Customer geofence must be classified as a customer geofence';
   END IF;
 
+  RETURN v_customer_geofence;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION _execute_dispatch_records(
+  p_truck_id UUID,
+  p_customer_id UUID,
+  p_skid_id_out UUID,
+  p_truck_loc VARCHAR,
+  p_skid_origin VARCHAR,
+  p_customer_geofence VARCHAR,
+  p_note TEXT,
+  p_tracking_mode tracking_mode
+)
+RETURNS UUID
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  v_movement_id UUID;
+BEGIN
+  -- 1. Update truck location, coordinates, and status
   UPDATE trucks
-  SET current_loc = CASE
-        WHEN p_tracking_mode = 'live' THEN v_truck_loc
-        ELSE current_loc
-      END,
-      current_loc_source = CASE
-        WHEN p_tracking_mode = 'live' THEN 'gps'::truck_location_source
-        ELSE 'manual'::truck_location_source
-      END,
-      gps_location_lat = CASE
-        WHEN p_tracking_mode = 'manual' THEN lat
-        ELSE gps_location_lat
-      END,
-      gps_location_lon = CASE
-        WHEN p_tracking_mode = 'manual' THEN lon
-        ELSE gps_location_lon
-      END
+  SET status = 'in_transit',
+      current_loc = CASE WHEN p_tracking_mode = 'live' THEN p_truck_loc ELSE current_loc END,
+      current_loc_source = CASE WHEN p_tracking_mode = 'live' THEN 'gps'::truck_location_source ELSE 'manual'::truck_location_source END,
+      gps_location_lat = CASE WHEN p_tracking_mode = 'manual' THEN lat ELSE gps_location_lat END,
+      gps_location_lon = CASE WHEN p_tracking_mode = 'manual' THEN lon ELSE gps_location_lon END
   WHERE id = p_truck_id;
 
-  -- 5. Create the parent movement record
+  -- 2. Create parent movement record
   INSERT INTO movements (
-    type,
-    status,
-    tracking_mode,
-    truck_id,
-    customer_id,
-    skid_id_out,
-    note
+    type, status, tracking_mode, truck_id, customer_id, skid_id_out, note
   ) VALUES (
-    'dispatch',
-    'in_progress',
-    p_tracking_mode,
-    p_truck_id,
-    p_customer_id,
-    p_skid_id_out,
-    NULLIF(p_note, '')
+    'dispatch', 'in_progress', p_tracking_mode, p_truck_id, p_customer_id, p_skid_id_out, NULLIF(p_note, '')
   )
   RETURNING id INTO v_movement_id;
 
-  -- 6. Automatically create the 'outbound' trip leg
+  -- 3. Create outbound trip leg
   INSERT INTO trips (
-    movement_id,
-    status,
-    direction,
-    origin,
-    destination,
-    skid_origin,
-    arrived
+    movement_id, status, direction, origin, destination, skid_origin, arrived
   ) VALUES (
-    v_movement_id,
-    'in_transit',
-    'outbound',
-    'GASTECH PLANT',
-    COALESCE(v_customer_geofence, 'CUSTOMER SITE'),
-    v_skid_loc,
-    FALSE
+    v_movement_id, 'in_transit', 'outbound', 'GASTECH PLANT', COALESCE(p_customer_geofence, 'CUSTOMER SITE'), p_skid_origin, FALSE
   );
 
-  -- 7. Update truck and outgoing skid statuses to 'in_transit'
-  UPDATE trucks
-  SET status = 'in_transit'
-  WHERE id = p_truck_id;
-
-  IF p_tracking_mode = 'live' THEN
-    UPDATE skids
-    SET status = 'in_transit',
-        current_loc = v_truck_loc,
-        location_verification_status = 'pending'
-    WHERE id = p_skid_id_out;
-  ELSE
-    UPDATE skids
-    SET status = 'in_transit',
-        location_verification_status = 'pending'
-    WHERE id = p_skid_id_out;
-  END IF;
+  -- 4. Update outgoing skid status and location
+  UPDATE skids
+  SET status = 'in_transit',
+      current_loc = CASE WHEN p_tracking_mode = 'live' THEN p_truck_loc ELSE current_loc END,
+      location_verification_status = 'pending'
+  WHERE id = p_skid_id_out;
 
   RETURN v_movement_id;
+END;
+$$;
+
+DROP FUNCTION IF EXISTS create_dispatch(UUID, UUID, UUID, TEXT, BOOLEAN);
+DROP FUNCTION IF EXISTS create_dispatch(UUID, UUID, UUID, TEXT);
+
+CREATE OR REPLACE FUNCTION create_dispatch(
+  p_truck_id UUID,
+  p_customer_id UUID,
+  p_skid_id_out UUID,
+  p_note TEXT DEFAULT NULL,
+  p_tracking_mode tracking_mode DEFAULT 'live'
+)
+RETURNS UUID
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  v_truck_loc VARCHAR;
+  v_skid_loc VARCHAR;
+  v_customer_geofence VARCHAR;
+BEGIN
+  -- 1. Validate & lock resources
+  v_truck_loc         := _validate_and_lock_truck_for_dispatch(p_truck_id, p_tracking_mode);
+  v_skid_loc          := _validate_and_lock_skid_for_dispatch(p_skid_id_out);
+  v_customer_geofence := _validate_customer_geofence(p_customer_id);
+
+  -- 2. Perform database writes and return new movement ID
+  RETURN _execute_dispatch_records(
+    p_truck_id,
+    p_customer_id,
+    p_skid_id_out,
+    v_truck_loc,
+    v_skid_loc,
+    v_customer_geofence,
+    p_note,
+    p_tracking_mode
+  );
 END;
 $$;
 --> statement-breakpoint
@@ -1695,23 +1702,14 @@ BEGIN
 END;
 $$;
 --> statement-breakpoint
-DROP FUNCTION IF EXISTS manual_dispatch_action(UUID, TEXT, UUID, TEXT);
-DROP FUNCTION IF EXISTS manual_dispatch_action(UUID, TEXT);
-
-CREATE OR REPLACE FUNCTION manual_dispatch_action(
-  p_movement_id UUID,
-  p_action TEXT
+CREATE OR REPLACE FUNCTION _validate_and_lock_manual_dispatch(
+  p_movement_id UUID
 )
-RETURNS UUID
+RETURNS movements
 LANGUAGE plpgsql
 AS $$
 DECLARE
   v_movement movements%ROWTYPE;
-  v_customer_geofence VARCHAR;
-  v_truck_loc VARCHAR;
-  v_trip_status trip_status;
-  v_skid_origin VARCHAR;
-  v_inbound_trip_id UUID;
 BEGIN
   SELECT * INTO v_movement
   FROM movements
@@ -1730,124 +1728,188 @@ BEGIN
     RAISE EXCEPTION 'Manual actions are only available for manual dispatches';
   END IF;
 
-  SELECT geofence_name INTO v_customer_geofence
-  FROM customers
-  WHERE id = v_movement.customer_id;
+  RETURN v_movement;
+END;
+$$;
 
-  IF NOT FOUND OR v_customer_geofence IS NULL OR NOT EXISTS (
+CREATE OR REPLACE FUNCTION _handle_manual_dispatch_arrival(
+  p_movement movements,
+  p_customer_geofence VARCHAR
+)
+RETURNS VOID
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  v_trip_status trip_status;
+BEGIN
+  -- 1. Lock & validate outbound trip
+  SELECT status INTO v_trip_status
+  FROM trips
+  WHERE movement_id = p_movement.id
+    AND direction = 'outbound'
+  FOR UPDATE;
+
+  IF NOT FOUND OR v_trip_status != 'in_transit' THEN
+    RAISE EXCEPTION 'Outbound trip is not in transit';
+  END IF;
+
+  -- 2. Lock truck & skid rows before updating to prevent GPS race conditions
+  PERFORM 1 FROM trucks WHERE id = p_movement.truck_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Dispatch truck not found';
+  END IF;
+
+  PERFORM 1 FROM skids WHERE id = p_movement.skid_id_out FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Dispatch skid not found';
+  END IF;
+
+  -- 3. Mark outbound trip arrived
+  UPDATE trips
+  SET status = 'arrived',
+      arrived = TRUE,
+      arrived_at = COALESCE(arrived_at, NOW())
+  WHERE movement_id = p_movement.id
+    AND direction = 'outbound';
+
+  -- 4. Update truck location and status
+  PERFORM set_config('app.manual_dispatch_location_update', 'true', TRUE);
+
+  UPDATE trucks
+  SET current_loc = p_customer_geofence,
+      current_loc_source = 'manual',
+      gps_location_lat = lat,
+      gps_location_lon = lon,
+      status = 'at_customer'
+  WHERE id = p_movement.truck_id;
+
+  PERFORM set_config('app.manual_dispatch_location_update', 'false', TRUE);
+
+  -- 5. Update outgoing skid location and status
+  UPDATE skids
+  SET current_loc = p_customer_geofence,
+      status = 'at_customer',
+      location_verification_status = 'pending'
+  WHERE id = p_movement.skid_id_out;
+END;
+$$;
+
+
+CREATE OR REPLACE FUNCTION _handle_manual_dispatch_return(
+  p_movement movements,
+  p_customer_geofence VARCHAR
+)
+RETURNS UUID
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  v_truck_loc VARCHAR;
+  v_trip_status trip_status;
+  v_skid_origin VARCHAR;
+  v_inbound_trip_id UUID;
+BEGIN
+  SELECT current_loc INTO v_truck_loc
+  FROM trucks
+  WHERE id = p_movement.truck_id
+  FOR UPDATE;
+
+  SELECT status INTO v_trip_status
+  FROM trips
+  WHERE movement_id = p_movement.id
+    AND direction = 'outbound'
+  FOR UPDATE;
+
+  IF NOT FOUND OR v_trip_status != 'arrived' THEN
+    RAISE EXCEPTION 'Truck must arrive at the customer before starting the return trip';
+  END IF;
+
+  IF EXISTS (
     SELECT 1
-    FROM geofence_zones
-    WHERE type = 'customer'
-      AND UPPER(TRIM(geofence_name)) = UPPER(TRIM(v_customer_geofence))
+    FROM trips
+    WHERE movement_id = p_movement.id
+      AND direction = 'inbound'
+      AND status != 'cancelled'
   ) THEN
-    RAISE EXCEPTION 'Dispatch customer must have a geofence classified as a customer';
+    RAISE EXCEPTION 'An inbound trip is already active or has arrived';
   END IF;
 
-  IF p_action = 'arrived_customer' THEN
-    SELECT status INTO v_trip_status
-    FROM trips
-    WHERE movement_id = p_movement_id
-      AND direction = 'outbound'
-    FOR UPDATE;
+  SELECT CASE
+    WHEN current_loc IS NULL OR UPPER(TRIM(current_loc)) = 'PENDING'
+      THEN p_customer_geofence
+    ELSE current_loc
+  END
+  INTO v_skid_origin
+  FROM skids
+  WHERE id = p_movement.skid_id_out
+  FOR UPDATE;
 
-    IF NOT FOUND OR v_trip_status != 'in_transit' THEN
-      RAISE EXCEPTION 'Outbound trip is not in transit';
-    END IF;
-
-    UPDATE trips
-    SET status = 'arrived',
-        arrived = TRUE,
-        arrived_at = COALESCE(arrived_at, NOW())
-    WHERE movement_id = p_movement_id
-      AND direction = 'outbound';
-
-    PERFORM set_config('app.manual_dispatch_location_update', 'true', TRUE);
-
-    UPDATE trucks
-    SET current_loc = v_customer_geofence,
-        current_loc_source = 'manual',
-        gps_location_lat = lat,
-        gps_location_lon = lon,
-        status = 'at_customer'
-    WHERE id = v_movement.truck_id;
-
-    PERFORM set_config('app.manual_dispatch_location_update', 'false', TRUE);
-
-    UPDATE skids
-    SET current_loc = v_customer_geofence,
-        status = 'at_customer',
-        location_verification_status = 'pending'
-    WHERE id = v_movement.skid_id_out;
-
-    RETURN NULL;
-  ELSIF p_action = 'returning' THEN
-    SELECT current_loc
-    INTO v_truck_loc
-    FROM trucks
-    WHERE id = v_movement.truck_id
-    FOR UPDATE;
-
-    SELECT status INTO v_trip_status
-    FROM trips
-    WHERE movement_id = p_movement_id
-      AND direction = 'outbound'
-    FOR UPDATE;
-
-    IF NOT FOUND OR v_trip_status != 'arrived' THEN
-      RAISE EXCEPTION 'Truck must arrive at the customer before starting the return trip';
-    END IF;
-
-    IF EXISTS (
-      SELECT 1
-      FROM trips
-      WHERE movement_id = p_movement_id
-        AND direction = 'inbound'
-        AND status != 'cancelled'
-    ) THEN
-      RAISE EXCEPTION 'An inbound trip is already active or has arrived';
-    END IF;
-
-    SELECT CASE
-      WHEN current_loc IS NULL OR UPPER(TRIM(current_loc)) = 'PENDING'
-        THEN v_customer_geofence
-      ELSE current_loc
-    END
-    INTO v_skid_origin
-    FROM skids
-    WHERE id = v_movement.skid_id_out
-    FOR UPDATE;
-
-    IF NOT FOUND THEN
-      RAISE EXCEPTION 'Dispatch skid not found';
-    END IF;
-
-    INSERT INTO trips (
-      movement_id,
-      status,
-      direction,
-      origin,
-      destination,
-      skid_origin,
-      arrived
-    ) VALUES (
-      p_movement_id,
-      'in_transit',
-      'inbound',
-      v_truck_loc,
-      'GASTECH PLANT',
-      v_skid_origin,
-      FALSE
-    )
-    RETURNING id INTO v_inbound_trip_id;
-
-    UPDATE trucks
-    SET status = 'in_transit'
-    WHERE id = v_movement.truck_id;
-
-    RETURN v_inbound_trip_id;
-  ELSE
-    RAISE EXCEPTION 'Unsupported manual dispatch action: %', p_action;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Dispatch skid not found';
   END IF;
+
+  INSERT INTO trips (
+    movement_id,
+    status,
+    direction,
+    origin,
+    destination,
+    skid_origin,
+    arrived
+  ) VALUES (
+    p_movement.id,
+    'in_transit',
+    'inbound',
+    v_truck_loc,
+    'GASTECH PLANT',
+    v_skid_origin,
+    FALSE
+  )
+  RETURNING id INTO v_inbound_trip_id;
+
+  UPDATE trucks
+  SET status = 'in_transit'
+  WHERE id = p_movement.truck_id;
+
+  RETURN v_inbound_trip_id;
+END;
+$$;
+
+
+DROP FUNCTION IF EXISTS mark_manual_dispatch_arrived(UUID);
+
+CREATE OR REPLACE FUNCTION mark_manual_dispatch_arrived(
+  p_movement_id UUID
+)
+RETURNS VOID
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  v_movement movements%ROWTYPE;
+  v_customer_geofence VARCHAR;
+BEGIN
+  v_movement          := _validate_and_lock_manual_dispatch(p_movement_id);
+  v_customer_geofence := _validate_customer_geofence(v_movement.customer_id);
+
+  PERFORM _handle_manual_dispatch_arrival(v_movement, v_customer_geofence);
+END;
+$$;
+
+DROP FUNCTION IF EXISTS start_manual_dispatch_return(UUID);
+
+CREATE OR REPLACE FUNCTION start_manual_dispatch_return(
+  p_movement_id UUID
+)
+RETURNS UUID
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  v_movement movements%ROWTYPE;
+  v_customer_geofence VARCHAR;
+BEGIN
+  v_movement          := _validate_and_lock_manual_dispatch(p_movement_id);
+  v_customer_geofence := _validate_customer_geofence(v_movement.customer_id);
+
+  RETURN _handle_manual_dispatch_return(v_movement, v_customer_geofence);
 END;
 $$;
 --> statement-breakpoint
@@ -2472,219 +2534,219 @@ BEFORE INSERT OR UPDATE OF current_loc ON skids
 FOR EACH ROW
 EXECUTE FUNCTION sync_skid_status_from_geofence();
 --> statement-breakpoint
-CREATE OR REPLACE FUNCTION handle_truck_location_update()
-RETURNS TRIGGER
-LANGUAGE plpgsql
-AS $$
-DECLARE
-  v_movement_id UUID;
-  v_movement_type movement_type;
-  v_tracking_mode tracking_mode;
-  v_active_skid_id UUID;
-  v_skid_origin VARCHAR;
-  v_customer_geofence VARCHAR;
-  v_geofence_type geofence_zone_type;
-  v_has_active_movement BOOLEAN;
-BEGIN
-  IF current_setting(
-    'app.dispatch_tracking_mode_reconcile_location_update',
-    TRUE
-  ) = 'true' THEN
-    RETURN NEW;
-  END IF;
+-- CREATE OR REPLACE FUNCTION handle_truck_location_update()
+-- RETURNS TRIGGER
+-- LANGUAGE plpgsql
+-- AS $$
+-- DECLARE
+--   v_movement_id UUID;
+--   v_movement_type movement_type;
+--   v_tracking_mode tracking_mode;
+--   v_active_skid_id UUID;
+--   v_skid_origin VARCHAR;
+--   v_customer_geofence VARCHAR;
+--   v_geofence_type geofence_zone_type;
+--   v_has_active_movement BOOLEAN;
+-- BEGIN
+--   IF current_setting(
+--     'app.dispatch_tracking_mode_reconcile_location_update',
+--     TRUE
+--   ) = 'true' THEN
+--     RETURN NEW;
+--   END IF;
 
-  IF TRIM(NEW.current_loc) IS DISTINCT FROM TRIM(OLD.current_loc)
-    AND current_setting('app.trip_cancellation_location_update', TRUE) = 'true'
-  THEN
-    RETURN NEW;
-  END IF;
+--   IF TRIM(NEW.current_loc) IS DISTINCT FROM TRIM(OLD.current_loc)
+--     AND current_setting('app.trip_cancellation_location_update', TRUE) = 'true'
+--   THEN
+--     RETURN NEW;
+--   END IF;
 
-  IF TRIM(NEW.current_loc) IS DISTINCT FROM TRIM(OLD.current_loc)
-    OR NEW.gps_current_loc IS DISTINCT FROM OLD.gps_current_loc
-    OR NEW.current_loc_source IS DISTINCT FROM OLD.current_loc_source
-  THEN
-    SELECT EXISTS (
-      SELECT 1
-      FROM movements
-      WHERE truck_id = NEW.id
-        AND status = 'in_progress'
-    )
-    INTO v_has_active_movement;
+--   IF TRIM(NEW.current_loc) IS DISTINCT FROM TRIM(OLD.current_loc)
+--     OR NEW.gps_current_loc IS DISTINCT FROM OLD.gps_current_loc
+--     OR NEW.current_loc_source IS DISTINCT FROM OLD.current_loc_source
+--   THEN
+--     SELECT EXISTS (
+--       SELECT 1
+--       FROM movements
+--       WHERE truck_id = NEW.id
+--         AND status = 'in_progress'
+--     )
+--     INTO v_has_active_movement;
 
-    IF NOT v_has_active_movement THEN
-      SELECT type
-      INTO v_geofence_type
-      FROM geofence_zones
-      WHERE UPPER(TRIM(geofence_name)) = UPPER(TRIM(NEW.current_loc))
-      LIMIT 1;
+--     IF NOT v_has_active_movement THEN
+--       SELECT type
+--       INTO v_geofence_type
+--       FROM geofence_zones
+--       WHERE UPPER(TRIM(geofence_name)) = UPPER(TRIM(NEW.current_loc))
+--       LIMIT 1;
 
-      IF v_geofence_type IS NULL THEN
-        NEW.status := 'in_transit';
-      ELSIF v_geofence_type = 'customer' THEN
-        NEW.status := 'at_customer';
-      ELSIF v_geofence_type = 'plant'
-        AND NEW.status NOT IN ('maintenance', 'standby')
-      THEN
-        NEW.status := 'available';
-      END IF;
+--       IF v_geofence_type IS NULL THEN
+--         NEW.status := 'in_transit';
+--       ELSIF v_geofence_type = 'customer' THEN
+--         NEW.status := 'at_customer';
+--       ELSIF v_geofence_type = 'plant'
+--         AND NEW.status NOT IN ('maintenance', 'standby')
+--       THEN
+--         NEW.status := 'available';
+--       END IF;
 
-      RETURN NEW;
-    END IF;
+--       RETURN NEW;
+--     END IF;
 
-    SELECT m.id, m.type, m.tracking_mode, COALESCE(m.skid_id_out, m.skid_id_in), c.geofence_name
-    INTO v_movement_id, v_movement_type, v_tracking_mode, v_active_skid_id, v_customer_geofence
-    FROM movements m
-    LEFT JOIN customers c ON c.id = m.customer_id
-    WHERE m.truck_id = NEW.id
-      AND m.type IN ('dispatch', 'pickup')
-      AND m.status = 'in_progress'
-    LIMIT 1;
+--     SELECT m.id, m.type, m.tracking_mode, COALESCE(m.skid_id_out, m.skid_id_in), c.geofence_name
+--     INTO v_movement_id, v_movement_type, v_tracking_mode, v_active_skid_id, v_customer_geofence
+--     FROM movements m
+--     LEFT JOIN customers c ON c.id = m.customer_id
+--     WHERE m.truck_id = NEW.id
+--       AND m.type IN ('dispatch', 'pickup')
+--       AND m.status = 'in_progress'
+--     LIMIT 1;
 
-    IF NOT FOUND THEN
-      NEW.status := 'in_transit';
-      RETURN NEW;
-    END IF;
+--     IF NOT FOUND THEN
+--       NEW.status := 'in_transit';
+--       RETURN NEW;
+--     END IF;
 
-    NEW.status := 'in_transit';
+--     NEW.status := 'in_transit';
 
-    -- Retain arrival evidence even while manual tracking controls the displayed location.
-    IF NEW.gps_current_loc IS NOT NULL THEN
-      UPDATE trips
-      SET gps_arrived_at = COALESCE(
-        gps_arrived_at,
-        NEW.location_updated_at,
-        NOW()
-      )
-      WHERE movement_id = v_movement_id
-        AND status != 'cancelled'
-        AND UPPER(TRIM(destination)) = UPPER(TRIM(NEW.gps_current_loc));
-    END IF;
+--     -- Retain arrival evidence even while manual tracking controls the displayed location.
+--     IF NEW.gps_current_loc IS NOT NULL THEN
+--       UPDATE trips
+--       SET gps_arrived_at = COALESCE(
+--         gps_arrived_at,
+--         NEW.location_updated_at,
+--         NOW()
+--       )
+--       WHERE movement_id = v_movement_id
+--         AND status != 'cancelled'
+--         AND UPPER(TRIM(destination)) = UPPER(TRIM(NEW.gps_current_loc));
+--     END IF;
 
-    IF v_tracking_mode = 'manual' THEN
-      IF TRIM(NEW.current_loc) IS DISTINCT FROM TRIM(OLD.current_loc)
-        AND current_setting('app.manual_dispatch_location_update', TRUE) IS DISTINCT FROM 'true'
-      THEN
-        NEW.current_loc := OLD.current_loc;
-      END IF;
-      IF NEW.current_loc_source IS DISTINCT FROM OLD.current_loc_source
-        AND current_setting('app.manual_dispatch_location_update', TRUE) IS DISTINCT FROM 'true'
-        AND current_setting('app.trip_cancellation_location_update', TRUE) IS DISTINCT FROM 'true'
-      THEN
-        NEW.current_loc_source := OLD.current_loc_source;
-      END IF;
-      RETURN NEW;
-    END IF;
+--     IF v_tracking_mode = 'manual' THEN
+--       IF TRIM(NEW.current_loc) IS DISTINCT FROM TRIM(OLD.current_loc)
+--         AND current_setting('app.manual_dispatch_location_update', TRUE) IS DISTINCT FROM 'true'
+--       THEN
+--         NEW.current_loc := OLD.current_loc;
+--       END IF;
+--       IF NEW.current_loc_source IS DISTINCT FROM OLD.current_loc_source
+--         AND current_setting('app.manual_dispatch_location_update', TRUE) IS DISTINCT FROM 'true'
+--         AND current_setting('app.trip_cancellation_location_update', TRUE) IS DISTINCT FROM 'true'
+--       THEN
+--         NEW.current_loc_source := OLD.current_loc_source;
+--       END IF;
+--       RETURN NEW;
+--     END IF;
 
-    IF TRIM(NEW.current_loc) IS NOT DISTINCT FROM TRIM(OLD.current_loc) THEN
-      RETURN NEW;
-    END IF;
+--     IF TRIM(NEW.current_loc) IS NOT DISTINCT FROM TRIM(OLD.current_loc) THEN
+--       RETURN NEW;
+--     END IF;
 
-    IF NEW.status IN ('in_transit', 'at_customer') THEN
-      -- Outbound arrival & inbound creation only apply to full roundtrip dispatches
-      IF v_movement_type = 'dispatch' THEN
-        IF TRIM(NEW.current_loc) = TRIM(v_customer_geofence) THEN
-          NEW.status := 'at_customer';
+--     IF NEW.status IN ('in_transit', 'at_customer') THEN
+--       -- Outbound arrival & inbound creation only apply to full roundtrip dispatches
+--       IF v_movement_type = 'dispatch' THEN
+--         IF TRIM(NEW.current_loc) = TRIM(v_customer_geofence) THEN
+--           NEW.status := 'at_customer';
 
-          UPDATE trips
-          SET status = 'arrived',
-              arrived = TRUE,
-              arrived_at = COALESCE(arrived_at, NOW())
-          WHERE movement_id = v_movement_id
-            AND direction = 'outbound'
-            AND status = 'in_transit';
+--           UPDATE trips
+--           SET status = 'arrived',
+--               arrived = TRUE,
+--               arrived_at = COALESCE(arrived_at, NOW())
+--           WHERE movement_id = v_movement_id
+--             AND direction = 'outbound'
+--             AND status = 'in_transit';
 
-        ELSIF TRIM(OLD.current_loc) = TRIM(v_customer_geofence)
-          AND TRIM(NEW.current_loc) != TRIM(v_customer_geofence)
-        THEN
-          NEW.status := 'in_transit';
+--         ELSIF TRIM(OLD.current_loc) = TRIM(v_customer_geofence)
+--           AND TRIM(NEW.current_loc) != TRIM(v_customer_geofence)
+--         THEN
+--           NEW.status := 'in_transit';
 
-          IF v_active_skid_id IS NOT NULL THEN
-            SELECT current_loc
-            INTO v_skid_origin
-            FROM skids
-            WHERE id = v_active_skid_id
-            FOR UPDATE;
-          END IF;
+--           IF v_active_skid_id IS NOT NULL THEN
+--             SELECT current_loc
+--             INTO v_skid_origin
+--             FROM skids
+--             WHERE id = v_active_skid_id
+--             FOR UPDATE;
+--           END IF;
 
-          INSERT INTO trips (
-            movement_id,
-            status,
-            direction,
-            origin,
-            destination,
-            skid_origin,
-            arrived
-          ) VALUES (
-            v_movement_id,
-            'in_transit',
-            'inbound',
-            OLD.current_loc,
-            'GASTECH PLANT',
-            v_skid_origin,
-            FALSE
-          )
-          ON CONFLICT (movement_id, direction)
-            WHERE status != 'cancelled'
-            DO NOTHING;
-        END IF;
-      END IF;
+--           INSERT INTO trips (
+--             movement_id,
+--             status,
+--             direction,
+--             origin,
+--             destination,
+--             skid_origin,
+--             arrived
+--           ) VALUES (
+--             v_movement_id,
+--             'in_transit',
+--             'inbound',
+--             OLD.current_loc,
+--             'GASTECH PLANT',
+--             v_skid_origin,
+--             FALSE
+--           )
+--           ON CONFLICT (movement_id, direction)
+--             WHERE status != 'cancelled'
+--             DO NOTHING;
+--         END IF;
+--       END IF;
 
-      -- Inbound arrival at GASTECH PLANT applies to BOTH 'dispatch' and 'pickup'
-      IF TRIM(NEW.current_loc) = 'GASTECH PLANT' THEN
-        UPDATE trips
-        SET status = 'arrived',
-            arrived = TRUE,
-            arrived_at = COALESCE(arrived_at, NOW())
-        WHERE movement_id = v_movement_id
-          AND direction = 'inbound'
-          AND status = 'in_transit';
-      END IF;
+--       -- Inbound arrival at GASTECH PLANT applies to BOTH 'dispatch' and 'pickup'
+--       IF TRIM(NEW.current_loc) = 'GASTECH PLANT' THEN
+--         UPDATE trips
+--         SET status = 'arrived',
+--             arrived = TRUE,
+--             arrived_at = COALESCE(arrived_at, NOW())
+--         WHERE movement_id = v_movement_id
+--           AND direction = 'inbound'
+--           AND status = 'in_transit';
+--       END IF;
 
-      -- Record an outbound dispatch arrival on both the truck and its skid.
-      IF v_active_skid_id IS NOT NULL THEN
-        IF v_movement_type = 'dispatch' THEN
-          IF TRIM(NEW.current_loc) = TRIM(v_customer_geofence) THEN
-            UPDATE skids
-            SET current_loc = v_customer_geofence,
-                status = 'at_customer',
-                location_verification_status = 'pending'
-            WHERE id = v_active_skid_id
-              AND status = 'in_transit';
-          ELSIF EXISTS (
-            SELECT 1
-            FROM trips
-            WHERE movement_id = v_movement_id
-              AND direction = 'outbound'
-              AND status = 'in_transit'
-          ) THEN
-            UPDATE skids
-            SET current_loc = NEW.current_loc,
-                location_verification_status = 'pending'
-            WHERE id = v_active_skid_id
-              AND status = 'in_transit';
-          END IF;
-        ELSE
-          UPDATE skids
-          SET current_loc = NEW.current_loc,
-              location_verification_status = 'pending'
-          WHERE id = v_active_skid_id
-            AND status = 'in_transit';
-        END IF;
-      END IF;
-    END IF;
+--       -- Record an outbound dispatch arrival on both the truck and its skid.
+--       IF v_active_skid_id IS NOT NULL THEN
+--         IF v_movement_type = 'dispatch' THEN
+--           IF TRIM(NEW.current_loc) = TRIM(v_customer_geofence) THEN
+--             UPDATE skids
+--             SET current_loc = v_customer_geofence,
+--                 status = 'at_customer',
+--                 location_verification_status = 'pending'
+--             WHERE id = v_active_skid_id
+--               AND status = 'in_transit';
+--           ELSIF EXISTS (
+--             SELECT 1
+--             FROM trips
+--             WHERE movement_id = v_movement_id
+--               AND direction = 'outbound'
+--               AND status = 'in_transit'
+--           ) THEN
+--             UPDATE skids
+--             SET current_loc = NEW.current_loc,
+--                 location_verification_status = 'pending'
+--             WHERE id = v_active_skid_id
+--               AND status = 'in_transit';
+--           END IF;
+--         ELSE
+--           UPDATE skids
+--           SET current_loc = NEW.current_loc,
+--               location_verification_status = 'pending'
+--           WHERE id = v_active_skid_id
+--             AND status = 'in_transit';
+--         END IF;
+--       END IF;
+--     END IF;
 
-  END IF;
+--   END IF;
 
-  NEW.status := 'in_transit';
-  RETURN NEW;
-END;
-$$;
+--   NEW.status := 'in_transit';
+--   RETURN NEW;
+-- END;
+-- $$;
 
 
--- Attach the trigger to the trucks table
-DROP TRIGGER IF EXISTS trg_truck_location_update ON trucks;
+-- -- Attach the trigger to the trucks table
+-- DROP TRIGGER IF EXISTS trg_truck_location_update ON trucks;
 
-CREATE TRIGGER trg_truck_location_update
-BEFORE UPDATE OF current_loc, current_loc_source, gps_current_loc ON trucks
-FOR EACH ROW
-EXECUTE FUNCTION handle_truck_location_update();
+-- CREATE TRIGGER trg_truck_location_update
+-- BEFORE UPDATE OF current_loc, current_loc_source, gps_current_loc ON trucks
+-- FOR EACH ROW
+-- EXECUTE FUNCTION handle_truck_location_update();

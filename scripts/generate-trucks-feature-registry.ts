@@ -41,9 +41,7 @@ const featureExports = featureAvailable
   processBatchTruckLocations,
 } from '../../packages/features/trucks/index';
 export type {
-  ResolveTruckAddress,
   SeedTruckInput,
-  TruckLocationInput,
 } from '../../packages/features/trucks/index';
 
 export const trucksFeatureAvailable: boolean = true;

@@ -90,9 +90,8 @@ export const plantStatusPriorityEnum = pgEnum('plant_status_priority', [
 
 export const truckStatusEnum = pgEnum('truck_status', [
   'available',
-  'in_transit',
   'standby',
-  'at_customer',
+  'dispatched',
   'maintenance',
 ]);
 

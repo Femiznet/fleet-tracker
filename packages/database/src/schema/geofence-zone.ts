@@ -21,3 +21,6 @@ export const geofenceZones = pgTable('geofence_zones', {
     .default([]),
   updatedAt: timestamp('updated_at').defaultNow(),
 });
+
+export type GeofenceZone = typeof geofenceZones.$inferSelect;
+export type NewGeofenceZone = typeof geofenceZones.$inferInsert;

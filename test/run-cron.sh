@@ -7,7 +7,7 @@ fi
 
 BASE_URL="${BASE_URL:-http://localhost:3000}"
 JOB="${1:-all}"
-INTERVAL="${INTERVAL:-10}"
+INTERVAL="${INTERVAL:-1}"
 
 case "$JOB" in
   all) JOBS=(sync-locations process-messages) ;;

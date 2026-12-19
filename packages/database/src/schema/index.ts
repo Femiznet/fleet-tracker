@@ -61,7 +61,7 @@ export {
   type DriverRosterAssignment,
   type NewDriverRosterAssignment,
 } from './driver-roster-assignments';
-export { geofenceZones } from './geofence-zone';
+export { geofenceZones, type GeofenceZone, type NewGeofenceZone } from './geofence-zone';
 export { motormates, type Motormate, type NewMotormate } from './motormates';
 export {
   plantStatus,
@@ -71,7 +71,8 @@ export {
   type PlantStatusMetrics,
   type SkidState,
 } from './plant-status';
-export { trucks, type Truck, type NewTruck } from './trucks';
+export { trucks, type Truck, type NewTruck, truckZoneEnum } from './trucks';
+// export * from './trucks';
 export {
   truckLocationObservations,
   truckCurrentLocations,

@@ -1,5 +1,5 @@
 {
-  "id": "96c9ffa6-f347-47d2-beb5-ed0e3f12c95d",
+  "id": "d089a0e6-ff21-44e2-a592-cf1a665f4deb",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -2548,12 +2548,34 @@
           "primaryKey": false,
           "notNull": true
         },
+        "zone": {
+          "name": "zone",
+          "type": "truck_zone",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'unknown'"
+        },
         "current_loc": {
           "name": "current_loc",
           "type": "varchar(255)",
           "primaryKey": false,
           "notNull": true,
           "default": "'pending'"
+        },
+        "previous_status": {
+          "name": "previous_status",
+          "type": "truck_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
         },
         "current_loc_source": {
           "name": "current_loc_source",
@@ -3389,10 +3411,20 @@
       "schema": "public",
       "values": [
         "available",
-        "in_transit",
         "standby",
-        "at_customer",
+        "dispatched",
         "maintenance"
+      ]
+    },
+    "public.truck_zone": {
+      "name": "truck_zone",
+      "schema": "public",
+      "values": [
+        "in_plant",
+        "in_transit",
+        "at_destination",
+        "at_customer",
+        "unknown"
       ]
     },
     "public.waybill_assignment_end_reason": {

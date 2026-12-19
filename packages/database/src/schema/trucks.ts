@@ -2,6 +2,7 @@ import {
   doublePrecision,
   index,
   integer,
+  pgEnum,
   pgTable,
   text,
   timestamp,
@@ -14,6 +15,14 @@ import {
   truckStatusEnum,
 } from './enums';
 
+export const truckZoneEnum = pgEnum('truck_zone', [
+  'in_plant',
+  'in_transit',
+  'at_destination',
+  'at_customer',
+  'unknown',
+]);
+
 export const trucks = pgTable(
   'trucks',
   {
@@ -21,10 +30,15 @@ export const trucks = pgTable(
     truckNum: varchar('truck_num', { length: 100 }).notNull().unique(),
     slugNum: varchar('slug_num', { length: 100 }).unique(),
     lat: doublePrecision('lat').notNull(),
-    lon: doublePrecision('lon').notNull(),
+      lon: doublePrecision('lon').notNull(),
+        zone: truckZoneEnum('zone').notNull().default('unknown'),
+    
     currentLoc: varchar('current_loc', { length: 255 })
       .notNull()
-      .default('pending'),
+          .default('pending'),
+              previousStatus: truckStatusEnum('previous_status'),
+              version: integer('version').notNull().default(1),
+
     currentLocSource: truckLocationSourceEnum('current_loc_source')
       .notNull()
       .default('gps'),
@@ -47,3 +61,5 @@ export const trucks = pgTable(
 
 export type Truck = typeof trucks.$inferSelect;
 export type NewTruck = typeof trucks.$inferInsert;
+
+// export *  from '../../../features/trucks/schema';
