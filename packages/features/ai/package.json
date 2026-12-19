@@ -1,0 +1,19 @@
+{
+  "name": "@fleet/ai",
+  "version": "0.1.0",
+  "private": true,
+  "exports": {
+    ".": "./index.ts",
+    "./endpoints": "./lib/endpoints.ts",
+    "./components": "./components/index.ts"
+  },
+  "dependencies": {
+    "drizzle-orm": "0.45.4",
+    "drizzle-zod": "0.8.3",
+    "server-only": "0.0.1",
+    "zod": "4.6.7"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0"
+  }
+}

@@ -1,0 +1,18 @@
+diff --git a/dist/build/copyTracedFiles.js b/dist/build/copyTracedFiles.js
+index 0ed741ab0e7b6122bd8c6834aebda3c60802dbce..e9c10323e84d1cee420418577cdfdcbde32df0f8 100644
+--- a/dist/build/copyTracedFiles.js
++++ b/dist/build/copyTracedFiles.js
+@@ -236,7 +236,12 @@ File ${serverPath} does not exist
+         }
+         if (symlink) {
+             try {
+-                symlinkSync(symlink, to);
++                if (process.platform === "win32" && statSync(from).isDirectory()) {
++                    symlinkSync(path.resolve(path.dirname(to), symlink), to, "junction");
++                }
++                else {
++                    symlinkSync(symlink, to);
++                }
+             }
+             catch (e) {
+                 if (e.code !== "EEXIST") {

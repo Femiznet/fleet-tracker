@@ -1,0 +1,18 @@
+packages:
+  - 'packages/*'
+  - 'packages/features/*'
+
+allowBuilds:
+  esbuild@0.18.20: true
+  esbuild@0.25.12: true
+  esbuild@0.28.2: true
+  workerd@1.20261129.1: true
+  sharp: false
+  unrs-resolver: false
+
+minimumReleaseAgeExclude:
+  - '@opennextjs/aws@4.2.2'
+  - '@opennextjs/cloudflare@1.20.20'
+
+patchedDependencies:
+  '@opennextjs/aws@4.2.2': patches/@opennextjs__aws@4.2.2.patch
