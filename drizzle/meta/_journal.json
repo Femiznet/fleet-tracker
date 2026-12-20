@@ -8,6 +8,13 @@
       "when": 1797345465723,
       "tag": "0000_oval_sentinel",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797775738838,
+      "tag": "0001_restore_truck_location_tables",
+      "breakpoints": true
     }
   ]
 }
