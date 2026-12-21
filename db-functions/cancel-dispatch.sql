@@ -1,1 +1,0 @@
-DROP FUNCTION IF EXISTS cancel_dispatch(UUID, TEXT);
