@@ -9,6 +9,7 @@ allowBuilds:
   workerd@1.20261129.1: true
   sharp: false
   unrs-resolver: false
+  workerd: false
 
 minimumReleaseAgeExclude:
   - '@opennextjs/aws@4.2.2'
