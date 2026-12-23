@@ -27,12 +27,3 @@ export function dispatchStatus(
     lateMinutes: Math.max(Math.floor(lateMs / 60_000), 0),
   };
 }
-
-// test: your Peopl numbers
-const sent = new Date('2026-12-23T03:13:00+01:00');
-for (const pressureBar of [150]) {
-  console.log(dispatchStatus(
-    { pressureBar, flowScmH: 1500, sentAt: sent },
-    { reserveBar: 25, travelHours: 1.5 }, 1
-  ));
-}
