@@ -1,7 +1,17 @@
 import { neon } from '@neondatabase/serverless';
-import { dispatchStatus } from '../../scripts/next-dispatch-status';
+import { dispatchStatus } from './next-dispatch-status';
+
+const LABEL: Record<string, string> = {
+  dispatch_now: 'Dispatch now', on_time: 'On time',
+  no_travel_time: 'Travel time not set', not_flowing: 'Not flowing',
+};
+const late = (m: number) =>
+  m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+
 
 export const dynamic = 'force-dynamic';
+
+const HOUR = 3_600_000;
 
 const time = (d: Date) => d.toLocaleString('en-GB', {
   timeZone: 'Africa/Lagos', day: 'numeric', month: 'short',
@@ -33,7 +43,13 @@ export default async function Page() {
 
     const urgent = due - now.getTime() <= 3_600_000;
     const standbys: number | null = x.standby_skids?.length ?? null;
-    return { id: x.id, name: x.name, s, due, urgent, standbys };
+
+    const expected = Math.floor((now.getTime() - HOUR/2)/HOUR) * HOUR;
+    const overdue = new Date(x.sent_at).getTime() < expected;
+
+    const sentAt = new Date(x.sent_at)
+
+    return { id: x.id, name: x.name, s, due, urgent, standbys, overdue, sentAt };
   });
 
   list.sort((a, b) =>
@@ -44,17 +60,19 @@ export default async function Page() {
   return (
     <main className="p-4">
       <h1 className="text-xl font-bold">Dispatch Priority</h1>
-      {list.map(({ id, name, s, standbys }) => (
+      {list.map(({ id, name, s, standbys, overdue, sentAt }) => (
         <div key={id} className="border-b py-3">
-          <b>{name}</b>: {s.status.replaceAll('_', ' ')}
-          {'reserveAt' in s && (
+          <b>{name}</b> · {LABEL[s.status]}
+          {s.status !== "not_flowing" && (
             <div>
-              {s.dispatchBy ? `dispatch by ${time(s.dispatchBy)}`
-                : `reaches reserve ${time(s.reserveAt!)}, add travel time`}
-              {s.lateMinutes! > 0 && `, ${s.lateMinutes} min late`}
+              {s.dispatchBy ? `Dispatch by ${time(s.dispatchBy)}`
+                : `Reserve at ${time(s.reserveAt!)}`}
+              {s.lateMinutes > 0 && s.dispatchBy &&
+                ` · ${late(s.lateMinutes)} late`}
             </div>
           )}
-          <div>standbys: {standbys ?? 'not reported'}</div>
+          <div>Standbys: {standbys ?? 'not reported'}</div>
+          {overdue && <div>No update since {time(sentAt)}</div>}
         </div>
       ))}
     </main>

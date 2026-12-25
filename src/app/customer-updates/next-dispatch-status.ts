@@ -3,10 +3,18 @@ const HOUR = 3_600_000;
 
 type Reading = { pressureBar: number; flowScmH: number; sentAt: Date };
 type Customer = { reserveBar: number; travelHours: number | null };
+type Result =
+  | { status: 'not_flowing' }
+  | {
+      status: 'dispatch_now' | 'on_time' | 'no_travel_time';
+      reserveAt: Date;
+      dispatchBy: Date | null;
+      lateMinutes: number;
+    };
 
 export function dispatchStatus(
   r: Reading, c: Customer, prepHours: number, now = new Date()
-) {
+):Result {
   if (r.flowScmH === 0) return { status: 'not_flowing' };
 
   const usableBar = Math.max(r.pressureBar - c.reserveBar, 0);
