@@ -83,3 +83,5 @@ export type DbTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 export function dbtx(tx?: DbTransaction) {
   return tx ?? db;
 }
+
+export * from "./schema";
